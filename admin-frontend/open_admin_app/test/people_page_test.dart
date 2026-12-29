@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -75,6 +77,9 @@ class _People extends ListUsersBloc {
   final done = <String>[];
   bool refuses = false;
 
+  /// what reading someone waits for
+  Future<void>? slowRead;
+
   _People(this.client) : super(null, client) {
     add('ling', 'Lingling Kwong', PersonStatus.active, [_bakers], seen: DateTime.now());
     add('orm', 'Orm Kornaphat', PersonStatus.active, [_superusers, _omuAdmins],
@@ -114,7 +119,8 @@ class _People extends ListUsersBloc {
       for (final p in people.values)
         if ((status == null || p.status == status) &&
             (filter == null || '${p.name} ${p.email}'.toLowerCase().contains(filter)))
-          p
+          // a copy, as each answer from the server is
+          p.copyWith()
     ];
     return SearchPersonResult(
         max: found.length,
@@ -128,6 +134,7 @@ class _People extends ListUsersBloc {
 
   @override
   Future<Person> getPerson(String id) async {
+    await slowRead;
     if (people[id]!.status == PersonStatus.deactivated) throw ApiException(404, 'not found');
     return Person(id: PersonId(id: id), name: people[id]!.name, version: 1, groups: [...groups[id]!]);
   }
@@ -247,6 +254,30 @@ void main() {
     expect(people.asked.last, (filter: null, status: null, from: 0));
     expect(rowOf('ling'), findsOneWidget);
     expect(tester.widget<TextField>(inside('people-search', find.byType(TextField))).controller!.text, isEmpty);
+  });
+
+  testWidgets('someone opened while deactivated can be activated, and their groups are read then', (tester) async {
+    await show(tester);
+    await tap(tester, rowOf('fwend'));
+    final slow = Completer<void>();
+    people.slowRead = slow.future;
+    await tester.ensureVisible(id('person-activate'));
+    await tester.tap(inside('person-activate', find.byType(FilledButton)));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(tester.takeException(), isNull);
+    expect(people.done, ['activate fwend']);
+    expect(id('person-add-group'), findsNothing);
+
+    slow.completeError(ApiException(500, 'chago'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Retry'), findsOneWidget);
+    people.slowRead = null;
+    await tap(tester, find.text('Retry'));
+    expect(find.text("They aren't in any groups."), findsOneWidget);
+    expect(id('person-add-group'), findsOneWidget);
   });
 
   testWidgets('groups are removed and added at once, each can be undone, and the list keeps count', (tester) async {

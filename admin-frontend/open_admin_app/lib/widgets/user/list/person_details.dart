@@ -71,6 +71,9 @@ class _PersonDetailsState extends State<PersonDetails> {
     super.didUpdateWidget(old);
     if (old.entry.person.status != _person.status) {
       _adding = _deactivating = false;
+      // what is shown is from before: someone who was deactivated has no portfolios read yet
+      _groups = null;
+      _error = null;
       _read();
     }
   }
