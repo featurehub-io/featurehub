@@ -4,7 +4,8 @@ name: Auto Label
 # release notes can sort them into categories.
 #
 # auto_label is a required check, so it has to report in the merge queue too. There is nothing to label there, so it is
-# skipped, which counts as passing.
+# skipped, which counts as passing. It is skipped for a pull request from a fork as well: GitHub gives those a read-only
+# token, so adding a label always fails. Label those by hand.
 on:
   pull_request:
     types: [opened, reopened, synchronize, edited]
@@ -15,7 +16,7 @@ permissions:
 
 jobs:
   auto_label:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       pull-requests: write
     runs-on: ubuntu-latest
