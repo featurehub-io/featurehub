@@ -80,10 +80,7 @@ class FeatureHubApp extends StatelessWidget {
                       GlobalWidgetsLocalizations.delegate,
                       GlobalCupertinoLocalizations.delegate,
                     ],
-                    supportedLocales: const [
-                      Locale('en'),
-                      Locale('zh'),
-                    ],
+                    supportedLocales: AppLocalizations.supportedLocales,
                     routeInformationParser: navBloc.routeInfoParser,
                     routerDelegate: navBloc.routeDelegate);
               });
