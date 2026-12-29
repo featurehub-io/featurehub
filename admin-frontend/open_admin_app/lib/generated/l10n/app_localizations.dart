@@ -605,6 +605,12 @@ abstract class AppLocalizations {
   /// **'To delete yourself from the organization, you\'ll need to contact a site administrator.'**
   String get cantDeleteYourselfContent;
 
+  /// Title of the dialog that asks before a user is deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Delete user \'{name}\'?'**
+  String deleteUserTitle(String name);
+
   /// Body of the delete-user confirmation dialog
   ///
   /// In en, this message translates to:
@@ -1018,6 +1024,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add access'**
   String get addAccess;
+
+  /// Title of the dialog that asks before a service account, or an admin service account, is deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Delete service account \'{name}\'?'**
+  String saDeleteTitle(String name);
 
   /// Body of delete service account confirmation dialog
   ///
@@ -1978,6 +1990,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Group \'{name}\' already exists'**
   String groupAlreadyExists(String name);
+
+  /// Title of the dialog that asks before a group is deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Delete group \'{name}\'?'**
+  String groupDeleteTitle(String name);
 
   /// Body of delete group confirmation dialog
   ///

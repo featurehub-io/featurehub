@@ -225,7 +225,8 @@ class PersonDataTableSource extends RemoteTableSource<SearchPersonEntry> {
                   return bloc.mrClient.person.id!.id == personEntry.person.id
                       ? cantDeleteYourselfDialog(bloc)
                       : FHDeleteThingWarningWidget(
-                          thing: "user '${personEntry.person.name}'",
+                          wholeWarning: AppLocalizations.of(context)!
+                              .deleteUserTitle(personEntry.person.name),
                           content:
                               AppLocalizations.of(context)!.deleteUserContent,
                           bloc: bloc.mrClient,

@@ -167,7 +167,7 @@ class AdminServiceAccountDataTableSource
                   bloc.mrClient.addOverlay((BuildContext overlayContext) {
                 final l10n = AppLocalizations.of(overlayContext)!;
                 return FHDeleteThingWarningWidget(
-                  thing: "service account '${serviceAccount.name}'",
+                  wholeWarning: l10n.saDeleteTitle(serviceAccount.name),
                   content: l10n.adminSADeleteContent,
                   bloc: bloc.mrClient,
                   deleteSelected: () async {

@@ -265,6 +265,8 @@
   "cantDeleteYourselfContent": "To delete yourself from the organization, you'll need to contact a site administrator.",
   "@cantDeleteYourselfContent": { "description": "Dialog body when trying to delete own account" },
 
+  "deleteUserTitle": "Delete user '{name}'?",
+  "@deleteUserTitle": {"description": "Title of the dialog that asks before a user is deleted", "placeholders": {"name": {"type": "String"}}},
   "deleteUserContent": "This user will be removed from all groups and deactivated in this organization.",
   "@deleteUserContent": { "description": "Body of the delete-user confirmation dialog" },
 
@@ -500,6 +502,8 @@
   "addAccess": "Add access",
   "@addAccess": { "description": "Button on service account environment card when no access" },
 
+  "saDeleteTitle": "Delete service account '{name}'?",
+  "@saDeleteTitle": {"description": "Title of the dialog that asks before a service account, or an admin service account, is deleted", "placeholders": {"name": {"type": "String"}}},
   "saDeleteContent": "All applications using this service account will no longer have access to features!\n\nThis cannot be undone!",
   "@saDeleteContent": { "description": "Body of delete service account confirmation dialog" },
 
@@ -1058,6 +1062,8 @@
     "placeholders": { "name": { "type": "String" } }
   },
 
+  "groupDeleteTitle": "Delete group '{name}'?",
+  "@groupDeleteTitle": {"description": "Title of the dialog that asks before a group is deleted", "placeholders": {"name": {"type": "String"}}},
   "groupDeleteContent": "All permissions belonging to this group will be deleted \n\nThis cannot be undone!",
   "@groupDeleteContent": { "description": "Body of delete group confirmation dialog" },
 

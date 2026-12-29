@@ -265,7 +265,7 @@ class ServiceAccountDeleteDialogWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return FHDeleteThingWarningWidget(
-      thing: "service account '${serviceAccount.name}'",
+      wholeWarning: l10n.saDeleteTitle(serviceAccount.name),
       content: l10n.saDeleteContent,
       bloc: bloc.mrClient,
       deleteSelected: () async {

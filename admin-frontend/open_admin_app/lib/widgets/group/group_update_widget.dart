@@ -164,7 +164,7 @@ class GroupDeleteDialogWidget extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return FHDeleteThingWarningWidget(
       bloc: bloc.mrClient,
-      thing: "group '${group.name}'",
+      wholeWarning: l10n.groupDeleteTitle(group.name),
       content: l10n.groupDeleteContent,
       deleteSelected: () async {
         try {

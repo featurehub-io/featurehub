@@ -296,6 +296,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cantDeleteYourselfContent => '如需从组织中删除自己，请联系网站管理员。';
 
   @override
+  String deleteUserTitle(String name) {
+    return '删除用户「$name」？';
+  }
+
+  @override
   String get deleteUserContent => '该用户将从所有用户组中移除，并在此组织中停用。';
 
   @override
@@ -530,6 +535,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get addAccess => '添加访问权限';
+
+  @override
+  String saDeleteTitle(String name) {
+    return '删除服务账号「$name」？';
+  }
 
   @override
   String get saDeleteContent => '所有使用此服务账号的应用程序将无法再访问功能标志！\n\n此操作无法撤销！';
@@ -1071,6 +1081,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String groupAlreadyExists(String name) {
     return '用户组「$name」已存在';
+  }
+
+  @override
+  String groupDeleteTitle(String name) {
+    return '删除用户组「$name」？';
   }
 
   @override
