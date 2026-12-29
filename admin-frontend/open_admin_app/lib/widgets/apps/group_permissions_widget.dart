@@ -436,7 +436,12 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                         title: AppLocalizations.of(context)!.cancel,
                         keepCase: true,
                       )),
-                      FHTestId('group-permissions-update', child: FHFlatButton(
+                      FHTestId('group-permissions-update', child: ValueListenableBuilder(
+                        valueListenable: widget.bloc.selectedGroupId,
+                        builder: (context, chosen, _) => FHFlatButton(
+                          // another group is chosen before its permissions are read: until they are shown, this would
+                          // save those of the group before it
+                          enabled: chosen == groupSnapshot.data!.group.id,
                           onPressed: () async {
                             final saving = currentGroup;
                             final savingAppId = applicationId;
@@ -503,7 +508,7 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                             });
                             widget.bloc.mrClient.streamValley.triggerRocket();
                           },
-                          title: AppLocalizations.of(context)!.update)),
+                          title: AppLocalizations.of(context)!.update))),
                     ])
                   ],
                 );

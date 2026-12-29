@@ -276,7 +276,7 @@ void main() {
     });
   });
 
-  group('choosing another while an update is still being saved', () {
+  group('choosing another while the server is slow', () {
     bool ticked(WidgetTester tester, String id) =>
         tester.widget<Checkbox>(find.descendant(of: _id(id), matching: find.byType(Checkbox))).value!;
 
@@ -380,6 +380,26 @@ void main() {
         expect(ticked(tester, read), isTrue);
         await press(tester, update);
         expect(client.said, ["Group 'Fwend' updated!"]);
+      });
+
+      testWidgets('cannot be saved until the permissions of the one chosen are shown', (tester) async {
+        await show(tester, const GroupPermissionsWidget());
+        await press(tester, read);
+        final held = client.apiClient.holds['/group/$_uni'] = Completer();
+        await pick(tester, selector, 'Uni');
+        await press(tester, update);
+        expect(client.said, isEmpty, reason: 'Uni was chosen, but the permissions shown are still those of Fwend');
+        expect(client.apiClient.environmentRoles, isEmpty);
+
+        held.complete();
+        client.apiClient.holds.clear();
+        await tester.pumpAndSettle();
+        expect(ticked(tester, read), isFalse, reason: 'Uni may not read');
+        await press(tester, lock);
+        await press(tester, update);
+        expect(client.said, ["Group 'Uni' updated!"]);
+        expect(uniRoles(), {RoleType.LOCK});
+        expect(client.apiClient.environmentRoles, isEmpty);
       });
     });
 

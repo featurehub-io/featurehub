@@ -30,7 +30,6 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
   // operational fields
   String? applicationId;
   Portfolio? portfolio;
-  String? _selectedGroupId;
   List<Environment> environmentsList = [];
 
   ApplicationServiceApi get _appServiceApi => _mrClient.applicationServiceApi;
@@ -85,6 +84,7 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
     _serviceAccountPS.close();
     _applicationWithEnvironmentsBS.close();
     newEnvironmentWanted.dispose();
+    selectedGroupId.dispose();
   }
 
   final _applicationWithEnvironmentsBS = BehaviorSubject<Application?>();
@@ -200,10 +200,16 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
     return out;
   }
 
+  /// The id of the group chosen, which is before its permissions have been read: until then [groupRoleStream] still has
+  /// those of the group before it.
+  final selectedGroupId = ValueNotifier<String?>(null);
+
+  String? get _selectedGroupId => selectedGroupId.value;
+
   String? get selectedGroup => _selectedGroupId;
 
   set selectedGroup(String? groupId) {
-    _selectedGroupId = groupId;
+    selectedGroupId.value = groupId;
     _getGroupRoles(_selectedGroupId);
   }
 
