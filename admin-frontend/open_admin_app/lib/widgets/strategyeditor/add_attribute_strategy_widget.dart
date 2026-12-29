@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -37,6 +39,8 @@ class EditAttributeStrategyWidgetState
   final TextEditingController _fieldName = TextEditingController();
   final TextEditingController _value = TextEditingController();
 
+  late final StreamSubscription<List<EditingRolloutStrategyAttribute>> _changes;
+
   final FocusNode _keyFocus = FocusNode();
   final FocusNode _typeFocus = FocusNode();
   final FocusNode _conditionFocus = FocusNode();
@@ -56,6 +60,7 @@ class EditAttributeStrategyWidgetState
     super.initState();
     _keyFocus.addListener(_keyFocusChanged);
     _open();
+    _changes = widget.bloc.attributes.listen((_) => _showTypedValues());
   }
 
   @override
@@ -67,14 +72,23 @@ class EditAttributeStrategyWidgetState
     }
   }
 
+  /// What they typed is gone from the field once it has been added to the values, which saving does too. Not while
+  /// building: the form has to build again after a change to a field.
+  void _showTypedValues() {
+    if (_value.text != widget.attribute.typedValues) {
+      _value.text = widget.attribute.typedValues;
+    }
+  }
+
   void _open() {
     _openedAsCustom = _wellKnown == null;
     _fieldName.text = widget.attribute.fieldName ?? '';
-    _value.text = '';
+    _showTypedValues();
   }
 
   @override
   void dispose() {
+    _changes.cancel();
     _keyFocus.dispose();
     _typeFocus.dispose();
     _conditionFocus.dispose();
@@ -97,10 +111,6 @@ class EditAttributeStrategyWidgetState
     final becomes = wellKnownRule(widget.attribute.fieldName);
     if (_wellKnown != null || becomes == null) return false;
 
-    // the field for typing values goes, so what is in it is kept with the values they have added
-    if (wellKnownValuesAreListed(becomes)) {
-      _valueFieldChanged(_value.text);
-    }
     // the type can no longer be chosen, so can't have the focus
     if (_typeFocus.hasFocus) _conditionFocus.requestFocus();
     widget.bloc.settleKeys();
@@ -426,6 +436,7 @@ class EditAttributeStrategyWidgetState
                     constraints: const BoxConstraints(maxWidth: 250),
                     child: TextFormField(
                       controller: _value,
+                      onChanged: (v) => widget.attribute.typedValues = v,
                       textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
                           labelText: labelText,
@@ -444,7 +455,10 @@ class EditAttributeStrategyWidgetState
                 child: Tooltip(
                   message: l10n.addValue,
                   child: TextButton.icon(
-                    onPressed: () => _valueFieldChanged(_value.text),
+                    onPressed: () => setState(() {
+                      widget.attribute.addTypedValues();
+                      _showTypedValues();
+                    }),
                     icon: const Icon(Icons.add_outlined, size: 16.0),
                     label: Text(l10n.add),
                   ),
@@ -473,40 +487,6 @@ class EditAttributeStrategyWidgetState
     return (val is String)
         ? val.toLowerCase()
         : (val == true ? 'true' : 'false');
-  }
-
-  void _valueFieldChanged(String v) {
-    final val = v.trim();
-    if (val.isEmpty) {
-      return;
-    } else {
-      List<String> valuesList =
-          val.split(",").map((name) => name.trim()).toList();
-      if (_attributeType == RolloutStrategyFieldType.NUMBER) {
-        for (var element in valuesList) {
-          try {
-            final num = double.parse(element);
-            if (!widget.attribute.values.contains(num)) {
-              setState(() {
-                widget.attribute.values.add(num);
-                _value.text = '';
-              });
-            }
-
-            // ignore: empty_catches
-          } catch (e) {}
-        }
-      } else {
-        if (!widget.attribute.values.contains(val)) {
-          setState(() {
-            for (var element in valuesList) {
-              widget.attribute.values.add(element);
-            }
-            _value.text = '';
-          });
-        }
-      }
-    }
   }
 }
 

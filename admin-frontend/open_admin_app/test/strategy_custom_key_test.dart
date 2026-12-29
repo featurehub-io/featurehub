@@ -32,9 +32,17 @@ final wellKnownLabels = {
 class _Saves extends StrategyEditorProvider {
   final List<EditingRolloutStrategy> saved = [];
 
+  /// what the server says is wrong with the rule, if anything
+  RolloutStrategyViolationType? refusal;
+
   @override
   Future<RolloutStrategyValidationResponse?> validateStrategy(EditingRolloutStrategy rs) async =>
-      RolloutStrategyValidationResponse(customStategyViolations: [], sharedStrategyViolations: [], violations: []);
+      RolloutStrategyValidationResponse(customStategyViolations: [
+        if (refusal != null)
+          CustomRolloutStrategyViolation(
+              strategy: RolloutStrategy(id: rs.id, name: 'kwong pastry'),
+              violations: [RolloutStrategyViolation(violation: refusal!, id: rs.attributes.first.id)])
+      ], sharedStrategyViolations: [], violations: []);
 
   @override
   Future<bool> updateStrategy(EditingRolloutStrategy rs) async {
@@ -356,6 +364,110 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.widgetWithText(Chip, 'tofu'), findsOneWidget);
+  });
+
+  group('a value typed but not added is saved by', () {
+    final valueField = find.byWidgetPredicate((w) =>
+        w is TextField && w.decoration?.helperText != null && w.decoration!.helperText != l10n.customKeyExample &&
+        w.decoration!.helperText != l10n.splitStrategyNameExample);
+
+    Future<void> enterInName(WidgetTester tester) async {
+      await tester.showKeyboard(find.widgetWithText(TextFormField, l10n.splitStrategyName));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    for (final (how, save) in <(String, Future<void> Function(WidgetTester))>[
+      ('a mouse', (tester) => _click(tester, find.byType(FHFlatButton))),
+      ('a touch', (tester) => _click(tester, find.byType(FHFlatButton), kind: PointerDeviceKind.touch)),
+      ('Enter in the name', enterInName),
+    ]) {
+      testEditor('$how, straight from a key that is a well-known name', (tester) async {
+        await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS, values: ['thailand']);
+        await tester.enterText(valueField, 'vietnam');
+        await _type(tester, 'country');
+        await save(tester);
+
+        expect(_provider.saved.single.attributes.single.values, ['thailand', 'vietnam']);
+      });
+
+      for (final (key, type, text, values) in <(String, T, String, List<dynamic>)>[
+        ('chago', T.STRING, 'tofu, char-siu', ['tofu', 'char-siu']),
+        ('chago', T.NUMBER, '5.5', [5.5]),
+        ('chago', T.SEMANTIC_VERSION, '1.2.0', ['1.2.0']),
+        ('chago', T.DATE, '2026-12-29', ['2026-12-29']),
+        ('chago', T.DATETIME, '2026-12-29T09:00:00Z', ['2026-12-29T09:00:00Z']),
+        ('chago', T.IP_ADDRESS, '10.0.0.0/8', ['10.0.0.0/8']),
+        ('userkey', T.STRING, 'orm', ['orm']),
+        ('version', T.SEMANTIC_VERSION, '1.2.0', ['1.2.0']),
+      ]) {
+        testEditor('$how, for a $key rule of type $type', (tester) async {
+          await _open(tester, key: key, type: type, conditional: C.EQUALS);
+          await tester.enterText(valueField, text);
+          await save(tester);
+
+          expect(_provider.saved.single.attributes.single.values, values);
+        });
+      }
+
+      testEditor('$how, unless it isn\'t a number, which is said and stays to be corrected', (tester) async {
+        await _open(tester, key: 'chago', type: T.NUMBER, conditional: C.EQUALS);
+        await tester.enterText(valueField, '5.5, tofu');
+        await save(tester);
+
+        expect(_provider.saved, isEmpty);
+        expect(find.text(l10n.strategyAttrValNotNumber), findsOneWidget);
+        expect(rule.values, [5.5]);
+        expect(tester.widget<TextField>(valueField).controller!.text, 'tofu');
+
+        await tester.enterText(valueField, '6.5');
+        await save(tester);
+        expect(_provider.saved.single.attributes.single.values, [5.5, 6.5]);
+      });
+    }
+
+    testEditor('nothing when the rule can\'t have it: it is shown among the values', (tester) async {
+      await _open(tester, key: 'chago', type: T.NUMBER, conditional: C.EQUALS);
+      await tester.enterText(valueField, 'tofu');
+      await _type(tester, 'country');
+      await _click(tester, find.byType(FHFlatButton));
+
+      expect(_provider.saved, isEmpty);
+      expect(find.widgetWithText(Chip, 'tofu'), findsOneWidget);
+      expect(find.text(l10n.strategyAttrInvalidWellKnownEnum), findsOneWidget);
+    });
+
+    testEditor('nothing when the server refuses it: it is a value now, not text as well', (tester) async {
+      await _open(tester, key: 'version', type: T.SEMANTIC_VERSION, conditional: C.EQUALS);
+      _provider.refusal = RolloutStrategyViolationType.attrValNotSemanticVersion;
+      await tester.enterText(valueField, '1.2');
+      await _click(tester, find.byType(FHFlatButton));
+
+      expect(_provider.saved, isEmpty);
+      expect(find.text(l10n.strategyAttrValNotSemanticVersion), findsOneWidget);
+      expect(find.widgetWithText(Chip, '1.2'), findsOneWidget);
+      expect(tester.widget<TextField>(valueField).controller!.text, isEmpty);
+    });
+
+    testEditor('any way, with a regular expression that repeats something', (tester) async {
+      await _open(tester, key: 'chago', type: T.STRING, conditional: C.REGEX);
+      await tester.enterText(valueField, r'^o{1,3}rm$, ling');
+      await _click(tester, find.byType(FHFlatButton));
+
+      expect(_provider.saved.single.attributes.single.values, [r'^o{1,3}rm$', 'ling']);
+    });
+
+    testEditor('nothing once the type is boolean, which has no text', (tester) async {
+      await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS);
+      await tester.enterText(valueField, 'tofu');
+      await _click(tester, typeDropdown);
+      await tester.tap(find.text('boolean').last);
+      await tester.pumpAndSettle();
+      await _click(tester, find.byType(FHFlatButton));
+
+      expect(_provider.saved, isEmpty);
+      expect(rule.values, isEmpty);
+    });
   });
 
   testEditor('going to another window and back doesn\'t end the typing', (tester) async {

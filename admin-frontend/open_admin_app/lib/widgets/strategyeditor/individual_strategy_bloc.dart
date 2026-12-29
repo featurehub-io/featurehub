@@ -53,11 +53,19 @@ class StrategyEditorBloc extends Bloc {
     _rolloutStrategyAttributeSource.add(rolloutStrategy.attributes);
   }
 
-  /// Makes each custom rule whose key is a well-known name that well-known rule: call it when they leave the key's field,
-  /// and before saving, as they can save while still in it.
-  void settleKeys() {
-    final settled = rolloutStrategy.attributes.where((rs) => rs.settleKey()).toList();
-    if (settled.isNotEmpty) {
+  /// Makes each custom rule whose key is a well-known name that well-known rule: call it when they leave the key's field.
+  void settleKeys() => _change((rs) => rs.settleKey());
+
+  /// Takes in what is still being typed, as they can save while in any of the fields: the keys, as [settleKeys], and the
+  /// values they haven't added. Call it before saving.
+  void settle() {
+    settleKeys();
+    _change((rs) => rs.addTypedValues());
+  }
+
+  /// Makes a [change] to every rule, which answers whether it changed that one.
+  void _change(bool Function(EditingRolloutStrategyAttribute) change) {
+    if (rolloutStrategy.attributes.where(change).toList().isNotEmpty) {
       _rolloutStrategyAttributeSource.add(rolloutStrategy.attributes);
     }
   }

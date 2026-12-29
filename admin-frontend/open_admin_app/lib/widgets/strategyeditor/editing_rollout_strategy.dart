@@ -25,6 +25,9 @@ class EditingRolloutStrategyAttribute {
   /* the value(s) associated with this rule */
   List<dynamic> values = [];
 
+  /// what is in the field for typing values, until [addTypedValues]
+  String typedValues = '';
+
   RolloutStrategyFieldType? type;
   /* A temporary id used only when validating. Saving strips these out as they are not otherwise necessary */
   String id;
@@ -59,6 +62,7 @@ class EditingRolloutStrategyAttribute {
     final settled = wellKnownRule(fieldName);
     if (_wellKnown != null || settled == null) return false;
 
+    final typed = type != RolloutStrategyFieldType.BOOLEAN;
     _wellKnown = settled;
     _wasCustom = true;
     type = wellKnownFieldType(settled);
@@ -66,7 +70,34 @@ class EditingRolloutStrategyAttribute {
     if (!defineMatchers(type, settled).contains(conditional)) {
       conditional = null;
     }
+    // the field they are in goes, so they become values too
+    if (typed && wellKnownValuesAreListed(settled)) addTypedValues();
     return true;
+  }
+
+  /// Adds what they typed, one or more values with commas between them, to the values, and answers whether it did. What
+  /// isn't a number, in a rule for numbers, stays typed for them to correct, and is one of the [violations].
+  bool addTypedValues() {
+    // no values are typed for a boolean: this is from before they chose that type
+    if (type == null || type == RolloutStrategyFieldType.BOOLEAN) return false;
+
+    // the comma of a repeat in a regular expression, such as a{1,3}, isn't between two values
+    final separator = conditional == RolloutStrategyAttributeConditional.REGEX ? RegExp(r',(?!\d*\})') : ',';
+    final typed = typedValues.split(separator).map((v) => v.trim()).where((v) => v.isNotEmpty);
+    final refused = <String>[];
+    for (final text in typed.toList()) {
+      final value = type == RolloutStrategyFieldType.NUMBER ? double.tryParse(text) : text;
+      if (value == null || (value is double && !value.isFinite)) {
+        refused.add(text);
+      } else if (!values.contains(value)) {
+        values.add(value);
+      }
+    }
+
+    final left = refused.join(', ');
+    final changed = left != typedValues;
+    typedValues = left;
+    return changed;
   }
 
   RolloutStrategyAttribute? toRolloutStrategyAttribute() {
@@ -86,6 +117,7 @@ class EditingRolloutStrategyAttribute {
         values: values.toList(),
         type: type,
         id: id)
+      ..typedValues = typedValues
       .._wellKnown = _wellKnown
       .._wasCustom = _wasCustom;
   }
@@ -108,7 +140,10 @@ class EditingRolloutStrategyAttribute {
           violation: RolloutStrategyViolationType.attrMissingFieldType,
           id: id));
     }
-    if (values.isEmpty) {
+    if (type == RolloutStrategyFieldType.NUMBER && typedValues.trim().isNotEmpty) {
+      violations.add(RolloutStrategyViolation(
+          violation: RolloutStrategyViolationType.attrValNotNumber, id: id));
+    } else if (values.isEmpty) {
       violations.add(RolloutStrategyViolation(
           violation: RolloutStrategyViolationType.attrMissingValue, id: id));
     }
