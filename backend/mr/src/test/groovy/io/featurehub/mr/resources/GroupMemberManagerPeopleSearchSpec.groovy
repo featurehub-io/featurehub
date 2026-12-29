@@ -9,6 +9,7 @@ import io.featurehub.mr.api.PersonServiceDelegate
 import io.featurehub.mr.auth.AuthManagerService
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
+import io.featurehub.mr.model.PersonStatus
 import io.featurehub.mr.model.PersonType
 import jakarta.ws.rs.ForbiddenException
 import jakarta.ws.rs.core.SecurityContext
@@ -54,6 +55,7 @@ class GroupMemberManagerPeopleSearchSpec extends Specification {
     holder.includeLastLoggedIn = true
     holder.personTypes = [PersonType.PERSON, PersonType.SERVICEACCOUNT]
     holder.filter = "kwong"
+    holder.status = PersonStatus.INVITED
     return holder
   }
 
@@ -75,7 +77,7 @@ class GroupMemberManagerPeopleSearchSpec extends Specification {
     when:
       personResource.findPeople(everything(), ctx)
     then:
-      1 * personApi.search("kwong", _, _, _, _, _, _, _) >> { args ->
+      1 * personApi.search("kwong", _, _, _, _, _, _, _, null) >> { args ->
         usedTypes = args[4] as Set
         usedOpts = args[6] as Opts
         new PersonApi.PersonPagination(0, [], [], [], [])

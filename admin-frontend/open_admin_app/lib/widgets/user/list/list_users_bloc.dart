@@ -10,6 +10,9 @@ class SearchPersonEntry {
   final int totalRecords;
 
   SearchPersonEntry(this.person, this.registration, this.totalRecords);
+
+  /// the server calls someone who hasn't given their name yet this
+  bool get hasName => person.name.isNotEmpty && person.name != 'No name';
 }
 
 class ListUsersBloc implements Bloc {
@@ -46,7 +49,8 @@ class ListUsersBloc implements Bloc {
       SortOrder? sortOrder,
       PersonType personType,
       {SearchPersonSortBy? sortBy,
-      bool? includeDeactivated}) async {
+      bool? includeDeactivated,
+      PersonStatus? status}) async {
     return _personServiceApi.findPeople(
         order: sortOrder,
         filter: filter,
@@ -54,6 +58,7 @@ class ListUsersBloc implements Bloc {
         includeGroups: false,
         includeLastLoggedIn: true,
         includeDeactivated: includeDeactivated ?? false,
+        status: status,
         pageSize: pageSize,
         startAt: startAt,
         personTypes: [personType],
@@ -103,6 +108,34 @@ class ListUsersBloc implements Bloc {
   Future<Person> getPerson(String id) async {
     return await _personServiceApi.getPerson(id, includeGroups: true);
   }
+
+  /// The portfolios this person may put people in the groups of, with those groups.
+  Future<List<Portfolio>> findPortfoliosWithGroups() async {
+    final found = await mrClient.portfolioServiceApi.findPortfolios(includeGroups: true, order: SortOrder.ASC);
+    return found.where((p) => p.groups.isNotEmpty && mrClient.canManageGroupMembers(p.id)).toList();
+  }
+
+  /// Whether they were added. If not, whoever is adding them has been told why.
+  Future<bool> addToGroup(Group group, String personId) =>
+      _told(() => mrClient.groupServiceApi.addPersonsToGroup(group.id, personId: [personId]));
+
+  /// Whether they were removed. If not, whoever is removing them has been told why.
+  Future<bool> removeFromGroup(Group group, String personId) =>
+      _told(() => mrClient.groupServiceApi.deletePersonFromGroup(group.id, personId));
+
+  Future<bool> _told(Future<void> Function() change) async {
+    try {
+      await change();
+      return true;
+    } catch (e, s) {
+      await mrClient.dialogError(e, s);
+      return false;
+    }
+  }
+
+  /// a new registration link for someone whose link has expired
+  Future<String> renewRegistration(String email) async =>
+      mrClient.registrationUrl((await mrClient.authServiceApi.resetExpiredToken(email)).token);
 
   @override
   void dispose() {

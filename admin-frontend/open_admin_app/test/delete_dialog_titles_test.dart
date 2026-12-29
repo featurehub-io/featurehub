@@ -1,4 +1,3 @@
-import 'package:bloc_provider/bloc_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
@@ -7,8 +6,6 @@ import 'package:open_admin_app/api/identity_providers.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/group/group_bloc.dart';
 import 'package:open_admin_app/widgets/group/group_update_widget.dart';
-import 'package:open_admin_app/widgets/user/list/list_users_bloc.dart';
-import 'package:open_admin_app/widgets/user/list/list_users_widget.dart';
 import 'package:openapi_dart_common/openapi.dart';
 
 class _Client implements ManagementRepositoryClientBloc {
@@ -33,37 +30,8 @@ class _Groups implements GroupBloc {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
-/// the only person there is
-class _People implements ListUsersBloc {
-  @override
-  final ManagementRepositoryClientBloc mrClient;
-  _People(this.mrClient);
-
-  @override
-  Future<SearchPersonResult> findPeople(int? pageSize, int? startAt, String? filter, SortOrder? sortOrder,
-          PersonType personType,
-          {SearchPersonSortBy? sortBy, bool? includeDeactivated}) async =>
-      SearchPersonResult(max: 1, people: [], outstandingRegistrations: [], summarisedPeople: [
-        SearchPerson(
-            id: 'orm', name: 'Ormkorn', email: 'orm@omu.co', version: 1, personType: personType, groupCount: 1)
-      ]);
-
-  @override
-  List<SearchPersonEntry> transformPeople(SearchPersonResult data) => [
-        for (final p in data.summarisedPeople)
-          SearchPersonEntry(p, OutstandingRegistration(expired: false, id: '', token: ''), data.max)
-      ];
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
-}
-
 void main() {
   final client = _Client();
-
-  // the ones that are made where the row is
-  Widget page(Widget list) => SingleChildScrollView(
-      child: BlocProvider<ListUsersBloc>(creator: (_, _) => _People(client), child: list));
 
   for (final (what, show, inRow, english, chinese) in [
     (
@@ -74,7 +42,6 @@ void main() {
       "Delete group 'Ormkorn'?",
       '删除用户组「Ormkorn」？'
     ),
-    ('user', () => page(const PersonListWidget()), true, "Delete user 'Ormkorn'?", '删除用户「Ormkorn」？'),
   ]) {
     for (final (language, title) in [('en', english), ('zh', chinese)]) {
       testWidgets('the title of the dialog that deletes: $what, in $language',

@@ -340,6 +340,13 @@ export class MrApi {
     return { id: registration.personId, name, email, password };
   }
 
+  /** Someone who has been added and hasn't registered yet. */
+  async invitePerson(name: string): Promise<{ id: string; email: string }> {
+    const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@kwongpastry.example`;
+    const registration = await this.post('/person', { email, personType: 'PERSON', groupIds: [] });
+    return { id: registration.personId, email };
+  }
+
   /** The service accounts of [portfolioId]. */
   async serviceAccounts(portfolioId: string): Promise<Array<{ id: string; name: string; description?: string }>> {
     return this.get(`/portfolio/${portfolioId}/service-account`);

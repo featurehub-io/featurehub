@@ -84,14 +84,15 @@ class _Users extends ListUsersBloc {
   @override
   Future<SearchPersonResult> findPeople(int? pageSize, int? startAt,
       String? filter, SortOrder? sortOrder, PersonType personType,
-      {SearchPersonSortBy? sortBy, bool? includeDeactivated}) async {
+      {SearchPersonSortBy? sortBy, bool? includeDeactivated, PersonStatus? status}) async {
     asked.add((size: pageSize, from: startAt, filter: filter, order: sortOrder, by: sortBy));
     await answer?.call(filter);
     final found = [
       for (var i = 1; i <= count; i++)
         if (filter == null || _name(i).toLowerCase().contains(filter))
           SearchPerson(
-              id: 'p$i', name: _name(i), email: 'p$i@example.com', version: 1, groupCount: 1, personType: PersonType.person)
+              id: 'p$i', name: _name(i), email: 'p$i@example.com', version: 1, groupCount: 1,
+              status: PersonStatus.active, personType: PersonType.person)
     ];
     return SearchPersonResult(
         max: found.length,
@@ -217,13 +218,12 @@ void main() {
     expect(shown(tester), people(1, 10));
   });
 
-  testWidgets('people wider than the page have a scrollbar before anything is scrolled, and after a page is changed',
-      (tester) async {
+  testWidgets('the people fit on a phone, before and after a page is changed', (tester) async {
     await show(tester, BlocProvider<ListUsersBloc>(creator: (_, _) => _Users(25), child: const PersonListWidget()),
-        width: 900);
-    expect(drawBar(tester), isNot(paintsNothing));
+        width: 390);
+    expect(drawBar(tester), paintsNothing);
     await tapAnd(tester, find.byIcon(Icons.chevron_right));
-    expect(drawBar(tester), isNot(paintsNothing));
+    expect(drawBar(tester), paintsNothing);
   });
 
   testWidgets('the last page is full when the rows fill it', (tester) async {
@@ -270,7 +270,10 @@ void main() {
     final users = _Users(25);
     await showUsers(tester, users);
     await tapAnd(tester, find.byIcon(Icons.chevron_right));
-    Color? info() => tester.widget<Icon>(find.byIcon(Icons.info).first).color;
+    Color? info() => tester
+        .widget<Text>(find.descendant(of: find.byType(DataTable), matching: find.text('Active')).first)
+        .style
+        ?.color;
     final light = info();
     final asked = users.asked.length;
 

@@ -491,12 +491,6 @@ abstract class AppLocalizations {
   /// **'Create new user'**
   String get createNewUser;
 
-  /// Hint text in the users search field
-  ///
-  /// In en, this message translates to:
-  /// **'Search users'**
-  String get searchUsers;
-
   /// Table column header: name
   ///
   /// In en, this message translates to:
@@ -508,18 +502,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Status'**
   String get columnStatus;
-
-  /// Table column header: email
-  ///
-  /// In en, this message translates to:
-  /// **'Email'**
-  String get columnEmail;
-
-  /// Table column header: last sign-in time
-  ///
-  /// In en, this message translates to:
-  /// **'Last sign in (UTC)'**
-  String get columnLastSignIn;
 
   /// Table column header: actions
   ///
@@ -539,30 +521,6 @@ abstract class AppLocalizations {
   /// **'active'**
   String get statusActive;
 
-  /// User status: deactivated
-  ///
-  /// In en, this message translates to:
-  /// **'deactivated'**
-  String get statusDeactivated;
-
-  /// Tooltip on the activate-user icon button
-  ///
-  /// In en, this message translates to:
-  /// **'Activate user'**
-  String get activateUserTooltip;
-
-  /// Dialog title when activating a user
-  ///
-  /// In en, this message translates to:
-  /// **'Activate user \'{name}\''**
-  String activateUserTitle(String name);
-
-  /// Dialog body when activating a user
-  ///
-  /// In en, this message translates to:
-  /// **'Are you sure you want to activate user with email address {email}?'**
-  String activateUserConfirm(String email);
-
   /// Activate button label
   ///
   /// In en, this message translates to:
@@ -581,12 +539,6 @@ abstract class AppLocalizations {
   /// **'User \'{name}\' deactivated!'**
   String userDeactivated(String name);
 
-  /// Title of the user info dialog
-  ///
-  /// In en, this message translates to:
-  /// **'User information'**
-  String get userInformation;
-
   /// Label for the registration URL in user info dialog
   ///
   /// In en, this message translates to:
@@ -598,48 +550,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copy URL to Clipboard'**
   String get copyUrlToClipboard;
-
-  /// Label shown when a registration token has expired
-  ///
-  /// In en, this message translates to:
-  /// **'Registration expired'**
-  String get registrationExpired;
-
-  /// Button to renew an expired registration token
-  ///
-  /// In en, this message translates to:
-  /// **'Renew registration URL and copy to clipboard'**
-  String get renewRegistrationUrl;
-
-  /// Snackbar after renewing registration URL
-  ///
-  /// In en, this message translates to:
-  /// **'Registration URL renewed and copied to clipboard'**
-  String get registrationUrlRenewed;
-
-  /// Dialog title when trying to delete own account
-  ///
-  /// In en, this message translates to:
-  /// **'You can\'t delete yourself!'**
-  String get cantDeleteYourself;
-
-  /// Dialog body when trying to delete own account
-  ///
-  /// In en, this message translates to:
-  /// **'To delete yourself from the organization, you\'ll need to contact a site administrator.'**
-  String get cantDeleteYourselfContent;
-
-  /// Title of the dialog that asks before a user is deleted
-  ///
-  /// In en, this message translates to:
-  /// **'Delete user \'{name}\'?'**
-  String deleteUserTitle(String name);
-
-  /// Body of the delete-user confirmation dialog
-  ///
-  /// In en, this message translates to:
-  /// **'This user will be removed from all groups and deactivated in this organization.'**
-  String get deleteUserContent;
 
   /// Page header for the portfolios screen
   ///
@@ -10908,6 +10818,222 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copy it now. It won\'t be shown again.'**
   String get adminSaTokenOnce;
+
+  /// Field that finds people
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name or email'**
+  String get peopleSearch;
+
+  /// For a screen reader: what the filter of people is for
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get peopleShow;
+
+  /// Filter: people whatever their status
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone'**
+  String get peopleEveryone;
+
+  /// Someone who can sign in
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get peopleActive;
+
+  /// Filter: people who were added and haven't registered
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to register'**
+  String get peopleWaiting;
+
+  /// Filter: people who were added and haven't signed in, where they don't register
+  ///
+  /// In en, this message translates to:
+  /// **'Not signed in yet'**
+  String get peopleNotSignedIn;
+
+  /// Someone who can no longer sign in
+  ///
+  /// In en, this message translates to:
+  /// **'Deactivated'**
+  String get peopleDeactivated;
+
+  /// Someone who was added and hasn't registered or signed in
+  ///
+  /// In en, this message translates to:
+  /// **'Invited'**
+  String get peopleInvited;
+
+  /// Someone whose registration link has expired
+  ///
+  /// In en, this message translates to:
+  /// **'Link expired'**
+  String get peopleLinkExpired;
+
+  /// Column: when someone last signed in
+  ///
+  /// In en, this message translates to:
+  /// **'Last sign in'**
+  String get peopleLastSignIn;
+
+  /// Someone who has never signed in
+  ///
+  /// In en, this message translates to:
+  /// **'Never'**
+  String get peopleNever;
+
+  /// They last signed in today
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get peopleToday;
+
+  /// They last signed in yesterday
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get peopleYesterday;
+
+  /// They last signed in this many days ago, from 2 to 6
+  ///
+  /// In en, this message translates to:
+  /// **'{days} days ago'**
+  String peopleDaysAgo(String days);
+
+  /// The search and filter found nobody
+  ///
+  /// In en, this message translates to:
+  /// **'No one matches'**
+  String get peopleNoneMatch;
+
+  /// Button: show everyone again
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search and filter'**
+  String get peopleClear;
+
+  /// For a screen reader: the panel about someone
+  ///
+  /// In en, this message translates to:
+  /// **'Details of {name}'**
+  String peopleDetailsOf(String name);
+
+  /// Title above someone's registration link
+  ///
+  /// In en, this message translates to:
+  /// **'They haven\'t registered yet'**
+  String get peopleNotRegistered;
+
+  /// What to do with a registration link
+  ///
+  /// In en, this message translates to:
+  /// **'Send them their registration link again if they lost it.'**
+  String get peopleCopyLinkHelp;
+
+  /// Title of the warning that a registration link has expired
+  ///
+  /// In en, this message translates to:
+  /// **'Their registration link has expired'**
+  String get peopleLinkHasExpired;
+
+  /// What to do about an expired registration link
+  ///
+  /// In en, this message translates to:
+  /// **'Make a new one, and send it to them.'**
+  String get peopleRenewLinkHelp;
+
+  /// Button: copy the registration link
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get peopleCopyLink;
+
+  /// Button: make a new registration link and copy it
+  ///
+  /// In en, this message translates to:
+  /// **'Renew and copy link'**
+  String get peopleRenewLink;
+
+  /// Message after copying a registration link
+  ///
+  /// In en, this message translates to:
+  /// **'Registration link copied'**
+  String get peopleLinkCopied;
+
+  /// Message after making and copying a new registration link
+  ///
+  /// In en, this message translates to:
+  /// **'New registration link copied'**
+  String get peopleLinkRenewed;
+
+  /// Someone who is in no groups
+  ///
+  /// In en, this message translates to:
+  /// **'They aren\'t in any groups.'**
+  String get peopleInNoGroups;
+
+  /// Button: choose a group to put someone in
+  ///
+  /// In en, this message translates to:
+  /// **'Add to a group'**
+  String get peopleAddToGroup;
+
+  /// Button: take someone out of a group
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from {group}'**
+  String peopleRemoveFrom(String group);
+
+  /// The group whose members control everything
+  ///
+  /// In en, this message translates to:
+  /// **'Organization super admin'**
+  String get peopleSuperAdmin;
+
+  /// Field that finds a group to pick
+  ///
+  /// In en, this message translates to:
+  /// **'Find a group or portfolio'**
+  String get peopleFindGroup;
+
+  /// No group was found
+  ///
+  /// In en, this message translates to:
+  /// **'No group matches \"{text}\"'**
+  String peopleNoGroupFound(String text);
+
+  /// Someone is in every group they could be put in
+  ///
+  /// In en, this message translates to:
+  /// **'There are no other groups to add them to.'**
+  String get peopleNoGroupsToPick;
+
+  /// Button: stop someone from signing in
+  ///
+  /// In en, this message translates to:
+  /// **'Deactivate'**
+  String get peopleDeactivate;
+
+  /// Asks before stopping someone from signing in
+  ///
+  /// In en, this message translates to:
+  /// **'Deactivate {name}?'**
+  String peopleDeactivateQuestion(String name);
+
+  /// What deactivating someone does
+  ///
+  /// In en, this message translates to:
+  /// **'They can\'t sign in any more, and are removed from all of their groups. You can activate them again later, but have to put them back in their groups.'**
+  String get peopleDeactivateDetail;
+
+  /// Button: don't deactivate them
+  ///
+  /// In en, this message translates to:
+  /// **'Keep them active'**
+  String get peopleKeepActive;
 }
 
 class _AppLocalizationsDelegate
