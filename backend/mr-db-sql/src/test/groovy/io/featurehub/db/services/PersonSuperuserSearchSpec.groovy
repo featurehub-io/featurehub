@@ -5,12 +5,15 @@ import io.featurehub.db.api.Opts
 import io.featurehub.db.model.DbPerson
 import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.CreatePortfolio
+import io.featurehub.mr.model.Person
+import io.featurehub.mr.model.PersonId
 import io.featurehub.mr.model.PersonStatus
 import io.featurehub.mr.model.PersonType
 import io.featurehub.mr.model.SortOrder
 
 import java.time.Instant
 import java.time.LocalDateTime
+import java.time.OffsetDateTime
 
 class PersonSuperuserSearchSpec extends BaseSpec {
   PersonSqlApi personSqlApi
@@ -99,6 +102,18 @@ class PersonSuperuserSearchSpec extends BaseSpec {
     and: "a page of them knows how many there are"
       names(found(PersonStatus.INVITED, Opts.empty(), 1, 1)) == ["Orm"]
       found(PersonStatus.INVITED, Opts.empty(), 1, 1).max == 3
+  }
+
+  def "a summary of a person always has a status, as clients rely on it"() {
+    given:
+      def ling = new Person().id(new PersonId().id(UUID.randomUUID())).name("Ling").email("ling@omu.example").version(1L)
+        .personType(PersonType.PERSON).whenArchived(whenArchived)
+    expect:
+      PersonSqlApi.@Companion.toSearchPerson(ling, [:]).status == status
+    where:
+      whenArchived         | status
+      null                 | PersonStatus.ACTIVE
+      OffsetDateTime.now() | PersonStatus.DEACTIVATED
   }
 
   def "a person's group portfolios are the portfolios of the groups they are in"() {

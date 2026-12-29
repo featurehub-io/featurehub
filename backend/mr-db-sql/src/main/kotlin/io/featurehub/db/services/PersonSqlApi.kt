@@ -590,6 +590,8 @@ open class PersonSqlApi @Inject constructor(
         .whenLastAuthenticated(person.whenLastAuthenticated)
         .whenDeactivated(person.whenArchived)
         .whenLastSeen(person.whenLastSeen)
+        // whether they are only invited isn't known from this: whoever knows sets it
+        .status(if (person.whenArchived == null) PersonStatus.ACTIVE else PersonStatus.DEACTIVATED)
         .groupCount(groupCountsByPersonId[person.id!!.id] ?: 0)
     }
   }
