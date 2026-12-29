@@ -1,7 +1,7 @@
 openapi: 3.0.1
 info:
   title: ManagementResourceApi
-  description: "AI assistants connected to FeatureHub through MCP: the people who connected them can see and end
+  description: "AI agents connected to FeatureHub through MCP: the people who connected them can see and end
     them, and superusers can see and end any, and choose which groups may connect."
 paths:
   /mr-api/mcp/sessions:
@@ -10,7 +10,7 @@ paths:
         - bearerAuth: [ ]
       tags:
         - McpSessionService
-      description: "The caller's own AI assistant connections, live ones first, then ended ones still kept."
+      description: "The caller's own AI agent connections, live ones first, then ended ones still kept."
       operationId: listOwnMcpSessions
       responses:
         200:
@@ -29,7 +29,7 @@ paths:
         - bearerAuth: [ ]
       tags:
         - McpSessionService
-      description: "Every live AI assistant connection in the organisation. Superusers only."
+      description: "Every live AI agent connection in the organisation. Superusers only."
       operationId: listAllMcpSessions
       responses:
         200:
@@ -58,7 +58,7 @@ paths:
         - bearerAuth: [ ]
       tags:
         - McpSessionService
-      description: "End an AI assistant connection: its next call is refused, and it can't refresh. People may end their
+      description: "End an AI agent connection: its next call is refused, and it can't refresh. People may end their
         own; superusers may end anyone's. Needs an interactive session, so a leaked token can't hide its tracks."
       operationId: revokeMcpSession
       x-java-annotations: "@io.featurehub.mr.api.SessionOnly"
@@ -75,8 +75,8 @@ paths:
         - bearerAuth: [ ]
       tags:
         - McpSessionService
-      description: "The groups whose members may connect an AI assistant when mcp.access is GROUPS, and the most each
-        lets the assistant do. Superusers only."
+      description: "The groups whose members may connect an AI agent when mcp.access is GROUPS, and the most each
+        lets the agent do. Superusers only."
       operationId: getMcpAccessGroups
       responses:
         200:
@@ -96,7 +96,7 @@ paths:
         - bearerAuth: [ ]
       tags:
         - McpSessionService
-      description: "Replace the groups whose members may connect an AI assistant. A person in several gets the highest
+      description: "Replace the groups whose members may connect an AI agent. A person in several gets the highest
         scope among them. Superusers only, from an interactive session."
       operationId: replaceMcpAccessGroups
       x-java-annotations: "@io.featurehub.mr.api.SessionOnly"

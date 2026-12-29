@@ -65,7 +65,7 @@ class EnvironmentResourceUpdateSpec extends Specification {
     when:
       def result = resource.updateEnvironment(ownEnv, env, new EnvironmentServiceDelegate.UpdateEnvironmentHolder(), ctx)
     then:
-      1 * environmentApi.update(ownEnv, env, _) >> env
+      1 * environmentApi.update(ownEnv, env, _, orm) >> env
       result == env
     where:
       body << [ownEnv, null]

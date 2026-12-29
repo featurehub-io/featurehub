@@ -25,6 +25,7 @@ import 'package:open_admin_app/utils/utils.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:open_admin_app/api/requests_in_flight.dart';
+import 'package:open_admin_app/widgets/features/features_table_view.dart';
 
 ///
 /// This represents the state of the whole application, which starts off in 'unknown',
@@ -73,6 +74,7 @@ class ManagementRepositoryClientBloc implements Bloc {
   late WebhookServiceApi webhookServiceApi;
   late TrackEventsServiceApi trackEventsServiceApi;
   late FeatureFilterServiceApi featureFilterServiceApi;
+  late EnvironmentPolicyServiceApi environmentPolicyServiceApi;
   static late FHRouter router;
 
   // this reflects actual requests to change the route driven externally, so a user clicks on
@@ -253,6 +255,8 @@ class ManagementRepositoryClientBloc implements Bloc {
   bool get userIsAnyPortfolioOrSuperAdmin =>
       personState.userIsAnyPortfolioOrSuperAdmin;
 
+  bool get userMaySearchPeople => personState.userMaySearchPeople;
+
   String? get currentPid => getCurrentPid();
 
   String? get currentAid => getCurrentAid();
@@ -397,6 +401,7 @@ class ManagementRepositoryClientBloc implements Bloc {
     webhookServiceApi = WebhookServiceApi(client);
     trackEventsServiceApi = TrackEventsServiceApi(client);
     featureFilterServiceApi = FeatureFilterServiceApi(client);
+    environmentPolicyServiceApi = EnvironmentPolicyServiceApi(client);
     _errorSource.add(null);
     streamValley.apiClient = this;
 
@@ -533,6 +538,7 @@ class ManagementRepositoryClientBloc implements Bloc {
     }
     setBearerToken(null);
     personState.logout();
+    FeaturesTableView.forget();
     menuOpened.add(false);
     currentPid = null;
     currentAid = null;
@@ -687,8 +693,10 @@ class ManagementRepositoryClientBloc implements Bloc {
     _maintenanceProbeInFlightSource.add(true);
 
     try {
-      if (getBearerCookie() == null) {
-        // not logged in, so there is no identity to check. Check the setup endpoint instead.
+      if (getBearerCookie() == null || !identityProviders.capabilitiesLoaded) {
+        // Not logged in, so there is no identity to check, or maintenance had started before the page was opened, so
+        // starting up is still to be done: the saved session isn't in use yet, and nothing the server supports is
+        // known. Check the setup endpoint instead.
         await setupApi.isInstalled();
         _exitMaintenanceMode();
         await isInitialized();

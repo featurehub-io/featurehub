@@ -159,3 +159,4 @@ components:
       properties:
         unread:
           type: integer
+          format: int32

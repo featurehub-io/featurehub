@@ -20,14 +20,16 @@ import java.io.File
 import java.io.IOException
 
 class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
-  StaticHttpHandler(setOf(FallbackPropertyConfig.getConfig("web.asset.location", "/var/www/html"))) {
+  StaticHttpHandler(setOf(webAssetLocation(FallbackPropertyConfig.getConfig("web.asset.location", DEFAULT_LOCATION)))) {
   private val log: Logger = LoggerFactory.getLogger(AdminAppStaticHttpHandler::class.java)
   private val indexResource: File
   private val html: String
   @ConfigKey("cache-control.web.index")
   var indexCacheControlHeader: String? = "no-store, max-age=0"
+  // the Admin UI's files keep their names from one build to the next, so the browser has to ask whether its copy is
+  // still current; the Last-Modified and ETag sent with each file make that a 304 when it is
   @ConfigKey("cache-control.web.other")
-  var restCacheControlHeader: String? = "max-age=864000"
+  var restCacheControlHeader: String? = "no-cache"
 
   init {
     MimeType.add("wasm", "application/wasm")
@@ -37,6 +39,7 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
     MimeType.add("json", "application/json")
     MimeType.add("ttf", "font/ttf")
     MimeType.add("otf", "font/otf")
+    MimeType.add("woff2", "font/woff2")
 
     DeclaredConfigResolver.resolve(this)
 
@@ -132,6 +135,29 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
     }
   }
 
+  companion object {
+    private const val DEFAULT_LOCATION = "/var/www/html"
+
+    /** Where every image had the version of the Admin UI for networks without internet access, before 1.12.0 */
+    private const val OLD_INTRANET_LOCATION = "/var/www/html/intranet"
+
+    /**
+     * That version is now in images of its own, in the normal place. An install still set to the old folder would not
+     * start, even with one of those images, so it gets the version its image does have.
+     */
+    internal fun webAssetLocation(
+      configured: String, exists: (String) -> Boolean = { File(it, "index.html").exists() }
+    ): String {
+      if (configured.trimEnd('/') != OLD_INTRANET_LOCATION || exists(configured)) return configured
+
+      LoggerFactory.getLogger(AdminAppStaticHttpHandler::class.java).warn(
+        "web.asset.location is {}, which is no longer in this image: serving the Admin UI from {}. Remove the setting. " +
+          "If people use FeatureHub without internet access, use the image whose name ends in -internal.",
+        configured, DEFAULT_LOCATION)
+      return DEFAULT_LOCATION
+    }
+  }
+
   @Throws(IOException::class)
   fun sendFile(response: Response) {
     response.setStatus(HttpStatus.OK_200)
@@ -161,6 +187,32 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
     } catch (e: IOException) {
       false
     }
+  }
+
+  /**
+   * Sends Last-Modified and an ETag for [resource] and, when the browser's copy is still the current one, answers 304
+   * with no body. The ETag is weak as it names the file, whichever compressed copy of it is sent.
+   */
+  private fun notModified(request: Request, response: Response, resource: File): Boolean {
+    // HTTP dates are to the second
+    val lastModified = resource.lastModified() / 1000 * 1000
+    val etag = "W/\"${resource.length()}-${lastModified}\""
+    response.setHeader(Header.ETag, etag)
+    response.addDateHeader(Header.LastModified, lastModified)
+
+    val ifNoneMatch = request.getHeader(Header.IfNoneMatch)
+    val current = if (ifNoneMatch != null) {
+      ifNoneMatch.split(',').map { it.trim() }.any { it == "*" || it.removePrefix("W/") == etag.removePrefix("W/") }
+    } else {
+      val since = try { request.getDateHeader(Header.IfModifiedSince) } catch (e: IllegalArgumentException) { -1L }
+      since >= 0 && lastModified <= since
+    }
+
+    if (current) {
+      response.setStatus(HttpStatus.NOT_MODIFIED_304)
+    }
+
+    return current
   }
 
   // ------------------------------------------------------- Protected Methods
@@ -228,9 +280,16 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
     // content type must come from the original file name, sendFile won't override it once set
     pickupContentType(response, resource!!.path)
 
-    if (PrecompressedAssets.hasVariants(resource)) {
+    val hasVariants = PrecompressedAssets.hasVariants(resource)
+    if (hasVariants) {
       response.addHeader(Header.Vary, "Accept-Encoding")
+    }
 
+    if (notModified(request, response, resource)) {
+      return true
+    }
+
+    if (hasVariants) {
       val variant = if (response.response.isContentTypeSet)
         PrecompressedAssets.select(resource, request.getHeader(Header.AcceptEncoding))
           // the copy is another file, so it is checked for leading outside the folder as the original was

@@ -9,10 +9,28 @@ import 'package:open_admin_app/widgets/notifications/notification_message.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:rxdart/rxdart.dart';
 
+/// What came of switching to what a notification is about
+enum NotificationSwitch {
+  /// everything it is about is chosen, so its page can be gone to
+  chosen,
+
+  /// it has gone, or is no longer the reader's
+  gone,
+
+  /// it couldn't be read, or didn't load, this time: it may if tried again
+  failed,
+
+  /// the reader no longer wants it
+  dropped,
+}
+
 /// The signed-in person's notifications: the unread count for the bell, kept fresh by polling, and the list.
 class NotificationsBloc implements Bloc {
   final ManagementRepositoryClientBloc mrClient;
   final mr.NotificationServiceApi _api;
+
+  /// finds which portfolio an application is in, for a link to a page in it
+  final Future<String?> Function(String applicationId) _portfolioOfApplication;
   final Duration pollEvery;
   Timer? _timer;
   bool _unavailable = false;
@@ -32,8 +50,19 @@ class NotificationsBloc implements Bloc {
   /// the chosen portfolio's id as it changes: a switch only shows here once it has taken effect
   final Stream<String?> Function() _portfolioIds;
 
-  /// how long [choosePortfolioOf] waits for a switch before going on regardless
+  /// the id of the application shown, as it changes: one just chosen only shows here once it has loaded
+  final Stream<String?> Function() _applicationIds;
+
+  /// the id of an application that couldn't be loaded, as it fails
+  final Stream<String> Function() _applicationFailures;
+
+  /// how long [choosePortfolioOf] waits for a portfolio to be switched to, where that is all there is to choose
   final Duration portfolioSwitchWait;
+
+  /// How long it waits for an application's portfolio, and then for the application. The server has just said that both
+  /// are there, and giving up doesn't stop them loading, so a slow one is waited for: otherwise it would change what is
+  /// chosen after the reader had been told that it couldn't be opened.
+  final Duration applicationSwitchWait;
 
   static final _dismissed = StreamController<void>.broadcast();
 
@@ -45,12 +74,23 @@ class NotificationsBloc implements Bloc {
       {mr.NotificationServiceApi? api,
       this.pollEvery = const Duration(minutes: 5),
       Stream<String?> Function()? portfolioIds,
+      Stream<String?> Function()? applicationIds,
+      Stream<String> Function()? applicationFailures,
       this.portfolioSwitchWait = const Duration(seconds: 5),
-      bool Function()? pageHidden})
+      this.applicationSwitchWait = const Duration(seconds: 30),
+      bool Function()? pageHidden,
+      Future<String?> Function(String applicationId)? portfolioOfApplication})
       : _api = api ?? mr.NotificationServiceApi(mrClient.apiClient),
+        _portfolioOfApplication = portfolioOfApplication ??
+            ((id) async => (await mr.ApplicationServiceApi(mrClient.apiClient).getApplication(id)).portfolioId),
         _pageHidden = pageHidden ?? isPageHidden,
         _portfolioIds = portfolioIds ??
-            (() => mrClient.streamValley.currentPortfolioIdStream) {
+            (() => mrClient.streamValley.currentPortfolioIdStream),
+        _applicationFailures = applicationFailures ??
+            (() => mrClient.streamValley.applicationLoadFailures),
+        _applicationIds = applicationIds ??
+            (() => mrClient.streamValley.currentAppStream
+                .map((a) => a.isNull() ? null : a.application.id)) {
     refreshCount();
     // a hidden tab isn't polled, so leaving one open doesn't keep the person looking active: the next poll once it is
     // shown again brings the count up to date
@@ -104,21 +144,63 @@ class NotificationsBloc implements Bloc {
   /// Before going to [link]: an admin service account's token is seen from its portfolio, which may not be the one the
   /// reader has chosen, and the page is only shown to an admin of the chosen portfolio. Completes once the switch has
   /// taken effect (it is stored first), as the page checks the reader's permissions against the chosen portfolio.
-  Future<void> choosePortfolioOf(NotificationLink link) async {
-    final pid = link.portfolioId;
-    if (pid == null || mrClient.currentPid == pid) return;
-    final switched = Completer<void>();
-    final watching = _portfolioIds().listen((p) {
-      if (p == pid && !switched.isCompleted) switched.complete();
+  /// A link to an application's environment (a scheduled rollout's) switches to the application's portfolio, then to the
+  /// application, and then chooses the environment, so the page opens on them.
+  ///
+  /// An application that can't be read leaves everything as it was chosen.
+  ///
+  /// [wanted] is asked after each wait: once it is false (the reader closed the list, and may have chosen something else)
+  /// nothing more is changed.
+  Future<NotificationSwitch> choosePortfolioOf(NotificationLink link, {bool Function()? wanted}) async {
+    bool abandoned() => wanted?.call() == false;
+    final aid = link.applicationId;
+    var pid = link.portfolioId;
+    if (aid != null) {
+      try {
+        pid = await _portfolioOfApplication(aid) ?? pid;
+      } on ApiException catch (e) {
+        return e.code == 403 || e.code == 404 ? NotificationSwitch.gone : NotificationSwitch.failed;
+      } catch (_) {
+        return NotificationSwitch.failed;
+      }
+      if (abandoned()) return NotificationSwitch.dropped;
+    }
+    if (pid != null && mrClient.currentPid != pid) {
+      final switched = _shows(_portfolioIds(), pid, aid == null ? portfolioSwitchWait : applicationSwitchWait);
+      mrClient.setCurrentPid(pid);
+      mrClient.setCurrentAid(null);
+      // a switch that never shows (the portfolio has gone) shouldn't leave the reader waiting: a page of the portfolio
+      // then says no
+      final shown = await switched;
+      if (abandoned()) return NotificationSwitch.dropped;
+      if (aid != null && !shown) return NotificationSwitch.failed;
+    }
+    if (aid != null) {
+      final loaded = _shows(_applicationIds(), aid, applicationSwitchWait, failures: _applicationFailures());
+      mrClient.setCurrentAid(aid);
+      final shown = await loaded;
+      if (abandoned()) return NotificationSwitch.dropped;
+      if (!shown) return NotificationSwitch.failed;
+      // loading an application clears the environment, so it is only chosen once that has happened
+      if (link.environmentId != null) mrClient.setCurrentEnvId(link.environmentId);
+    }
+    return NotificationSwitch.chosen;
+  }
+
+  /// Whether [ids] gives [id] within [wait], and before [failures] does. Either way they are no longer listened to after
+  Future<bool> _shows(Stream<String?> ids, String id, Duration wait, {Stream<String>? failures}) async {
+    final shown = Completer<bool>();
+    final watching = ids.listen((i) {
+      if (i == id && !shown.isCompleted) shown.complete(true);
     }, onError: (_) {});
-    mrClient.setCurrentPid(pid);
-    mrClient.setCurrentAid(null);
-    // a switch that never shows (the portfolio has gone) shouldn't leave the reader waiting: the page then says no.
-    // Either way it stops watching for it
+    final failing = failures?.listen((i) {
+      if (i == id && !shown.isCompleted) shown.complete(false);
+    });
     try {
-      await switched.future.timeout(portfolioSwitchWait, onTimeout: () {});
+      return await shown.future.timeout(wait, onTimeout: () => false);
     } finally {
       await watching.cancel();
+      await failing?.cancel();
     }
   }
 

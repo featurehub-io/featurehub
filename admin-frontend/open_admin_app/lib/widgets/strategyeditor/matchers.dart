@@ -1,5 +1,38 @@
 import 'package:mrapi/api.dart';
 
+/// The well-known rule a rule with this key is, null if it is a custom one. A "session" rule is a custom one: the editor
+/// has no button for it.
+StrategyAttributeWellKnownNames? wellKnownRule(String? fieldName) {
+  final wellKnown = StrategyAttributeWellKnownNamesExtension.fromJson(fieldName);
+  return wellKnown == StrategyAttributeWellKnownNames.session ? null : wellKnown;
+}
+
+/// The type of the values of a well-known rule, which can't be chosen.
+RolloutStrategyFieldType wellKnownFieldType(StrategyAttributeWellKnownNames wellKnown) =>
+    wellKnown == StrategyAttributeWellKnownNames.version
+        ? RolloutStrategyFieldType.SEMANTIC_VERSION
+        : RolloutStrategyFieldType.STRING;
+
+/// Whether the values of a well-known rule are chosen from a list, rather than typed.
+bool wellKnownValuesAreListed(StrategyAttributeWellKnownNames? wellKnown) =>
+    wellKnown == StrategyAttributeWellKnownNames.country ||
+    wellKnown == StrategyAttributeWellKnownNames.device ||
+    wellKnown == StrategyAttributeWellKnownNames.platform;
+
+/// Whether [value] can be chosen for a well-known rule: anything can, where they are typed.
+bool wellKnownValueIsListed(StrategyAttributeWellKnownNames? wellKnown, dynamic value) {
+  switch (wellKnown) {
+    case StrategyAttributeWellKnownNames.country:
+      return StrategyAttributeCountryNameExtension.fromJson(value) != null;
+    case StrategyAttributeWellKnownNames.device:
+      return StrategyAttributeDeviceNameExtension.fromJson(value) != null;
+    case StrategyAttributeWellKnownNames.platform:
+      return StrategyAttributePlatformNameExtension.fromJson(value) != null;
+    default:
+      return true;
+  }
+}
+
 /// The conditionals that can never match a value of [type], whatever the
 /// values: the rollout strategy specification (featurehub-sdk-docs,
 /// specs/rollout-strategies.yaml, matchers) has them always evaluate to false,
@@ -127,9 +160,7 @@ List<RolloutStrategyAttributeConditional> defineMatchers(
   final dateMatchers = stringMatchers;
 
   if (wellKnown != null) {
-    if (wellKnown == StrategyAttributeWellKnownNames.country ||
-        wellKnown == StrategyAttributeWellKnownNames.device ||
-        wellKnown == StrategyAttributeWellKnownNames.platform) {
+    if (wellKnownValuesAreListed(wellKnown)) {
       return equalsOnlyMatchers;
     }
 

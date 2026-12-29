@@ -3,7 +3,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
-import 'package:open_admin_app/theme/custom_text_style.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/common/input_fields_validators/input_field_number_formatter.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/percentage_utils.dart';
@@ -14,7 +13,10 @@ class PercentageOverrideWidget extends StatefulWidget {
   final bool editable;
   final ValueChanged<int?>? onPercentageOverrideChanged;
 
-  PercentageOverrideWidget({super.key, required this.strategyInstance, required this.editable, this.onPercentageOverrideChanged}):
+  /// told true as something is typed, and false once that has been passed on
+  final void Function(Object editor, bool typing)? onTyping;
+
+  PercentageOverrideWidget({super.key, required this.strategyInstance, required this.editable, this.onPercentageOverrideChanged, this.onTyping}):
         originalPercentageOverride = strategyInstance.percentageOverride;
 
   @override
@@ -50,7 +52,7 @@ class _PercentageOverrideWidgetState extends State<PercentageOverrideWidget> {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Text(l10n.percentageOverrideRolloutAt,
-            style: CustomTextStyle.bodySmallLight(context)),
+            style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(width: 6.0),
         SizedBox(
           width: 48.0,
@@ -63,7 +65,6 @@ class _PercentageOverrideWidgetState extends State<PercentageOverrideWidget> {
               isDense: true,
               contentPadding:
                   EdgeInsets.symmetric(horizontal: 6.0, vertical: 8.0),
-              border: OutlineInputBorder(),
             ),
             onFieldSubmitted: (_) {
               // do nothing, we don't want to move to the next field
@@ -75,7 +76,9 @@ class _PercentageOverrideWidgetState extends State<PercentageOverrideWidget> {
                   decimalRange: 4, activatedNegativeValues: false)
             ],
             onChanged: (v) {
+              widget.onTyping?.call(this, true);
               debouncer.run(() {
+                widget.onTyping?.call(this, false);
                 widget.strategyInstance.percentageOverride =
                     percentageFromText(_strategyPercentage.text);
                 if (widget.onPercentageOverrideChanged != null &&
@@ -90,7 +93,7 @@ class _PercentageOverrideWidgetState extends State<PercentageOverrideWidget> {
         ),
         const SizedBox(width: 4.0),
         Text(l10n.percentageOverridePercentSign,
-            style: CustomTextStyle.bodySmallLight(context)),
+            style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }

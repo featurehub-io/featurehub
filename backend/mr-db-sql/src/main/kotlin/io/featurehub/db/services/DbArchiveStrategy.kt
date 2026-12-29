@@ -13,7 +13,6 @@ import io.featurehub.db.model.DbPortfolio
 import io.featurehub.db.model.DbServiceAccount
 import io.featurehub.db.model.query.QDbEnvironment
 import io.featurehub.db.api.McpEndReason
-import io.featurehub.db.model.query.QDbMcpAuthCode
 import io.featurehub.db.model.query.QDbMcpSession
 import io.featurehub.db.model.query.QDbPersonalAccessToken
 import io.featurehub.db.services.ArchiveStrategy.Companion.isoDate
@@ -26,26 +25,29 @@ import java.time.LocalDateTime
 class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource) :
   ArchiveStrategy {
 
+  // what was archived before the thing it is in keeps when that was, and its name. Something archived is still looked
+  // in, in case anything in it isn't
+
   @Transactional
   override fun archivePortfolio(portfolio: DbPortfolio) {
-    portfolio.whenArchived = LocalDateTime.now()
-    portfolio.name = (portfolio.name + Conversions.archiveSuffix + isoDate.format(portfolio.whenArchived)).take(250)
-    portfolio.save()
-    portfolio.applications.forEach { application: DbApplication -> archiveApplication(application) }
-    portfolio.groups.forEach { group: DbGroup -> archiveGroup(group) }
-    portfolio.serviceAccounts.forEach { serviceAccount: DbServiceAccount ->
-      archiveServiceAccount(
-        serviceAccount
-      )
+    if (portfolio.whenArchived == null) {
+      portfolio.whenArchived = LocalDateTime.now()
+      portfolio.name = (portfolio.name + Conversions.archiveSuffix + isoDate.format(portfolio.whenArchived)).take(250)
+      portfolio.save()
     }
+    portfolio.applications.forEach { archiveApplication(it) }
+    portfolio.groups.filter { it.whenArchived == null }.forEach { archiveGroup(it) }
+    portfolio.serviceAccounts.filter { it.whenArchived == null }.forEach { archiveServiceAccount(it) }
   }
 
   @Transactional
   override fun archiveApplication(application: DbApplication) {
-    application.whenArchived = LocalDateTime.now()
-    application.save()
-    application.environments.forEach { environment: DbEnvironment -> archiveEnvironment(environment) }
-    application.features.forEach { feature: DbApplicationFeature -> archiveApplicationFeature(feature) }
+    if (application.whenArchived == null) {
+      application.whenArchived = LocalDateTime.now()
+      application.save()
+    }
+    application.environments.filter { it.whenArchived == null }.forEach { archiveEnvironment(it) }
+    application.features.filter { it.whenArchived == null }.forEach { archiveApplicationFeature(it) }
   }
 
   @Transactional
@@ -65,6 +67,8 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
       }
     }
 
+    ScheduledRolloutHooks.environmentArchived(environment)
+
     environmentListeners.forEach {
       it.invoke(environment)
     }
@@ -78,8 +82,10 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
 
   @Transactional
   override fun archiveOrganization(organization: DbOrganization) {
-    organization.whenArchived = LocalDateTime.now()
-    organization.save()
+    if (organization.whenArchived == null) {
+      organization.whenArchived = LocalDateTime.now()
+      organization.save()
+    }
     organization.portfolios.forEach { portfolio: DbPortfolio -> archivePortfolio(portfolio) }
   }
 
@@ -108,6 +114,7 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
     feature.key =
       (feature.key + Conversions.archiveSuffix + isoDate.format(feature.whenArchived)).take(250)
     feature.save()
+    ScheduledRolloutHooks.featureArchived(feature)
 
     featureListeners.forEach {
       try {
@@ -141,15 +148,16 @@ class DbArchiveStrategy @Inject constructor(private val cacheSource: CacheSource
       .set("whenRevoked", now)
       .update()
 
-    // their AI assistant connections end the same way
+    // an approval page they had open, or a code from one, can't make a new AI agent connection
+    McpAuthorisationSqlApi.endSignInsOf(person.id, now)
+    // and the connections they have end the same way
     QDbMcpSession().person.id.eq(person.id).whenRevoked.isNull.asUpdate()
       .set("whenRevoked", now)
       .set("revokeReason", McpEndReason.USER_DISABLED.name)
       .update()
-    // and a code from a login before now can't be exchanged for a new one
-    QDbMcpAuthCode().person.id.eq(person.id).whenRedeemed.isNull.delete()
     // nobody needs telling about an archived person's tokens any more, expired ones included
     NotificationSqlApi.resolveTokenNotificationsOf(person.id, now)
+    ScheduledRolloutHooks.personArchived(person)
   }
 
   @Transactional

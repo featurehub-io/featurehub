@@ -6,12 +6,12 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/router.dart';
 import 'package:open_admin_app/common/ga_id.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/utils/custom_scroll_behavior.dart';
 import 'package:open_admin_app/widgets/apps/group_permissions_widget.dart';
 import 'package:open_admin_app/widgets/apps/manage_app_bloc.dart';
 import 'package:open_admin_app/widgets/apps/service_account_permissions_widget.dart';
 import 'package:open_admin_app/widgets/apps/webhook/integration_panel_widget.dart';
-import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/common/link_to_applications_page.dart';
@@ -48,16 +48,12 @@ class ManageAppRouteState extends State<ManageAppRoute> {
         FHHeader(
           title: l10n.appSettingsTitle,
         ),
-        const SizedBox(height: 16.0),
         StreamBuilder<List<Application>>(
             stream:
                 bloc.mrClient.streamValley.currentPortfolioApplicationsStream,
             builder: (context, snapshot) {
               if (snapshot.hasData && snapshot.data!.isNotEmpty) {
-                return Container(
-                    padding: const EdgeInsets.only(left: 8, bottom: 8),
-                    child: ApplicationDropDown(
-                        applications: snapshot.data!, bloc: bloc));
+                return const SizedBox.shrink();
               } else {
                 bloc.setApplicationId(bloc.mrClient.currentAid);
                 return Container(
@@ -106,7 +102,7 @@ class ManageAppRouteState extends State<ManageAppRoute> {
   void _createEnvironmentCheck() {
     if (widget.createEnvironment && bloc != null) {
       WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-        _createEnvironment(bloc!);
+        bloc!.newEnvironmentWanted.value = true;
       });
     }
   }
@@ -117,13 +113,6 @@ class ManageAppRouteState extends State<ManageAppRoute> {
     _createEnvironmentCheck();
   }
 
-  void _createEnvironment(ManageAppBloc bloc) {
-    bloc.mrClient.addOverlay((BuildContext context) {
-      return EnvUpdateDialogWidget(
-        bloc: bloc,
-      );
-    });
-  }
 }
 
 class ManageAppWidget extends StatefulWidget {
@@ -193,7 +182,7 @@ class ManageAppWidgetState extends State<ManageAppWidget>
             child: TabBar(
               indicatorSize: TabBarIndicatorSize.label,
               controller: _controller,
-              labelStyle: MediaQuery.of(context).size.width > 400
+              labelStyle: MediaQuery.of(context).size.width >= FHWindow.medium
                   ? const TextStyle(fontSize: 14.0, fontWeight: FontWeight.bold)
                   : const TextStyle(
                       fontSize: 12.0, fontWeight: FontWeight.bold),
@@ -207,7 +196,7 @@ class ManageAppWidgetState extends State<ManageAppWidget>
                 Tab(
                   child: Container(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(50),
+                      borderRadius: FHRadius.full,
                     ),
                     child: Align(
                       alignment: Alignment.center,
@@ -232,14 +221,9 @@ class ManageAppWidgetState extends State<ManageAppWidget>
                   child: SingleChildScrollView(
                     physics: const ClampingScrollPhysics(),
                     controller: controllerTab1,
-                    child: Column(
-                      children: <Widget>[
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12.0),
-                          child: addEnvWidget(context, bloc),
-                        ),
-                        const EnvListWidget()
-                      ],
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12.0),
+                      child: EnvListWidget(),
                     ),
                   ),
                 ),

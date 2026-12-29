@@ -27,6 +27,7 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -127,16 +128,8 @@ open class ScimUserSqlApi @Inject constructor(
   }
 
   override fun find(query: ScimQuery?, startIndex: Int, count: Int): ScimPeople {
-    // userName is looked up as SCIM keeps it, lower case, which the email index finds. Only if that finds no one is it
-    // looked up again without case, for an address an admin typed in capitals: a search the index can't help. So a
-    // filter that also matches someone else on another attribute (`userName eq ... or externalId eq ...`) finds only
-    // them, and not a person whose address differs from the userName only in its capitals
-    var q = people(query, exactEmail = true)
-    var total = q.findCount()
-    if (total == 0 && query != null && namesUserName(query)) {
-      q = people(query, exactEmail = false)
-      total = q.findCount()
-    }
+    val q = people(query)
+    val total = q.findCount()
     if (count <= 0 || startIndex > total) return ScimPeople(total, listOf())
 
     val people = q.orderBy("whenCreated asc, id asc")
@@ -146,35 +139,28 @@ open class ScimUserSqlApi @Inject constructor(
     return ScimPeople(total, people.map { toScim(it) })
   }
 
-  private fun people(query: ScimQuery?, exactEmail: Boolean): Query<DbPerson> {
+  private fun people(query: ScimQuery?): Query<DbPerson> {
     val q = scimPeople().query()
-    query?.let { apply(it, q.where(), exactEmail) }
+    query?.let { apply(it, q.where()) }
     return q
   }
 
-  private fun namesUserName(query: ScimQuery): Boolean = when (query) {
-    is ScimQuery.Eq -> query.attribute == ScimAttribute.USER_NAME
-    is ScimQuery.And -> query.parts.any { namesUserName(it) }
-    is ScimQuery.Or -> query.parts.any { namesUserName(it) }
-  }
-
-  private fun apply(query: ScimQuery, where: ExpressionList<DbPerson>, exactEmail: Boolean) {
+  private fun apply(query: ScimQuery, where: ExpressionList<DbPerson>) {
     when (query) {
       is ScimQuery.Eq -> when (query.attribute) {
-        // SCIM keeps emails lower case, but an admin may have typed one in capitals
-        ScimAttribute.USER_NAME -> if (exactEmail) where.eq("email", query.value.trim().lowercase())
-          else where.ieq("email", query.value.trim())
+        // emails are stored in lower case, so the email index finds them
+        ScimAttribute.USER_NAME -> where.eq("email", query.value.trim().lowercase(Locale.ROOT))
         ScimAttribute.EXTERNAL_ID -> where.eq("externalId", query.value)
         ScimAttribute.DISPLAY_NAME -> where.ieq("name", query.value)
       }
       is ScimQuery.And -> {
         val and = where.and()
-        query.parts.forEach { apply(it, and, exactEmail) }
+        query.parts.forEach { apply(it, and) }
         and.endAnd()
       }
       is ScimQuery.Or -> {
         val or = where.or()
-        query.parts.forEach { apply(it, or, exactEmail) }
+        query.parts.forEach { apply(it, or) }
         or.endOr()
       }
     }
@@ -200,14 +186,9 @@ open class ScimUserSqlApi @Inject constructor(
   @Transactional(noRollbackFor = [ScimUserApi.ConflictException::class, ScimUserApi.SeatCapException::class,
     ScimUserApi.VersionMismatchException::class])
   protected open fun createLocked(change: ScimPersonChange): ScimPerson {
-    // without case, as an admin may have typed the address in capitals: it is still the same person
-    val matching = QDbPerson().email.eq(change.email).forUpdate().findList().ifEmpty {
-      // an address an admin typed in capitals. Looked for without a lock, as a search the email index can't help would
-      // lock every row it reads on some databases, then whoever it finds is locked by id and checked again
-      val ids = QDbPerson().select(QDbPerson.Alias.id).email.ieq(change.email).findList().map { it.id }
-      if (ids.isEmpty()) listOf() else QDbPerson().id.`in`(ids).forUpdate().findList()
-        .filter { it.email.equals(change.email, ignoreCase = true) }
-    }
+    lockOrganisationBeforePerson(change.active)
+    // emails are stored in lower case, as change.email is, so the index finds the same person
+    val matching = QDbPerson().email.eq(change.email).forUpdate().findList()
     if (matching.size > 1 || matching.any { it.personType != PersonType.PERSON || it.whenArchived == null }) {
       throw ScimUserApi.ConflictException("a person with this userName already exists")
     }
@@ -246,13 +227,16 @@ open class ScimUserSqlApi @Inject constructor(
   }
 
   /**
-   * The person's row is locked first, then the organisation's if the seat cap is counted: the order tokens use.
-   * Its checks throw before anything is written, so there is nothing to roll back, and a surrounding transaction
-   * carries on.
+   * The organisation's row is locked first when the change leaves someone active, then the person's: the order SCIM's
+   * directory group changes use. Its checks throw before anything is written, so there is nothing to roll back, and a
+   * surrounding transaction carries on.
    */
   @Transactional(noRollbackFor = [ScimUserApi.ConflictException::class, ScimUserApi.SeatCapException::class,
     ScimUserApi.VersionMismatchException::class, ScimUserApi.NotAllowedException::class])
   protected open fun replaceLocked(id: UUID, change: ScimPersonChange, expectedVersion: Long?): ScimPerson? {
+    // any change that leaves someone active may activate them: whether they are inactive can only be known once their
+    // row is locked, and by then it is too late to take the organisation's first
+    lockOrganisationBeforePerson(change.active)
     val person = scimPeople().id.eq(id).forUpdate().findOne() ?: return null
     if (expectedVersion != null && expectedVersion != person.version) {
       throw ScimUserApi.VersionMismatchException()
@@ -270,8 +254,7 @@ open class ScimUserSqlApi @Inject constructor(
     }
 
     if (email != person.email) {
-      // the index first; without case (no lock, and only when the address changes) for one typed in capitals
-      if (QDbPerson().email.eq(email).id.ne(id).exists() || QDbPerson().email.ieq(email).id.ne(id).exists()) {
+      if (QDbPerson().email.eq(email).id.ne(id).exists()) {
         throw ScimUserApi.ConflictException("a person with this userName already exists")
       }
     }
@@ -362,15 +345,27 @@ open class ScimUserSqlApi @Inject constructor(
   }
 
   /**
-   * With the organisation's row locked, so a second change waits for this one and counts it. The seats are counted in
-   * a transaction of their own, begun once the lock is held: on MySQL and MariaDB at REPEATABLE READ, this
-   * transaction's plain reads all see the snapshot its first one took, which can be from before the change it waited
-   * for was committed, and would miss that change's person. (So it counts what is committed: SCIM's changes aren't
-   * made inside a transaction of the caller's.)
+   * A change that may make someone active locks the organisation's row before the person's, as [checkSeatCap] needs
+   * it: a directory group change holds the organisation's row while it locks the people it changes, so taking the two
+   * the other way round could deadlock with it. It is taken whether or not there is a seat cap, as a cap saved between a
+   * look at it and the person's lock would otherwise have the two taken the other way round. So an organisation's SCIM
+   * changes to active people take turns, each for as long as its own transaction.
+   */
+  private fun lockOrganisationBeforePerson(mayActivate: Boolean) {
+    if (mayActivate) {
+      QDbOrganization().select(QDbOrganization.Alias.id).id.eq(conversions.organizationId()).forUpdate().findOne()
+    }
+  }
+
+  /**
+   * Called with the organisation's row already locked ([lockOrganisationBeforePerson]), so a second change waits for
+   * this one and counts it. The seats are counted in a transaction of their own, begun once the lock is held, so they
+   * are what is committed then. Connections are READ COMMITTED, where this transaction would see that too: it is a
+   * safeguard for one that was set to REPEATABLE READ, which would count from its first read's snapshot and could miss
+   * the person the change it waited for added. (SCIM's changes aren't made inside a transaction of the caller's.)
    */
   private fun checkSeatCap() {
     val cap = scimTokens.seatCap() ?: return
-    QDbOrganization().id.eq(conversions.organizationId()).forUpdate().findOne()
     if (activeSeatsNow() >= cap) {
       log.warn("scim: refused to add an active person, as the seat cap of {} is reached", cap)
       throw ScimUserApi.SeatCapException(cap)

@@ -1,9 +1,15 @@
 package io.featurehub.db.services
 
+import groovy.transform.CompileStatic
+import io.ebean.DB
+import io.ebean.DatabaseFactory
+import io.ebean.config.DatabaseConfig
 import io.featurehub.db.api.DBLoginSession
 import io.featurehub.db.api.Opts
 import io.featurehub.db.password.PasswordSalter
 import io.featurehub.db.model.DbPerson
+import io.featurehub.db.model.query.QDbPerson
+import io.featurehub.app.db.utils.UUIDIdGenerator
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.ApplicationGroupRole
 import io.featurehub.mr.model.ApplicationRoleType
@@ -13,9 +19,16 @@ import io.featurehub.mr.model.CreatePortfolio
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
 import io.featurehub.mr.model.Portfolio
+import jakarta.persistence.PersistenceException
 import org.apache.commons.lang3.RandomStringUtils
 import spock.lang.Shared
 
+import javax.sql.DataSource
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Proxy
+import java.sql.Connection
+import java.sql.SQLException
 import java.time.Instant
 import java.time.temporal.ChronoField
 
@@ -60,6 +73,28 @@ class AuthenticationSpec extends BaseSpec {
     then: "the session is no longer valid"
       couldDelete
       auth.findSession(token) == null
+  }
+
+  def "a login with the old password while it is being reset waits for the reset, and is refused"() {
+    given:
+      def email = "${RandomStringUtils.randomAlphabetic(10)}@mailinator.com".toString()
+      personApi.create(email, email, null)
+      def ling = auth.register('Ling', email, 'keep-silent', null)
+    when: "the reset has been made but isn't committed yet"
+      def login
+      def tx = database.beginTransaction()
+      try {
+        auth.resetPassword(ling.id.id, 'always-wonder', superuser, false)
+        login = LockWaits.race(database, { auth.login(email, 'keep-silent') })
+      } finally {
+        tx.end()
+      }
+    then:
+      login.waited
+      login.error == null
+      login.value == null
+    and: "the temporary password still works, and says it must be replaced"
+      auth.login(email, 'always-wonder').passwordRequiresReset
   }
 
   def "I should be able to invalidate a user and not log in as them again"() {
@@ -112,6 +147,44 @@ class AuthenticationSpec extends BaseSpec {
       notThrown(Exception)
       auth.login("lingling-twice@featurehub.io", "kwong-pastry")
       database.find(DbPerson).where().eq("email", "lingling-twice@featurehub.io").findOne().whenLastAuthenticated != null
+  }
+
+  def "a password that matched is still the person's until it is changed or reset, and checking doesn't sign them in"() {
+    given: "a person signs in with their password"
+      personApi.create('orm-fingerprint@featurehub.io', "Orm Kornaphat", null)
+      def registered = auth.register("Orm Kornaphat", "orm-fingerprint@featurehub.io", "always-wonder", null)
+      def signedIn = auth.loginWithFingerprint("orm-fingerprint@featurehub.io", "always-wonder")
+      def lastAuthenticated = database.find(DbPerson, registered.id.id).whenLastAuthenticated
+    expect: "the fingerprint isn't the password or its hash"
+      signedIn.person.id == registered.id
+      !signedIn.fingerprint.contains("always-wonder")
+      signedIn.fingerprint != database.find(DbPerson, registered.id.id).password
+    and: "unchanged, checking it again doesn't count as signing in"
+      auth.passwordUnchanged(registered.id.id, signedIn.fingerprint)
+      database.find(DbPerson, registered.id.id).whenLastAuthenticated == lastAuthenticated
+      !auth.passwordUnchanged(registered.id.id, "keep-silent")
+      !auth.passwordUnchanged(UUID.randomUUID(), signedIn.fingerprint)
+      auth.loginWithFingerprint("orm-fingerprint@featurehub.io", "chago") == null
+    when: "they change it themselves"
+      auth.changePassword(registered.id.id, "always-wonder", "keep-silent")
+    then:
+      !auth.passwordUnchanged(registered.id.id, signedIn.fingerprint)
+    when: "they sign in with the new one, and a superuser then resets it"
+      def again = auth.loginWithFingerprint("orm-fingerprint@featurehub.io", "keep-silent")
+      auth.resetPassword(registered.id.id, "fiona", superuser, false)
+    then:
+      !auth.passwordUnchanged(registered.id.id, again.fingerprint)
+  }
+
+  def "a password reset to the same password still needs the reset finished, so it no longer counts as unchanged"() {
+    given:
+      personApi.create('ling-same@featurehub.io', "Lingling Kwong", null)
+      def registered = auth.register("Lingling Kwong", "ling-same@featurehub.io", "isaan", null)
+      def signedIn = auth.loginWithFingerprint("ling-same@featurehub.io", "isaan")
+    when: "a superuser resets it, to the very same password"
+      auth.resetPassword(registered.id.id, "isaan", superuser, false)
+    then:
+      !auth.passwordUnchanged(registered.id.id, signedIn.fingerprint)
   }
 
   def "I should be able to login and change my password"() {
@@ -386,5 +459,60 @@ class AuthenticationSpec extends BaseSpec {
       database.find(DbPerson).where().eq("email", email.toLowerCase()).findOne().passwordAlgorithm == DbPerson.DEFAULT_PASSWORD_ALGORITHM
     and: "their password is still the one they set, without the space"
       auth.login(email, "lingling") != null
+  }
+
+  /** [source], refusing to lock anything, as a read replica (a Postgres hot standby) does */
+  private DataSource replicaOf(DataSource source) {
+    def refuse = { String sql ->
+      if (sql.toLowerCase().contains('for update')) {
+        throw new SQLException('cannot execute SELECT FOR UPDATE in a read-only transaction', '25006')
+      }
+    }
+    def proxy = { Class type, Object target, Closure result ->
+      Proxy.newProxyInstance(type.classLoader, [type] as Class[], { p, method, args ->
+        if (method.name == 'prepareStatement') refuse(args[0] as String)
+        try {
+          return result(method.invoke(target, args ?: new Object[0]))
+        } catch (InvocationTargetException e) {
+          throw e.targetException
+        }
+      } as InvocationHandler)
+    }
+    return proxy(DataSource, source, { Object got ->
+      got instanceof Connection ? proxy(Connection, got, { it }) : got
+    }) as DataSource
+  }
+
+  @CompileStatic
+  private static void lockOutsideATransaction(String email) {
+    new QDbPerson().email.eq(email).forUpdate().findOne()
+  }
+
+  def "people can log in when there is a read replica, which can't lock them"() {
+    given:
+      def email = "${RandomStringUtils.randomAlphabetic(10)}@mailinator.com".toString()
+      personApi.create(email, email, null)
+      auth.register('Orm', email, 'always-wonder', null)
+    and: "a server on the same database, reading from a replica"
+      def config = new DatabaseConfig()
+      config.name = 'with-replica'
+      config.defaultServer = false
+      config.register = false
+      config.dataSource = database.dataSource()
+      config.readOnlyDataSource = replicaOf(database.dataSource())
+      config.add(new UUIDIdGenerator())
+      def withReplica = DatabaseFactory.create(config)
+      DB.mock(withReplica.name(), withReplica, true)
+    when: "something is locked outside a transaction"
+      lockOutsideATransaction(email.toLowerCase())
+    then: "the replica refuses"
+      thrown(PersistenceException)
+    when:
+      def orm = auth.login(email, 'always-wonder')
+    then:
+      orm.name == 'Orm'
+      auth.login(email, 'keep-silent') == null
+    cleanup:
+      DB.mock(database.name(), database, true)
   }
 }

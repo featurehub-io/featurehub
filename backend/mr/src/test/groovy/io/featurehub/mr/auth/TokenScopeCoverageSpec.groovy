@@ -1,6 +1,7 @@
 package io.featurehub.mr.auth
 
 import io.featurehub.mr.api.AuthServiceDelegator
+import io.featurehub.mr.api.McpEndpoint
 import io.featurehub.mr.api.ReadScope
 import io.featurehub.mr.api.ScimEndpoint
 import io.featurehub.mr.api.SessionOnly
@@ -134,6 +135,7 @@ class TokenScopeCoverageSpec extends Specification {
 
   static String markers(Method m) {
     return (m.isAnnotationPresent(SessionOnly) ? ' @SessionOnly' : '') + (m.isAnnotationPresent(ReadScope) ? ' @ReadScope' : '') +
+      (m.isAnnotationPresent(McpEndpoint) ? ' @McpEndpoint' : '') +
       (m.isAnnotationPresent(ScimEndpoint) ? ' @ScimEndpoint' : '')
   }
 

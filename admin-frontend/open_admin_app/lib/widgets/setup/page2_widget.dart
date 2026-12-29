@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/common/fh_card.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/setup/setup_bloc.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class SetupPage2Widget extends StatefulWidget {
   final SetupBloc bloc;
@@ -33,6 +35,7 @@ class _SetupPage2State extends State<SetupPage2Widget> {
   }
 
   Widget _dataEntry(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Form(
       key: _formKey,
       child: FHCardWidget(
@@ -52,13 +55,13 @@ class _SetupPage2State extends State<SetupPage2Widget> {
               ),
             ),
             Text(
-              'Set organization and a portfolio',
+              l10n.setupOrganizationTitle,
               style: Theme.of(context).textTheme.titleLarge,
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(0, 10, 0, 10),
               child: Text(
-                  'Nice work. Next step, before we can add an application we need a "Portfolio" to give your applications a home.',
+                  l10n.setupOrganizationMessage,
                   style: Theme.of(context).textTheme.bodyLarge),
             ),
             TextFormField(
@@ -67,42 +70,44 @@ class _SetupPage2State extends State<SetupPage2Widget> {
               onFieldSubmitted: (_) => _handleSubmitted(),
               textInputAction: TextInputAction.next,
               decoration: InputDecoration(
-                  hintText: 'The name of your organization',
+                  hintText: l10n.setupOrganizationNameHint,
                   hintStyle: Theme.of(context).textTheme.bodySmall,
-                  labelText: 'Organization Name'),
+                  labelText: l10n.setupOrganizationNameLabel),
               validator: (v) => v == null || v.isEmpty
-                  ? "Please enter your organization's name"
+                  ? l10n.setupOrganizationNameRequired
                   : null,
             ),
+            const SizedBox(height: FHSpace.medium),
             TextFormField(
               controller: _portfolio,
 //              onFieldSubmitted: (_) => _handleSubmitted(),
               decoration: InputDecoration(
-                  hintText: 'The name of your first grouping of applications',
+                  hintText: l10n.setupPortfolioHint,
                   hintStyle: Theme.of(context).textTheme.bodySmall,
-                  labelText: 'Portfolio'),
+                  labelText: l10n.portfolioLabel),
               textInputAction: TextInputAction.done,
               validator: (v) => v == null || v.isEmpty
-                  ? 'Please enter the name of your first portfolio'
+                  ? l10n.setupPortfolioRequired
                   : null,
             ),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: FHFlatButtonTransparent(
-                    onPressed: () {
-                      copyState();
-                      widget.bloc.priorPage();
-                    },
-                    title: 'Back',
-                    keepCase: true,
+                if (widget.bloc.canGoToPage1)
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: FHFlatButtonTransparent(
+                      onPressed: () {
+                        copyState();
+                        widget.bloc.priorPage();
+                      },
+                      title: l10n.back,
+                      keepCase: true,
+                    ),
                   ),
-                ),
                 FHFlatButton(
                   onPressed: () => _handleSubmitted(),
-                  title: 'Submit',
+                  title: l10n.submit,
                 )
               ],
             )

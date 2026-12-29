@@ -364,12 +364,14 @@ paths:
         in: query
         schema:
           type: integer
+          format: int32
         required: false
       - name: page
         description: "The page number of the results. 0 indexed."
         in: query
         schema:
           type: integer
+          format: int32
         required: false
       - name: featureTypes
         in: query

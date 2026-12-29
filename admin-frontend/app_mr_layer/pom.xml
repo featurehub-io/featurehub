@@ -76,6 +76,11 @@
                 <file>${project.basedir}/../../backend/mr-api/personal-access-tokens.yaml</file>
                 <file>${project.basedir}/../../backend/mr-api/mcp.yaml</file>
                 <file>${project.basedir}/../../backend/mr-api/notifications.yaml</file>
+                <file>${project.basedir}/../../backend/mr-api/environment-policies.yaml</file>
+                <file>${project.basedir}/../../backend/mr-api/scim-admin.yaml</file>
+                <file>${project.basedir}/../../backend/mr-api/scheduled-rollout.yaml</file>
+                <file>${project.basedir}/../../backend/mr-api/copy-strategies.yaml</file>
+                <file>${project.basedir}/../../backend/mr-api/search.yaml</file>
               </files>
               <finalYaml>${project.basedir}/final.yaml</finalYaml>
             </configuration>
@@ -118,12 +123,12 @@
       <plugin>
         <groupId>org.openapitools</groupId>
         <artifactId>openapi-generator-maven-plugin</artifactId>
-        <version>7.23.0</version>
+        <version>7.28.0</version>
         <dependencies>
           <dependency>
             <groupId>com.bluetrainsoftware.maven</groupId>
             <artifactId>openapi-dart-generator</artifactId>
-            <version>9.1</version>
+            <version>10.1</version>
           </dependency>
         </dependencies>
         <executions>
@@ -144,6 +149,8 @@
                 </additionalProperty>
                 <additionalProperty>filter-deprecated-apis</additionalProperty>
                 <additionalProperty>filter-deprecated-models</additionalProperty>
+                <!-- keep the values as dynamic, until the admin app is moved to the typed ones -->
+                <additionalProperty>oneOfValues=dynamic</additionalProperty>
 <!--                <additionalProperty>localDev=/Users/richard/projects/fh/openapi_dart_common</additionalProperty>-->
               </additionalProperties>
             </configuration>

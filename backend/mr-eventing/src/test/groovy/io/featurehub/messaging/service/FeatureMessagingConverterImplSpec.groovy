@@ -109,6 +109,34 @@ class FeatureMessagingConverterImplSpec extends Specification {
         !lockUpdated.previous
         retiredUpdated == null
         strategiesUpdated == null
+        featureKeyUpdated == null
+        featureValueTypeUpdated == null
+      }
+  }
+
+  def "the feature's previous and new key and type are sent when they have changed"() {
+    given: "the feature's key and type changed, giving the value a new version and nothing else"
+      def unchanged = new SingleFeatureValueUpdate<Boolean>(false, false, false)
+      def featureMessagingParameter = new FeatureMessagingParameter(dbFeatureValue, unchanged,
+        new SingleNullableFeatureValueUpdate<String>(false, null, null), unchanged,
+        new MultiFeatureValueUpdate(), new MultiFeatureValueUpdate(), new MultiFeatureValueUpdate(),
+        new SingleNullableFeatureValueUpdate<Long>(true, 2L, 1L), new MultiFeatureValueUpdate(),
+        FeatureMessagingOperation.UPDATE,
+        new SingleNullableFeatureValueUpdate<String>(true, "KWONG_PASTRY", "LING_PASTRY"),
+        new SingleNullableFeatureValueUpdate<FeatureValueType>(true, FeatureValueType.STRING, FeatureValueType.BOOLEAN))
+    when:
+      def featureMessagingUpdate = featureMessagingConverter.toFeatureMessagingUpdate(featureMessagingParameter)
+    then:
+      with(featureMessagingUpdate) {
+        featureKeyUpdated.previous == "LING_PASTRY"
+        featureKeyUpdated.updated == "KWONG_PASTRY"
+        featureValueTypeUpdated.previous == FeatureValueType.BOOLEAN
+        featureValueTypeUpdated.updated == FeatureValueType.STRING
+        version.prev == 1L
+        version.curr == 2L
+        featureValueUpdated == null
+        lockUpdated == null
+        retiredUpdated == null
       }
   }
 

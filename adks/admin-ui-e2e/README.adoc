@@ -78,8 +78,9 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
 
 * `setup-progress-open`, `setup-progress-close`
 * `setup-step-{application|group|service-account|environment|group-permission|service-account-permission|feature}`
-* `portfolio-selector`, `application-selector`, `group-selector` (on the Groups page)
-* `sa-permissions-service-account`, `sa-permission-{environment name}-{READ|LOCK|UNLOCK|CHANGE_VALUE|EXTENDED_DATA}`,
+* `portfolio-selector`, `current-application-selector` (both in the top bar: use `selectPortfolio` and
+  `selectApplication`), `group-selector` (on the Groups page)
+* `sa-permissions-service-account`, `sa-permission-{environment name}-{READ|LOCK|UNLOCK|SET_VALUE|RETIRE|EXTENDED_DATA}`,
   `sa-permissions-update`, `sa-permissions-cancel`
 * `group-permissions-group`, `group-permission-{environment name}-{role}`, `group-permissions-feature-role`,
   `group-permissions-strategy-role`, `group-permissions-update`, `group-permissions-cancel`
@@ -91,8 +92,41 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
   `access-token-create`, then `access-token-reveal-close`
 * `access-token-revoke-{token name}`, `access-tokens-revoke-all-{email}`, `access-token-revoke-confirm`
 * `admin-ui-reload`
+* `profile-menu-ai-agents`, `mcp-address`, `mcp-disconnect-{connection id}`, `mcp-disconnect-confirm`; in the
+  System Config section for AI agents `mcp-access-{NONE|EVERYONE|GROUPS}`,
+  `mcp-group-add`, `mcp-group-scope-{group id}`, `mcp-group-remove-{group id}`, `mcp-groups-save-failed`,
+  `mcp-skills-all-changes`, `mcp-skills-{feature-values|strategy-values|retire-features|create-features|feature-details}`,
+  `mcp-client-policy-{ANY|ALLOWLIST}`, `mcp-allowed-clients`, `mcp-session-max-ttl`,
+  `mcp-session-max-ttl-unit`, `mcp-access-token-ttl`, `mcp-access-token-ttl-unit`, `mcp-settings-save`,
+  `mcp-settings-blocked`, `mcp-settings-discard`,
+  `mcp-allow-local-clients`, `mcp-trusted-app-schemes`
 * `notifications-bell`, and in the list it opens `notification-{id}` (the message), `notification-view-{id}`,
   `notification-dismiss-{id}`, or `notifications-empty`; `notification-banner` on a token page
+* on the User provisioning page: `scim-enabled`, `scim-seat-cap`, `scim-allow-superuser`,
+  `scim-allow-portfolio-admin`, `scim-settings-save`, `scim-base-url`, `scim-seats`, `scim-token-create`, and in the
+  dialog it opens `scim-token-name`, `scim-token-lifetime`, `scim-token-create-confirm`, then
+  `scim-token-reveal-close`; `scim-token-revoke-{token name}`; `scim-directory-group-filter`,
+  `scim-directory-groups-refresh`, `scim-directory-group-map-{directory group name}`, and in the dialog it opens
+  `scim-mapping-filter`, `scim-mapping-{portfolio name, or superusers}-{group name}`, `scim-mapping-save`
+* on the Environments page: `environment-create`, `environment-open-{name}` (a row, which opens the panel), and in the
+  panel `environment-name`, `environment-policy-choice-{policy name}` (none for "No policy"),
+  `environment-policy-edit-{policy name}`, `environment-policy-create`, `environment-save`, `environment-delete`, then
+  `confirm-delete`
+* on the Environment policies page: `environment-policy-create`, `environment-policy-edit-{policy name}`,
+  `environment-policy-assign-{application name}-{environment name}` (in the "No policy" card), and in the panel they
+  open `environment-policy-name`, `environment-policy-description`, `environment-policy-colour-{COLOUR}`,
+  `environment-policy-{locked|retired|ai|delete-warning}-{true|false}`, `environment-policy-legacy-production`,
+  `environment-policy-save`, `environment-policy-delete`, then `environment-policy-replacement`
+* on the Copy strategies page: `copy-from`, `copy-to-{environment name}`, `copy-step-{choose|setValues|review}`,
+  `copy-back`, `copy-next` (which copies, on the last step); choosing: `copy-search`, which drops down
+  `copy-add-all`, `copy-search-close`, `copy-feature-{feature key}` and `copy-group-found-{group name}` (each adds what
+  was found, or removes it again); under it `copy-clear`, `copy-remove-{feature key}`,
+  `copy-group-{complete|create|leave}-{group name}`,
+  `copy-group-{group name}-in-{environment name}`; setting values: `copy-fill-{environment name}`,
+  `copy-unlock-all-{environment name}`, `copy-unlock-{feature or group name}-{environment name}`, and
+  `copy-{on|off|value|percentage|skip|keep|add}-{feature key}-{strategy name}-{environment name}`; then
+  `copy-review-{environment name}`, `copy-outcome-{environment name}`, `copy-rollout-{environment name}`,
+  `copy-try-again`, `copy-another`
 
 For the current list, `git grep "FHTestId("`.
 
@@ -119,11 +153,11 @@ Put an `FHTestId` around a single control, not around a group of them. It merges
 
 == What is covered, and what is not
 
-Covered: feature values of every type (boolean, string, number, JSON), retiring, locking and unlocking (by the LOCK,
-UNLOCK and CHANGE_VALUE roles), archiving and restoring features, environments (create, rename, delete, reorder),
-shared strategies (create, use, rename, delete), groups and group permissions, service accounts and their
+Covered: feature values of every type (boolean, string, number, JSON), the page they are edited on (its link, unsaved changes, moving between environments), the features table (pages, sorting, search, strategies, scrolling across), webhook HTTP headers, retiring, locking and unlocking (by the LOCK,
+UNLOCK, CHANGE_VALUE, SET_VALUE and RETIRE roles), archiving and restoring features, environments (create, rename, delete, reorder, and picking their policy), environment policies (create, change, delete, give to an environment, and the portfolio's original production policy, which can't be deleted),
+shared strategies (create, use, rename, delete), copying strategies between environments, groups and group permissions, service accounts and their
 permissions, API Keys, feature groups, feature filters, Integrations, setup progress, sign-in failures and signing
-out, personal access tokens (create, choose scopes, use, revoke, and that they can be read in dark mode), a page that is too old for the server asking to be reloaded, a regular expression that could take too long to check being refused in a strategy (and an ordinary one saved), notifications about an access token that is about to expire (the bell, the list, going to the token and its banner, dismissing; run the server with `mr.notifications.interval-minutes=1`, and the first run comes within about five minutes), and what each role is offered in the UI and allowed by
+out, personal access tokens (create, choose scopes, use, revoke, and that they can be read in dark mode), a page that is too old for the server asking to be reloaded, AI agents (MCP: who may connect, connecting one through the server's sign-in and consent pages, and seeing and disconnecting your own and everyone's), a regular expression that could take too long to check being refused in a strategy (and an ordinary one saved), SCIM user provisioning (turning it on, a token, and mapping a pushed directory group, which its members then join), notifications about an access token that is about to expire (the bell, the list, going to the token and its banner, dismissing; run the server with `mr.notifications.interval-minutes=1`, and the first run comes within about five minutes), and what each role is offered in the UI and allowed by
 the server.
 
 Not covered here:
@@ -131,11 +165,19 @@ Not covered here:
 * *Delivery to SDKs.* These tests check what MR stores. `adks/e2e-sdk` checks that SDKs receive it through Dacha and
   Edge.
 * *Superuser-only pages* (Portfolios, Users, Admin Service Accounts, System Config), on purpose: the tests run as a
-  shared superuser, and changing organisation settings would affect every other test. The exception is revoking one test
-  person's access tokens.
+  shared superuser, and changing organisation settings would affect every other test. The exceptions are revoking one
+  test person's access tokens, the MCP settings, which only the MCP tests use (`tests/mcp.spec.ts` sets them through
+  the API before each test), and User provisioning (SCIM): its test changes only SCIM's own settings, which no other
+  test uses, and puts them back afterwards. It revokes only the SCIM tokens it made, and stops with a message if the
+  installation already has as many as it allows.
 * *Registering and resetting a password*, which need a link sent by email.
 
 == Things learnt so far
+
+* A System Config section is a group named by its subtitle, and clicking its middle lands on its title, which is
+  selectable text and keeps the click: click it near the chevron (`click({ position: { x: 30, y: 32 } })`).
+* `page.route` does not see a request the browser makes by following a redirect. To catch where the server sends the
+  browser (an OAuth redirect back to an app), listen on that address in the test, as `tests/mcp.spec.ts` does.
 
 * When a Flutter control changes role (for example, a disabled step that is only text becomes a button), Flutter web
   did not put the id on the new element. `FHTestId` keys itself by its value to work around this.
@@ -145,8 +187,9 @@ Not covered here:
   API Keys page, the value editor's lock status ("Locked status Feature is unlocked and can be changed") and a
   sign-in error ("Sign in to FeatureHub Incorrect email address or password"). Match these with
   `getByRole('group', { name: ... })`, not `getByText`.
-* The value editor only shows Save (`feature-value-save`) once something has changed. Escape does not close it: use
-  its Close button.
+* The value editor is a page of its own (`/feature-values`). It only shows Save (`feature-value-save`) once something
+  has changed, and goes back to the features table once it is saved. Its Close button does so without saving.
+* Flutter only mirrors what is in a text field while the field has the focus: click it before `toHaveValue`.
 * String, number and JSON features start unlocked with no value; boolean flags start locked and off.
 * When changing a value through the MR API, set `value` as well as `valueBoolean` (or `valueString`, ...): the server
   reads `value` first, so changing only `valueBoolean` is silently ignored.

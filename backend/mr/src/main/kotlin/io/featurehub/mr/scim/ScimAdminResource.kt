@@ -104,11 +104,13 @@ class ScimAdminResource @Inject constructor(
     requireSuperuser(securityContext)
     val updated = try {
       scimGroupApi.setMappings(directoryGroupId, directoryGroupMappings.groupIds.toSet(),
-        authManager.who(securityContext))
+        authManager.who(securityContext), directoryGroupMappings.version)
     } catch (e: ScimGroupApi.UnknownGroupException) {
       throw failure(Response.Status.BAD_REQUEST, e)
     } catch (e: ScimGroupApi.MappingNotAllowedException) {
       throw failure(Response.Status.FORBIDDEN, e)
+    } catch (e: ScimGroupApi.MappingsChangedException) {
+      throw failure(Response.Status.CONFLICT, e)
     } ?: throw NotFoundException("no such directory group")
     return toApi(updated)
   }
@@ -125,6 +127,7 @@ class ScimAdminResource @Inject constructor(
       .id(info.id)
       .displayName(info.displayName)
       .memberCount(info.memberCount)
+      .mappingsVersion(info.mappingsVersion)
       .mappedGroups(info.mappedGroups.map { mapped ->
         val m = MappedGroup().groupId(mapped.groupId).groupName(mapped.groupName)
         mapped.portfolioId?.let { m.portfolioId(it) }

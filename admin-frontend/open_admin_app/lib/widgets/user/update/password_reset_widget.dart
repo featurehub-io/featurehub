@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/widgets/common/fh_card.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class ResetPasswordWidget extends StatefulWidget {
   final String personId;
@@ -61,6 +62,7 @@ class _ResetPasswordState extends State<ResetPasswordWidget> {
                           ? 'Please enter your new password'
                           : null,
                       decoration: const InputDecoration(labelText: 'Password')),
+                  const SizedBox(height: FHSpace.medium),
                   TextFormField(
                       controller: _confirmPassword,
                       obscureText: true,

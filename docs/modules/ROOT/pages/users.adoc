@@ -76,10 +76,13 @@ Following permissions are to control feature values and can be set per each envi
 safety net when deploying incomplete code into production.
 (Typically, developers and testers keep features locked until they are finished and ready to be set by business people)
 * `UNLOCK` Can unlock a feature, so it's value can be changed
-* `CHANGE_VALUE`
-** Can change the value of a feature or can "retire" a feature.
+* `SET_VALUE`
+** Can change the value of a feature, but not "retire" it.
 ** Can create, set and delete strategy on a feature.
 ** Can create, edit and delete feature groups for a given environment. Can change a feature value, create and update strategy in a Feature Group.
+* `RETIRE` Can "retire" a feature, or bring it back, but not change its value or strategies.
+* `CHANGE_VALUE` Both `SET_VALUE` and `RETIRE`. The Admin UI shows it as those two, and saves it when both are ticked. It is what
+groups had before the two were split, and they keep it.
 
 image::fh-group-permissions.png[Group permissions, 1500]
 

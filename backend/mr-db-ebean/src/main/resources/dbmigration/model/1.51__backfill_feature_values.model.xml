@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<migration xmlns="http://ebean-orm.github.io/xml/ns/dbmigration">
+    <!-- no change to the model: 1.51__backfill_feature_values.sql only queues the after-migration job that gives every feature a value in every environment -->
+    <changeSet type="apply"/>
+</migration>

@@ -85,7 +85,8 @@ class SlackWebClient @Inject constructor(
 
     const val DEFAULT_MESSAGE_FORMAT =
       """
-Feature *{{fName}}* (`{{fKey}}`) in *{{ eName }}* was {{#if wasCreated}}created{{else}}changed{{/if}} by *{{ whoUpdated }}* at {{ whenUpdatedReadable }}
+Feature *{{fName}}* (`{{fKey}}`) in *{{ eName }}* was {{#if wasCreated}}created{{else}}changed{{/if}} by *{{ whoUpdated }}* at {{ whenUpdatedReadable }}{{#source}}
+{{#if stepBack}}Scheduled rollout *{{name}}* was stepped back {{#if step}}to step {{step}} of {{of}}{{else}}to before its first step{{/if}}{{else}}By scheduled rollout *{{name}}*, step {{step}} of {{of}}{{/if}}{{/source}}
 
 Summary of changes:
 {{#featureValueUpdated}}>• Default value now `{{{updated}}}`{{#unless wasCreated}} was `{{{previous}}}`{{/unless}}{{/featureValueUpdated}}
@@ -144,6 +145,10 @@ Summary of changes:
 {{/if}}
 {{~#retiredUpdated}}
 >• {{~#if wasRetired}} Feature set to `retired`{{/if}}{{#unless wasRetired}} Feature set to `unretired`{{/unless}}{{/retiredUpdated}}
+{{~#featureKeyUpdated}}
+>• Feature key changed from `{{previous}}` to `{{updated}}`{{/featureKeyUpdated}}
+{{~#featureValueTypeUpdated}}
+>• Feature type changed from `{{previous}}` to `{{updated}}`{{/featureValueTypeUpdated}}
 
 Portfolio: *{{ pName }}*, Application: *{{ aName }}*
 ----------------------------------------------------------------------------"""

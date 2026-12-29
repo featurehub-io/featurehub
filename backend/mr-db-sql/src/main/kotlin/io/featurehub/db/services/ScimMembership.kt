@@ -53,18 +53,24 @@ object ScimMembership {
   fun organisationOf(group: DbGroup): UUID? = group.owningOrganization?.id ?: group.owningPortfolio?.organization?.id
 
   /**
-   * Before an admin removes people from [organisationId]'s groups by hand: locks those of them a directory group puts
-   * anywhere, in id order, as [recompute] does. A recompute holds a person's lock while it changes their memberships,
-   * so taking it here before deleting any of them keeps the two from each waiting on what the other holds.
+   * Before an admin adds people to, or removes them from, [organisationId]'s groups by hand: locks each of them, in id
+   * order, as [recompute] does. A recompute holds a person's lock while it changes their memberships, so taking it here
+   * before reading or changing any of them means the two take turns: a recompute can't delete a membership an admin has
+   * just made manual, and neither waits on what the other holds. Everyone is locked, not only those a directory group
+   * already puts somewhere: a directory group adding someone for the first time, not yet committed, holds their lock too.
+   * That is so even in an organisation with no directory groups: making a portfolio's admin group takes the same locks
+   * before it copies in the superusers, so one an admin is removing isn't left in it.
    */
   @JvmStatic
-  fun lockForHandRemoval(personIds: Collection<UUID>, organisationId: UUID?) {
+  fun lockForHandChange(personIds: Collection<UUID>, organisationId: UUID?) {
     if (personIds.isEmpty() || organisationId == null) return
-    QDbDirectoryGroupMember().select(QDbDirectoryGroupMember.Alias.person.id)
-      .person.id.`in`(personIds.toSet())
-      .directoryGroup.organization.id.eq(organisationId)
-      .findList().map { it.person.id }.toSortedSet()
-      .forEach { QDbPerson().select(QDbPerson.Alias.id).id.eq(it).forUpdate().findOne() }
+    lockPeople(personIds)
+  }
+
+  /** locks each person, in id order, as everything that locks more than one of them does */
+  @JvmStatic
+  fun lockPeople(personIds: Collection<UUID>) {
+    personIds.toSortedSet().forEach { QDbPerson().select(QDbPerson.Alias.id).id.eq(it).forUpdate().findOne() }
   }
 
   /**

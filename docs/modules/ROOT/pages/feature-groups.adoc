@@ -21,6 +21,14 @@ In order to add a feature into a feature group, you first need to have a feature
 
 image::fg-add-feature.png[Create Feature Group, 1500]
 
+=== Locked features in a Feature Group
+
+The value a feature group gives a feature is part of that feature's value, so while the feature is locked in the group's
+environment the value the group gives it can't be changed. Everything else about the group can be: its name, its
+strategy, its place in the order, and which features are in it. A locked feature can therefore still be taken out of a
+group and added back with another value, so a lock doesn't fix what a group serves. To stop that, don't give people
+permission to change feature groups in that environment.
+
 == Adding Rollout Strategy to a Feature Group
 Select "Add rollout strategy" option from the Feature Group overlay and create the desired conditions for the strategy. Once you save the rollout strategy, the feature values assigned to the features in the group will be applied and start serving via your FeatureHub SDK.
 
@@ -41,11 +49,15 @@ Yes, the same feature can be added to multiple groups. It means that a feature w
 
 image::fg-view-from-dashboard.png[Feature Group values view from Console, 1500]
 
+== Can I copy a feature group to another environment?
+Yes, from *Copy strategies* in the menu, along with the other strategies of its features. See
+xref:strategies.adoc#_copying_strategies[Copying strategies between environments].
+
 == Feature Groups and User Permissions to set/update groups
 Permissions for Feature Groups are set per environment and controlled by the Feature Value level permissions.
 
 * `READ` permission allows to view Feature Groups and settings for features and a strategy inside a group
-* `CHANGE_VALUE` permission allows
+* `SET_VALUE` permission (which `CHANGE_VALUE` includes) allows
 to create, edit and delete Feature Groups for a given environment. As well as change a feature value, create and update strategy in a Feature Group.
 
 NOTE: See link:users#_group_permissions[Groups Permissions] for details on the various permission states a feature can have.

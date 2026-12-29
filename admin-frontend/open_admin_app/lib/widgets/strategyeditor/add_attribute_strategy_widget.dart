@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.dart';
 import 'package:open_admin_app/widgets/strategyeditor/individual_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/strategyeditor/matchers.dart';
@@ -35,16 +39,28 @@ class EditAttributeStrategyWidgetState
   final TextEditingController _fieldName = TextEditingController();
   final TextEditingController _value = TextEditingController();
 
-  RolloutStrategyAttributeConditional? _dropDownCustomAttributeMatchingCriteria;
-  StrategyAttributeWellKnownNames? _wellKnown;
-  RolloutStrategyFieldType? _attributeType;
+  late final StreamSubscription<List<EditingRolloutStrategyAttribute>> _changes;
 
-  List<RolloutStrategyAttributeConditional> _matchers = [];
+  final FocusNode _keyFocus = FocusNode();
+  final FocusNode _typeFocus = FocusNode();
+  final FocusNode _conditionFocus = FocusNode();
+
+  /// whether its key was a custom one when it was opened, which typing a well-known name doesn't change
+  late bool _openedAsCustom;
+
+  StrategyAttributeWellKnownNames? get _wellKnown => widget.attribute.wellKnown;
+
+  RolloutStrategyFieldType? get _attributeType => widget.attribute.type; // which could be null
+
+  List<RolloutStrategyAttributeConditional> get _matchers =>
+      defineMatchers(_attributeType, _wellKnown);
 
   @override
   void initState() {
-    _dropDownCustomAttributeMatchingCriteria = widget.attribute.conditional;
     super.initState();
+    _keyFocus.addListener(_keyFocusChanged);
+    _open();
+    _changes = widget.bloc.attributes.listen((_) => _showTypedValues());
   }
 
   @override
@@ -52,29 +68,53 @@ class EditAttributeStrategyWidgetState
     super.didUpdateWidget(oldWidget);
 
     if (oldWidget.attribute.id != widget.attribute.id) {
-      _didChange();
+      _open();
     }
   }
 
-  void _didChange() {
-    if (widget.attribute.fieldName != null) {
-      _fieldName.text = widget.attribute.fieldName!;
+  /// What they typed is gone from the field once it has been added to the values, which saving does too. Not while
+  /// building: the form has to build again after a change to a field.
+  void _showTypedValues() {
+    if (_value.text != widget.attribute.typedValues) {
+      _value.text = widget.attribute.typedValues;
     }
+  }
 
-    _attributeType = widget.attribute.type; // which could be null
-
-    _wellKnown = StrategyAttributeWellKnownNamesExtension.fromJson(
-        widget.attribute.fieldName);
-
-    _value.text = '';
-
-    _matchers = defineMatchers(_attributeType, _wellKnown);
+  void _open() {
+    _openedAsCustom = _wellKnown == null;
+    _fieldName.text = widget.attribute.fieldName ?? '';
+    _showTypedValues();
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _didChange();
+  void dispose() {
+    _changes.cancel();
+    _keyFocus.dispose();
+    _typeFocus.dispose();
+    _conditionFocus.dispose();
+    _fieldName.dispose();
+    _value.dispose();
+    super.dispose();
+  }
+
+  void _keyFocusChanged() {
+    // going to another window takes the focus too, but gives it back when they return: they may not have finished
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!_keyFocus.hasFocus &&
+        (state == null || state == AppLifecycleState.resumed)) {
+      _keyLeft();
+    }
+  }
+
+  /// They have finished typing the key, so if it is a well-known name this becomes that rule. Answers whether it did.
+  bool _keyLeft() {
+    final becomes = wellKnownRule(widget.attribute.fieldName);
+    if (_wellKnown != null || becomes == null) return false;
+
+    // the type can no longer be chosen, so can't have the focus
+    if (_typeFocus.hasFocus) _conditionFocus.requestFocus();
+    widget.bloc.settleKeys();
+    return true;
   }
 
   Widget _nameField() {
@@ -92,17 +132,28 @@ class EditAttributeStrategyWidgetState
     } else {
       return TextFormField(
           controller: _fieldName,
+          focusNode: _keyFocus,
           decoration: InputDecoration(
               labelText: l10n.customKey,
               helperText: l10n.customKeyExample,
+              helperMaxLines: 2,
               labelStyle: Theme.of(context).textTheme.bodyLarge!.copyWith(
                   fontSize: 12.0,
                   color: Theme.of(context).buttonTheme.colorScheme?.primary)),
           style: const TextStyle(fontSize: 14.0),
           autofocus: true,
           textInputAction: TextInputAction.next,
-          onChanged: (v) => _updateAttributeFieldName(),
-          onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
+          onChanged: (v) => widget.attribute.fieldName = v,
+          onEditingComplete: () {
+            _fieldName.clearComposing();
+            _keyLeft() ? _conditionFocus.requestFocus() : _typeFocus.requestFocus();
+          },
+          // leaves the field when the pointer is released, not when it is pressed as Flutter does: what they are
+          // clicking must still be there, and in the same place, to be clicked. A touch may be to scroll, so doesn't.
+          onTapOutside: (_) {},
+          onTapUpOutside: (event) {
+            if (event.kind != PointerDeviceKind.touch) _keyFocus.unfocus();
+          },
           validator: ((v) {
             if (v == null || v.isEmpty) {
               return l10n.ruleNameRequired;
@@ -114,13 +165,21 @@ class EditAttributeStrategyWidgetState
 
   @override
   Widget build(BuildContext context) {
+    // a custom key is typed into a field, which needs more room than the name of a well-known one. It keeps that room
+    // when what is typed becomes a well-known name, so that the rest of the row stays where it is
+    final nameFlex = _openedAsCustom ? 2 : 1;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(8.0),
         child: Row(
           children: [
-            Expanded(flex: 1, child: _nameField()),
-            Expanded(flex: 7, child: _buildCondition(context)),
+            // its own element for a screen reader, as is the value: the card would otherwise give the only text field
+            // in it its whole width, over the other controls
+            Expanded(
+                flex: nameFlex,
+                child: Semantics(container: true, child: _nameField())),
+            Expanded(flex: 8 - nameFlex, child: _buildCondition(context)),
             Expanded(
               flex: 1,
               child: Row(
@@ -131,9 +190,9 @@ class EditAttributeStrategyWidgetState
                       shape: const CircleBorder(),
                       child: IconButton(
                           tooltip: AppLocalizations.of(context)!.deleteRule,
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.delete_forever_sharp,
-                            color: Colors.red,
+                            color: Theme.of(context).colorScheme.error,
                             size: 20.0,
                           ),
                           onPressed: () =>
@@ -151,54 +210,43 @@ class EditAttributeStrategyWidgetState
     return Row(children: [
       Expanded(
         flex: 2,
-        child: Column(
-          children: [
-            if (_wellKnown == null) _customFieldType(),
-            Padding(
-              padding: const EdgeInsets.only(left: 8.0),
-              child: Container(
-                padding: const EdgeInsets.all(4.0),
-                // margin: EdgeInsets.all(8.0),
-                decoration: const BoxDecoration(
-                  borderRadius: BorderRadius.all(Radius.circular(6.0)),
-                ),
-                height: 42,
-                child: OutlinedButton(
-                  onPressed: () => {},
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<RolloutStrategyAttributeConditional>(
-                      icon: const Icon(
-                        Icons.keyboard_arrow_down,
-                        size: 18,
-                      ),
-                      isExpanded: true,
-                      items: _conditionalItems().map(
-                          (RolloutStrategyAttributeConditional
-                              dropDownStringItem) {
-                        return DropdownMenuItem<
-                                RolloutStrategyAttributeConditional>(
-                            value: dropDownStringItem,
-                            child: Text(_conditionalLabel(dropDownStringItem),
-                                style: Theme.of(context).textTheme.bodyMedium));
-                      }).toList(),
-                      hint: Text(AppLocalizations.of(context)!.selectCondition,
-                          style: Theme.of(context).textTheme.titleSmall),
-                      onChanged: (RolloutStrategyAttributeConditional? value) {
-                        var readOnly = false; //TODO parametrise this if needed
-                        if (!readOnly && value != null) {
-                          setState(() {
-                            _dropDownCustomAttributeMatchingCriteria = value;
-                            widget.attribute.conditional = value;
-                          });
-                        }
-                      },
-                      value: _dropDownCustomAttributeMatchingCriteria,
-                    ),
-                  ),
+        child: Listener(
+          // before these are clicked, so the menu that opens is the one for the rule it now is. They don't move
+          onPointerDown: (_) => _keyLeft(),
+          child: Column(
+            children: [
+              // stays where it was when what they typed becomes a well-known name, as do the controls around it
+              if (_openedAsCustom) _customFieldType(),
+              Padding(
+                padding: const EdgeInsets.only(left: 8.0),
+                child: Container(
+                  padding: const EdgeInsets.all(4.0),
+                  child: FHDropdownButton<RolloutStrategyAttributeConditional>(
+                        focusNode: _conditionFocus,
+                        isExpanded: true,
+                        items: _conditionalItems().map(
+                            (RolloutStrategyAttributeConditional
+                                dropDownStringItem) {
+                          return DropdownMenuItem<
+                                  RolloutStrategyAttributeConditional>(
+                              value: dropDownStringItem,
+                              child: Text(_conditionalLabel(dropDownStringItem),
+                                  style: Theme.of(context).textTheme.bodyMedium));
+                        }).toList(),
+                        hint: Text(AppLocalizations.of(context)!.selectCondition),
+                        onChanged: (RolloutStrategyAttributeConditional? value) {
+                          var readOnly = false; //TODO parametrise this if needed
+                          if (!readOnly && value != null) {
+                            setState(() {
+                              widget.attribute.conditional = value;
+                            });
+                          }
+                        },
+                        value: widget.attribute.conditional),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       const SizedBox(width: 16.0),
@@ -249,7 +297,7 @@ class EditAttributeStrategyWidgetState
   /// plus the one it already has if that is no longer offered (a rule saved
   /// before, or through the API), so the dropdown can still show it.
   List<RolloutStrategyAttributeConditional> _conditionalItems() {
-    final current = _dropDownCustomAttributeMatchingCriteria;
+    final current = widget.attribute.conditional;
     if (current == null || _matchers.contains(current)) {
       return _matchers;
     }
@@ -265,35 +313,14 @@ class EditAttributeStrategyWidgetState
     return label;
   }
 
-  void _updateAttributeFieldName() {
-    final newWellKnown =
-        StrategyAttributeWellKnownNamesExtension.fromJson(_fieldName.text);
-
-    if (newWellKnown != _wellKnown) {
-      setState(() {
-        _wellKnown = newWellKnown;
-      });
-    }
-
-    widget.attribute.fieldName = _fieldName.text;
-  }
-
   Widget _customFieldType() {
     return Container(
       padding: const EdgeInsets.all(4.0),
       margin: const EdgeInsets.all(8.0),
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.all(Radius.circular(6.0)),
-      ),
-      height: 42,
-      child: OutlinedButton(
-        onPressed: () => {},
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<RolloutStrategyFieldType>(
-            icon: const Icon(
-              Icons.keyboard_arrow_down,
-              size: 18,
-            ),
+      child: FHDropdownButton<RolloutStrategyFieldType>(
+            // another one once the type can't be chosen, which closes the menu if they had opened it
+            key: ValueKey(_wellKnown == null),
+            focusNode: _typeFocus,
             isExpanded: true,
             items: RolloutStrategyFieldType.values
                 .map((RolloutStrategyFieldType dropDownStringItem) {
@@ -304,22 +331,18 @@ class EditAttributeStrategyWidgetState
                           dropDownStringItem),
                       style: Theme.of(context).textTheme.bodyMedium));
             }).toList(),
-            hint: Text(AppLocalizations.of(context)!.selectValueType,
-                style: Theme.of(context).textTheme.titleSmall),
-            onChanged: (RolloutStrategyFieldType? value) {
-              if (value != null) {
-                setState(() {
-                  _attributeType = value;
-                  widget.attribute.type = value;
-                  _matchers = defineMatchers(_attributeType, _wellKnown);
-                  _dropDownCustomAttributeMatchingCriteria = null;
-                });
-              }
-            },
-            value: _attributeType,
-          ),
-        ),
-      ),
+            hint: Text(AppLocalizations.of(context)!.selectValueType),
+            onChanged: _wellKnown != null
+                ? null
+                : (RolloutStrategyFieldType? value) {
+                    if (value != null) {
+                      setState(() {
+                        widget.attribute.changeType(value);
+                        _showTypedValues();
+                      });
+                    }
+                  },
+            value: _attributeType),
     );
   }
 
@@ -362,50 +385,42 @@ class EditAttributeStrategyWidgetState
         helperText = l10n.dateTimeExample;
         break;
       case RolloutStrategyFieldType.BOOLEAN:
+        final chosen = widget.attribute.chosenBoolean;
         return Padding(
             padding: const EdgeInsets.only(left: 8.0),
             child: Container(
               padding: const EdgeInsets.all(4.0),
               margin: const EdgeInsets.all(8.0),
-              decoration: const BoxDecoration(
-                borderRadius: BorderRadius.all(Radius.circular(6.0)),
-              ),
-              height: 42,
-              child: OutlinedButton(
-                onPressed: () => {},
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton(
-                    isDense: true,
-                    icon: const Padding(
-                      padding: EdgeInsets.only(left: 16.0),
-                      child: Icon(
-                        Icons.keyboard_arrow_down,
-                        size: 18,
-                      ),
-                    ),
-                    isExpanded: true,
-                    items: <String>['true', 'false']
-                        .map<DropdownMenuItem<String>>((String value) {
-                      return DropdownMenuItem<String>(
-                        value: value,
-                        child: Text(
-                          value,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      );
-                    }).toList(),
-                    value: widget.attribute.values.isEmpty
-                        ? null
-                        : _asBoolean(widget.attribute.values[0]),
-                    onChanged: (value) {
-                      setState(() {
-                        widget.attribute.values = [value];
-                      });
-                    },
-                    hint: Text(l10n.selectValue,
-                        style: Theme.of(context).textTheme.titleSmall),
-                  ),
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FHDropdownButton<String>(
+                      isExpanded: true,
+                      items: <String>['true', 'false']
+                          .map<DropdownMenuItem<String>>((String value) {
+                        return DropdownMenuItem<String>(
+                          value: value,
+                          child: Text(
+                            value,
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        );
+                      }).toList(),
+                      value: chosen == -1
+                          ? null
+                          : widget.attribute.values[chosen].toString().toLowerCase(),
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() => widget.attribute.chooseBoolean(value));
+                        }
+                      },
+                      hint: Text(l10n.selectValue)),
+                  // any other values the rule has, from when it was of another type
+                  _valueChips([
+                    for (final (i, v) in widget.attribute.values.indexed)
+                      if (i != chosen) v
+                  ]),
+                ],
               ),
             ));
       case RolloutStrategyFieldType.IP_ADDRESS:
@@ -415,33 +430,39 @@ class EditAttributeStrategyWidgetState
       default:
         return Container(); // nothing until they have chosen one
     }
+    if (widget.attribute.conditional == RolloutStrategyAttributeConditional.REGEX) {
+      helperText = l10n.regexValuesExample(r'^[a-z]{2,5}$');
+    }
 
     return Container(
       padding: const EdgeInsets.all(4.0),
       margin: const EdgeInsets.all(8.0),
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.all(Radius.circular(6.0)),
-      ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                constraints: const BoxConstraints(maxWidth: 250),
-                child: TextFormField(
-                  controller: _value,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                      border: const OutlineInputBorder(),
-                      labelText: labelText,
-                      helperText: helperText,
-                      labelStyle: Theme.of(context).textTheme.bodyLarge!),
-                  // readOnly: !widget.widget.editable,
-                  autofocus: true,
-                  onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
-                  inputFormatters: inputFormatters,
+              Flexible(
+                child: Semantics(
+                  container: true,
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 250),
+                    child: TextFormField(
+                      controller: _value,
+                      onChanged: (v) => widget.attribute.typedValues = v,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                          labelText: labelText,
+                          helperText: helperText,
+                          helperMaxLines: 3,
+                          labelStyle: Theme.of(context).textTheme.bodyLarge!),
+                      // readOnly: !widget.widget.editable,
+                      autofocus: true,
+                      onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                      inputFormatters: inputFormatters,
+                    ),
+                  ),
                 ),
               ),
               Padding(
@@ -449,7 +470,10 @@ class EditAttributeStrategyWidgetState
                 child: Tooltip(
                   message: l10n.addValue,
                   child: TextButton.icon(
-                    onPressed: () => _valueFieldChanged(_value.text),
+                    onPressed: () => setState(() {
+                      widget.attribute.addTypedValues();
+                      _showTypedValues();
+                    }),
                     icon: const Icon(Icons.add_outlined, size: 16.0),
                     label: Text(l10n.add),
                   ),
@@ -457,61 +481,25 @@ class EditAttributeStrategyWidgetState
               )
             ],
           ),
-          Wrap(
-            spacing: 4.0,
-            children: [
-              for (dynamic val in widget.attribute.values)
-                AttributeValueChipWidget(
-                  label: val.toString(),
-                  value: val,
-                  onSelected: (e) =>
-                      setState(() => widget.attribute.values.remove(e)),
-                )
-            ],
-          )
+          _valueChips(widget.attribute.values),
         ],
       ),
     );
   }
 
-  String _asBoolean(dynamic val) {
-    return (val is String)
-        ? val.toLowerCase()
-        : (val == true ? 'true' : 'false');
-  }
-
-  void _valueFieldChanged(String v) {
-    final val = v.trim();
-    if (val.isEmpty) {
-      return;
-    } else {
-      List<String> valuesList =
-          val.split(",").map((name) => name.trim()).toList();
-      if (_attributeType == RolloutStrategyFieldType.NUMBER) {
-        for (var element in valuesList) {
-          try {
-            final num = double.parse(element);
-            if (!widget.attribute.values.contains(num)) {
-              setState(() {
-                widget.attribute.values.add(num);
-                _value.text = '';
-              });
-            }
-
-            // ignore: empty_catches
-          } catch (e) {}
-        }
-      } else {
-        if (!widget.attribute.values.contains(val)) {
-          setState(() {
-            for (var element in valuesList) {
-              widget.attribute.values.add(element);
-            }
-            _value.text = '';
-          });
-        }
-      }
-    }
+  Widget _valueChips(List<dynamic> values) {
+    return Wrap(
+      spacing: 4.0,
+      children: [
+        for (dynamic val in values)
+          AttributeValueChipWidget(
+            label: val.toString(),
+            value: val,
+            onSelected: (e) =>
+                setState(() => widget.attribute.values.remove(e)),
+          )
+      ],
+    );
   }
 }
 

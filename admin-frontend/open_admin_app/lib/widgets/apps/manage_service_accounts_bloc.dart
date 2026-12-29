@@ -76,17 +76,16 @@ class ManageServiceAccountsBloc implements Bloc {
   }
 
   Future<void> updateServiceAccount(ServiceAccount serviceAccount,
-      String updatedServiceAccountName, String updatedDescription, {List<String>? featureFilterIds}) async {
+      String updatedServiceAccountName, String updatedDescription, {required List<String> featureFilterIds}) async {
+    // a copy, as the one given is in the list on the page, and the server may refuse the change
+    await _serviceAccountServiceApi.updateServiceAccountOnPortfolio(portfolioId!, serviceAccount.copyWith(
+        name: updatedServiceAccountName, description: updatedDescription, featureFilters: featureFilterIds));
+    // accepted, so the list has it even if reading it again fails
     serviceAccount.name = updatedServiceAccountName;
     serviceAccount.description = updatedDescription;
     serviceAccount.featureFilters = featureFilterIds;
-    return _serviceAccountServiceApi
-        .updateServiceAccountOnPortfolio(portfolioId!, serviceAccount)
-        .then((onSuccess) {
-      addServiceAccountsToStream(portfolioId);
-    }).catchError((e, s) {
-      mrClient.dialogError(e, s);
-    });
+    // let this happen async
+    addServiceAccountsToStream(portfolioId);
   }
 
   Future<void> createServiceAccount(

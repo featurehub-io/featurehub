@@ -93,12 +93,14 @@ paths:
         required: false
         schema:
           type: integer
+          format: int32
         description: "where to start"
       - name: startAt
         in: query
         required: false
         schema:
           type: integer
+          format: int32
         description: "what position in the results to start at"
       - name: filter
         in: query
@@ -153,6 +155,7 @@ components:
         status:
           description: "HTTP status code"
           type: integer
+          format: int32
     WebhookSummary:
       type: object
       required:
@@ -180,6 +183,7 @@ components:
         status:
           description: "The status of the webhook call"
           type: integer
+          format: int32
         method:
           type: string
         sourceSystem:
@@ -197,11 +201,13 @@ components:
         outboundHeaders:
           description: "The headers we set on the outbound call, only if Admin"
           nullable: true
+          type: object
           additionalProperties:
             type: string
         incomingHeaders:
           description: "The headers that came back, only if Admin"
           nullable: true
+          type: object
           additionalProperties:
             type: string
         result:
@@ -246,5 +252,6 @@ components:
           format: uuid
         config:
           description: "Any configuration to pass to the check, e.g. webhook.feature.url, headers, etc - this ensures the updates get to the destination and are used. They get merged info the envInfo, replacing anything there"
+          type: object
           additionalProperties:
             type: string

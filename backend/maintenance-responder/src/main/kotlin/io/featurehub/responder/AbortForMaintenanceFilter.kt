@@ -18,7 +18,14 @@ class AbortForMaintenanceFilter : ContainerRequestFilter {
   companion object {
     val log: Logger = LoggerFactory.getLogger(AbortForMaintenanceFilter::class.java)
 
-    val interceptPrefixes = FallbackPropertyConfig.getConfig("interceptPrefixes", "mr-api,saml,oauth,scim,dacha2,info")
+    /** what gets a 503: the admin API, logins, SCIM, Dacha2, and MCP with its discovery, so clients retry rather than give up */
+    const val DEFAULT_INTERCEPT_PREFIXES = "mr-api,saml,oauth,scim,dacha2,info,mcp,.well-known"
+
+    /** the jersey.prefixes for [prefixes]: each path itself (`/mcp` is the MCP endpoint), and everything under it */
+    @JvmStatic
+    fun jerseyPrefixes(prefixes: List<String>): String = prefixes.flatMap { listOf("/$it", "/$it/*") }.joinToString(",")
+
+    val interceptPrefixes = FallbackPropertyConfig.getConfig("interceptPrefixes", DEFAULT_INTERCEPT_PREFIXES)
       .split(",")
       .map { it.trim() }
       .filter { it.isNotBlank() }
@@ -26,7 +33,7 @@ class AbortForMaintenanceFilter : ContainerRequestFilter {
     // the serving of web assets means we need to let the web container know what services are jersey resources and which ones to pass
     // through unaltered. This is never "/features" so wildcard mappings are OK here.
     fun setJerseyPrefixes() {
-      System.setProperty("jersey.prefixes", interceptPrefixes.map { "/$it/*" }.joinToString(","))
+      System.setProperty("jersey.prefixes", jerseyPrefixes(interceptPrefixes))
     }
   }
 

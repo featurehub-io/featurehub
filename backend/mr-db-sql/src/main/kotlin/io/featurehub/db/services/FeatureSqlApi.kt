@@ -98,11 +98,11 @@ class FeatureSqlApi @Inject constructor(
         changingDefaultValue = true,
         updatingLock = true
       )
-    } else if (person.hasChangeValueRole() || person.hasLockRole() || person.hasUnlockRole()) {
-      // the first value of a feature in an environment is checked as every later one is: only boolean features have
-      // one made for them, so for the others this is the first time their strategies are seen
+    } else {
+      // a value missing from data written before every feature had one in every environment: it is made as it would
+      // have been, and this is then checked and applied as an update to it
       val valueType = QDbApplicationFeature().select(QDbApplicationFeature.Alias.valueType)
-        .key.eq(key).parentApplication.environments.id.eq(eid).findOne()?.valueType
+        .key.eq(key).whenArchived.isNull.parentApplication.environments.id.eq(eid).findOne()?.valueType
       rolloutStrategyValidator.validateStrategies(
         valueType,
         featureValue.rolloutStrategies ?: listOf(),
@@ -111,15 +111,7 @@ class FeatureSqlApi @Inject constructor(
         listOf()
       ).hasFailedValidation()
 
-      updateFeatureApi.onlyCreateFeatureValueForEnvironment(eid, key, featureValue, person)
-    } else {
-      log.info(
-        "roles for person are {} and are not enough for environment {} and key {}",
-        person.toString(),
-        eid,
-        key
-      )
-      throw FeatureApi.NoAppropriateRole()
+      updateFeatureApi.updateMissingFeatureValueForEnvironment(eid, key, featureValue, person)
     }
   }
 
@@ -167,11 +159,12 @@ class FeatureSqlApi @Inject constructor(
       QDbEnvironment().select(QDbEnvironment.Alias.id).parentApplication.fetch(QDbApplication.Alias.id).id.eq(eid)
         .findOne() ?: return EnvironmentFeaturesResult()
 
+    val dbValues = featureValuesByEnv(eid, opts).findList()
+    val values = dbValues.map { fs: DbFeatureValue? -> convertUtils.toFeatureValue(fs) }
+    fillInFeatureGroupStrategies(eid, dbValues.map { it.feature.id }.zip(values).toMap())
+
     val env = EnvironmentFeaturesResult()
-      .featureValues(
-        featureValuesByEnv(eid, opts).findList()
-          .map { fs: DbFeatureValue? -> convertUtils.toFeatureValue(fs) }
-      )
+      .featureValues(values)
       .environments(listOf(convertUtils.toEnvironment(QDbEnvironment().id.eq(eid).findOne(), Opts.empty())))
 
     if (includeFeatures) {
@@ -243,10 +236,10 @@ class FeatureSqlApi @Inject constructor(
       }
     }
 
-    // now for the creates
+    // and any without a value yet (in data from before every feature had one in every environment)
     for (key in newValues.keys) {
       newValues[key]?.let { fv ->
-        updateFeatureApi.onlyCreateFeatureValueForEnvironment(eid, key, fv, requireRoleCheck)
+        updateFeatureApi.updateMissingFeatureValueForEnvironment(eid, key, fv, requireRoleCheck)
       }
     }
 
@@ -695,6 +688,17 @@ class FeatureSqlApi @Inject constructor(
     }
 
     return permEnvs
+  }
+
+  /**
+   * The feature groups' values for these feature values of one environment, by feature id, in the groups' order.
+   */
+  private fun fillInFeatureGroupStrategies(eid: UUID, byFeatureId: Map<UUID, FeatureValue?>) {
+    for (fg in featureGroupApi.collectStrategiesFromEnvironmentsWithFeatures(listOf(eid), byFeatureId.keys.toList())) {
+      byFeatureId[fg.featureId]?.addFeatureGroupStrategiesItem(
+        ThinGroupRolloutStrategy().name(fg.name).value(fg.value).featureGroupId(fg.featureGroupId)
+      )
+    }
   }
 
   private fun fillInFeatureGroupData(features: List<Feature>, values: List<EnvironmentFeatureValues>) {

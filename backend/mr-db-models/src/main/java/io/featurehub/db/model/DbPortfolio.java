@@ -65,6 +65,19 @@ public class DbPortfolio extends DbVersionedBase {
   @JoinColumn(name = "fk_portfolio_id")
   private List<DbPortfolioRolloutStrategy> sharedRolloutStrategies;
 
+  /**
+   * The portfolio's original production policy, which an environment created or updated as a production one gets. It is
+   * found by this, not its name, so it can be renamed, and it can't be removed. It is made with the portfolio, or by the
+   * upgrade, along with the dev and test ones: null only for a portfolio an older server made since, or that the upgrade
+   * couldn't do, until its policies are first needed or the server next starts.
+   */
+  @ManyToOne(optional = true)
+  @JoinColumn(name = "fk_prod_policy_id")
+  @Column(name = "fk_prod_policy_id")
+  @DbForeignKey(onDelete = ConstraintMode.SET_NULL)
+  @Nullable
+  private DbEnvironmentPolicy productionPolicy;
+
   @Column
   private String name;
   private String description;
@@ -136,6 +149,15 @@ public class DbPortfolio extends DbVersionedBase {
 
   public void setWhenArchived(@Nullable LocalDateTime whenArchived) {
     this.whenArchived = whenArchived;
+  }
+
+  @Nullable
+  public DbEnvironmentPolicy getProductionPolicy() {
+    return productionPolicy;
+  }
+
+  public void setProductionPolicy(@Nullable DbEnvironmentPolicy productionPolicy) {
+    this.productionPolicy = productionPolicy;
   }
 
   public List<DbFeatureFilter> getFeatureFilters() {

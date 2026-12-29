@@ -46,10 +46,7 @@ class RolloutStrategiesWidget extends StatelessWidget {
                 Text(AppLocalizations.of(context)!.addRule, style: Theme.of(context).textTheme.bodySmall),
                 for (var e in StrategyAttributeWellKnownNames.values)
                   if (e != StrategyAttributeWellKnownNames.session &&
-                      !snapshot.data!.any((rsa) =>
-                          StrategyAttributeWellKnownNamesExtension.fromJson(
-                              rsa.fieldName) ==
-                          e))
+                      !snapshot.data!.any((rsa) => rsa.wellKnown == e))
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8.0),
                       child: FHOutlineButton(

@@ -38,6 +38,12 @@ For Docker Compose examples (Postgres, MySQL, and others), see the
 [featurehub-install](https://github.com/featurehub-io/featurehub-install) repository and the
 [Installation guide](https://docs.featurehub.io/featurehub/latest/installation.html).
 
+## Networks without internet access
+
+If people's browsers can't reach the internet, use `featurehub/party-server-internal`. It is the same image, but its Admin web app
+has everything it needs in it, including the fonts for other languages, rather than getting some of it from Google. See
+[Networks without internet access](https://docs.featurehub.io/featurehub/latest/installation.html#_no_internet_access).
+
 ## Ports
 
 | Port | Purpose |

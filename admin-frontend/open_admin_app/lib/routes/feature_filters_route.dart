@@ -12,6 +12,7 @@ import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class FeatureFiltersRoute extends StatefulWidget {
   const FeatureFiltersRoute({super.key});
@@ -218,7 +219,8 @@ class FeatureFilterEditDialog extends StatefulWidget {
       _FeatureFilterEditDialogState();
 }
 
-class _FeatureFilterEditDialogState extends State<FeatureFilterEditDialog> {
+class _FeatureFilterEditDialogState extends State<FeatureFilterEditDialog>
+    with SubmitsOnce {
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _nameController;
   late TextEditingController _descController;
@@ -237,6 +239,40 @@ class _FeatureFilterEditDialogState extends State<FeatureFilterEditDialog> {
     _descController.dispose();
     super.dispose();
   }
+
+  Future<void> _save(AppLocalizations l10n) => submitOnce(() async {
+        final isEditing = widget.filter != null;
+        if (_formKey.currentState!.validate()) {
+          FeatureFilter? result;
+          if (isEditing) {
+            final filter = FeatureFilter(
+              id: widget.filter!.id,
+              name: widget.filter!.name,
+              description: widget.filter!.description,
+              version: widget.filter!.version,
+            );
+            result = await widget.bloc.updateFilter(
+              filter,
+              _nameController.text,
+              _descController.text,
+            );
+          } else {
+            result = await widget.bloc.createFilter(
+              _nameController.text,
+              _descController.text,
+            );
+          }
+
+          if (result != null) {
+            widget.bloc.mrClient.removeOverlay();
+            widget.bloc.mrClient.addSnackbar(Text(
+              isEditing
+                  ? l10n.filterUpdated(result.name)
+                  : l10n.filterCreated(result.name),
+            ));
+          }
+        }
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -259,7 +295,7 @@ class _FeatureFilterEditDialogState extends State<FeatureFilterEditDialog> {
                   controller: _nameController,
                   decoration: InputDecoration(labelText: l10n.filterNameLabel),
                   autofocus: true,
-                  onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                  onEditingComplete: () => _save(l10n),
                   validator: (value) {
                     if (value == null || value.isEmpty) {
                       return l10n.filterNameRequired;
@@ -268,8 +304,10 @@ class _FeatureFilterEditDialogState extends State<FeatureFilterEditDialog> {
                     return null;
                   },
                 ),
+                const SizedBox(height: FHSpace.medium),
                 TextFormField(
                   controller: _descController,
+                  onEditingComplete: () => _save(l10n),
                   decoration:
                       InputDecoration(labelText: l10n.filterDescriptionLabel),
                   validator: (value) {
@@ -293,38 +331,7 @@ class _FeatureFilterEditDialogState extends State<FeatureFilterEditDialog> {
           FHFlatButton(
             title: isEditing ? l10n.update : l10n.create,
             keepCase: true,
-            onPressed: () async {
-              if (_formKey.currentState!.validate()) {
-                FeatureFilter? result;
-                if (isEditing) {
-                  final filter = FeatureFilter(
-                    id: widget.filter!.id,
-                    name: widget.filter!.name,
-                    description: widget.filter!.description,
-                    version: widget.filter!.version,
-                  );
-                  result = await widget.bloc.updateFilter(
-                    filter,
-                    _nameController.text,
-                    _descController.text,
-                  );
-                } else {
-                  result = await widget.bloc.createFilter(
-                    _nameController.text,
-                    _descController.text,
-                  );
-                }
-
-                if (result != null) {
-                  widget.bloc.mrClient.removeOverlay();
-                  widget.bloc.mrClient.addSnackbar(Text(
-                    isEditing
-                        ? l10n.filterUpdated(result.name)
-                        : l10n.filterCreated(result.name),
-                  ));
-                }
-              }
-            },
+            onPressed: () => _save(l10n),
           ),
         ],
       ),

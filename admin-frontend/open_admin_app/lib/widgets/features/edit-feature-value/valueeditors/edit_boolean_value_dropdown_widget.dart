@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/valueeditors/edit_feature_value_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
@@ -26,7 +27,7 @@ class EditBooleanValueDropDownWidgetState
   @override
   void initState() {
     super.initState();
-    final v = resolveValue(widget.strBloc.featureValue.valueBoolean);
+    final v = resolveValue(widget.strBloc.currentFeatureValue.valueBoolean);
     final boolValue = (v as bool?) ?? false;
     boolFeatureValue = boolValue ? 'On' : 'Off';
   }
@@ -37,11 +38,7 @@ class EditBooleanValueDropDownWidgetState
       alignment: Alignment.centerLeft,
       child: SizedBox(
         width: 100,
-        child: OutlinedButton(
-          onPressed: () {},
-          child: FHTestId('feature-value-boolean', child: DropdownButton<String>(
-            underline: const SizedBox.shrink(),
-            isDense: true,
+        child: FHTestId('feature-value-boolean', child: FHDropdownButton<String>(
             isExpanded: true,
             items: <String>['On', 'Off']
                 .map<DropdownMenuItem<String>>((String value) {
@@ -63,10 +60,7 @@ class EditBooleanValueDropDownWidgetState
                     });
                   }
                 : null,
-            disabledHint: Text(boolFeatureValue,
-                style: Theme.of(context).textTheme.bodySmall),
-          )),
-        ),
+            disabledHint: Text(boolFeatureValue))),
       ),
     );
   }

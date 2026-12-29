@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:advanced_datatable/advanced_datatable_source.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
@@ -9,19 +8,21 @@ import 'package:open_admin_app/widgets/apps/webhook/webhook_env_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
+import 'package:open_admin_app/widgets/common/fh_remote_table.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
-class WebhookTableSource extends AdvancedDataTableSource<WebhookSummaryItem> {
+class WebhookTableSource extends RemoteTableSource<WebhookSummaryItem> {
   final WebhookEnvironmentBloc bloc;
   String? _filter;
   String? _envId;
   late StreamSubscription<EnvironmentAndWebhookType?> environmentSub;
 
-  WebhookTableSource(this.bloc) {
+  WebhookTableSource(this.bloc) : super(rowsPerPage: 5, sortColumnIndex: 3) {
     environmentSub = bloc.environmentStream.listen((event) {
       _envId = event.environment?.id;
       _filter = event.type?.messageType;
 
-      setNextView();
+      reload();
     });
   }
 
@@ -33,36 +34,31 @@ class WebhookTableSource extends AdvancedDataTableSource<WebhookSummaryItem> {
 
   set filter(String? val) {
     _filter = val;
-    setNextView();
+    reload();
   }
 
   @override
-  Future<RemoteDataSourceDetails<WebhookSummaryItem>> getNextPage(
-      NextPageRequest pageRequest) async {
+  Future<RemoteTablePage<WebhookSummaryItem>> fetchPage() async {
     if (_envId == null) {
-      return RemoteDataSourceDetails(
+      return RemoteTablePage(
         0,
         [],
-        filteredRows: null, //the total amount of filtered rows, null by default
       );
     }
 
     final data = await bloc.mrBloc.webhookServiceApi.listWebhooks(_envId!,
-        max: pageRequest.pageSize,
-        startAt: pageRequest.offset,
+        max: rowsPerPage,
+        startAt: firstRowIndex,
         filter: _filter);
 
-    return RemoteDataSourceDetails(
+    return RemoteTablePage(
       data.max,
       data.results,
-      filteredRows: null, //the total amount of filtered rows, null by default
     );
   }
 
   @override
-  DataRow? getRow(int index) {
-    final item = lastDetails!.rows[index];
-
+  DataRow buildRow(int index, WebhookSummaryItem item) {
     return DataRow.byIndex(index: index, cells: [
       DataCell(Text(item.type)),
       DataCell(Text(item.method)),
@@ -74,36 +70,35 @@ class WebhookTableSource extends AdvancedDataTableSource<WebhookSummaryItem> {
       DataCell(Builder(builder: (context) {
         final l10n = AppLocalizations.of(context)!;
         return FHIconButton(
-            icon: const Icon(Icons.info, color: Colors.green),
-            onPressed: () {
-              bloc.viewItem = item.id;
-              bloc.mrBloc.addOverlay((context) => StreamBuilder<WebhookDetail?>(
-                  stream: bloc.viewWebhookStream,
-                  builder: (context, snapshot) {
-                    if (snapshot.data == null) {
-                      return const SizedBox.shrink();
-                    }
-                    final l10n = AppLocalizations.of(context)!;
-                    return FHAlertDialog(
-                      content: WebhookDetailTable(snapshot.data!, bloc),
-                      title: Text(l10n.webhookDetailsTitle),
-                      actions: [
-                        FHFlatButton(
-                            onPressed: () => bloc.viewItem = null,
-                            title: l10n.close),
-                      ],
-                    );
-                  }));
-            },
+            icon: Icon(Icons.info, color: FHColors.of(context).success),
+            onPressed: () => _showDetails(context, item),
             tooltip: l10n.viewWebhookDetails);
       }))
     ]);
   }
 
-  @override
-  int get selectedRowCount => 0;
+  Future<void> _showDetails(BuildContext context, WebhookSummaryItem item) async {
+    final mrBloc = bloc.mrBloc;
+    final WebhookDetail detail;
+    try {
+      detail = await bloc.webhookDetails(item.id);
+    } catch (e, s) {
+      await mrBloc.dialogError(e, s);
+      return;
+    }
+    // they have gone to another page meanwhile
+    if (!context.mounted) return;
 
-  void refresh() {
-    setNextView();
+    mrBloc.addOverlay((context) {
+      final l10n = AppLocalizations.of(context)!;
+      return FHAlertDialog(
+        content: WebhookDetailTable(detail, bloc),
+        title: Text(l10n.webhookDetailsTitle),
+        actions: [
+          // taken away, not only left with nothing in it: while it is there it keeps the keyboard to itself
+          FHFlatButton(onPressed: () => mrBloc.removeOverlay(), title: l10n.close),
+        ],
+      );
+    });
   }
 }

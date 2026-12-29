@@ -67,6 +67,11 @@ class ScimGroupResource @Inject constructor(
       return asked.contains("members")
     }
 
+    /** whether to give each member's display name: not when `members.display` is excluded (RFC 7644 3.10) */
+    @JvmStatic
+    fun withMemberDisplay(excludedAttributes: String?): Boolean =
+      excludedAttributes?.split(",")?.none { it.trim().lowercase().substringAfterLast(':') == "members.display" } ?: true
+
     /** the member ids in a SCIM members value: an array of {"value": id}, or one such object */
     @JvmStatic
     fun memberIds(value: JsonNode?): Set<UUID> {
@@ -107,7 +112,7 @@ class ScimGroupResource @Inject constructor(
     val start = (ScimResource.number(startIndex, "startIndex") ?: 1).coerceAtLeast(1)
     val size = (ScimResource.number(count, "count") ?: ScimResource.MAX_COUNT).coerceIn(0, ScimResource.MAX_COUNT)
     val found = groups.find(query, start, size, withMembers(attributes, excludedAttributes))
-    val resources = found.groups.map { toGroup(it) }
+    val resources = found.groups.map { toGroup(it, withMemberDisplay(excludedAttributes)) }
     ScimSupport.ok(ListResponse(found.total, resources, start, resources.size))
   }
 
@@ -122,7 +127,7 @@ class ScimGroupResource @Inject constructor(
   ): Response = scim {
     val group = ScimSupport.uuid(id)?.let { groups.get(it, withMembers(attributes, excludedAttributes)) }
       ?: return@scim ScimSupport.notFound()
-    tagged(Response.ok(ScimSupport.json(toGroup(group))), group).build()
+    tagged(Response.ok(ScimSupport.json(toGroup(group, withMemberDisplay(excludedAttributes)))), group).build()
   }
 
   @POST
@@ -312,14 +317,14 @@ class ScimGroupResource @Inject constructor(
 
   private fun location(group: ScimGroup): URI = URI("${tokens.baseUrl()}/Groups/${group.id}")
 
-  private fun toGroup(group: ScimGroup): GroupResource {
+  private fun toGroup(group: ScimGroup, withDisplay: Boolean = true): GroupResource {
     val resource = GroupResource()
     resource.id = group.id.toString()
     resource.externalId = group.externalId
     resource.setDisplayName(group.displayName)
     group.members?.let { members ->
       resource.setMembers(members.map {
-        Member().setValue(it.id.toString()).setDisplay(it.display).setType("User")
+        Member().setValue(it.id.toString()).setDisplay(if (withDisplay) it.display else null).setType("User")
           .setRef(URI("${tokens.baseUrl()}/Users/${it.id}"))
       })
     }

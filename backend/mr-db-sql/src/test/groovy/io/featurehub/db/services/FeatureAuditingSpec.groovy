@@ -20,6 +20,7 @@ import io.featurehub.mr.model.Application
 import io.featurehub.mr.model.CreateApplication
 import io.featurehub.mr.model.CreateEnvironment
 import io.featurehub.mr.model.CreateFeature
+import io.featurehub.mr.model.CreateEnvironmentPolicy
 import io.featurehub.mr.model.CreatePortfolio
 import io.featurehub.mr.model.CreateServiceAccount
 import io.featurehub.mr.model.Environment
@@ -165,8 +166,16 @@ class FeatureAuditingSpec extends Base2Spec {
   }
 
   // a service account with these roles in the environment (none: no access to it at all)
-  def serviceAccount(String name, List<RoleType> roles) {
-    def perms = roles == null ? [] : [new ServiceAccountPermission().environmentId(env.id).permissions(roles)]
+  // new values start locked in it, whatever their type
+  Environment productionEnvironment() {
+    def made = environmentSqlApi.create(new CreateEnvironment().name("live " + RandomStringUtils.randomAlphabetic(6))
+      .description("isaan").production(true), app.id, superPerson)
+    db.currentTransaction()?.commit()
+    return made
+  }
+
+  def serviceAccount(String name, List<RoleType> roles, UUID envId = env.id) {
+    def perms = roles == null ? [] : [new ServiceAccountPermission().environmentId(envId).permissions(roles)]
     def sa = serviceAccountApi.create(p1.id, superPerson, new CreateServiceAccount().name(name + "-" + RandomStringUtils.randomAlphabetic(6))
       .description("test sdk").permissions(perms), Opts.empty())
     db.currentTransaction()?.commit()
@@ -334,6 +343,24 @@ class FeatureAuditingSpec extends Base2Spec {
       value.retired
   }
 
+  def "a test sdk value change from a service account with only #role is #outcome"() {
+    given:
+      def feature = featureWithValue("TSDK-" + role, true)
+      def sa = serviceAccount("chago", [role])
+    when:
+      testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, true, false, { type ->
+        new FeatureValue().locked(false).retired(true).value("lingling")
+      })
+      def value = valueOf(feature.key)
+    then: "and whatever it can do, it never retires"
+      value.value == (outcome == "saved" ? "lingling" : "kwong")
+      !value.retired
+    where:
+      role               || outcome
+      RoleType.SET_VALUE || "saved"
+      RoleType.RETIRE    || "ignored"
+  }
+
   def "a test sdk update that loses a race with another change is tried again"() {
     given: "an update api that reports a concurrent change the first time"
       def feature = featureWithValue("TSDK-RETRY", true)
@@ -380,22 +407,80 @@ class FeatureAuditingSpec extends Base2Spec {
       withHistory << [true, false]
   }
 
-  def "a test sdk update never creates a missing boolean value"() {
-    given: "a boolean feature whose value in this environment is missing"
+  def "a test sdk update makes a missing boolean value as it would have started, then changes it"() {
+    given: "a production environment, where new values start locked, and a boolean feature whose value there is missing"
+      def production = productionEnvironment()
       def feature = applicationSqlApi.createApplicationLevelFeature(app.id,
         new CreateFeature().name("TSDK-NO-BOOL").description("x").key("TSDK-NO-BOOL").valueType(FeatureValueType.BOOLEAN),
         superPerson, Opts.empty())
-      def fvId = db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.key", feature.key).findOne().id
+      def fvId = db.find(DbFeatureValue).where().eq("environment.id", production.id).eq("feature.key", feature.key).findOne().id
       db.find(DbFeatureValueVersion).where().eq("id.id", fvId).delete()
       db.find(DbFeatureValue, fvId).delete()
       db.currentTransaction()?.commit()
-      def sa = serviceAccount("chago", [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.LOCK, RoleType.UNLOCK])
+      def sa = serviceAccount("chago", [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.LOCK, RoleType.UNLOCK], production.id)
     when:
-      testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, env.id, feature.key, true, true, { type ->
+      testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, production.id, feature.key, true, true, { type ->
         new FeatureValue().locked(false).value(true)
       })
+    then: "made locked and false, then unlocked and set by the update, so it has two history entries"
+      def made = db.find(DbFeatureValue).where().eq("environment.id", production.id).eq("feature.key", feature.key).findOne()
+      made.defaultValue == 'true'
+      !made.locked
+      db.find(DbFeatureValueVersion).where().eq("id.id", made.id).findList()*.locked == [true, false]
+  }
+
+  def "a test sdk update can't set a missing boolean value without the role to unlock it, where it starts locked"() {
+    given: "a production environment, where new values start locked, and a boolean feature whose value there is missing"
+      def production = productionEnvironment()
+      def feature = applicationSqlApi.createApplicationLevelFeature(app.id,
+        new CreateFeature().name("TSDK-NO-BOOL2").description("x").key("TSDK-NO-BOOL2").valueType(FeatureValueType.BOOLEAN),
+        superPerson, Opts.empty())
+      def fvId = db.find(DbFeatureValue).where().eq("environment.id", production.id).eq("feature.key", feature.key).findOne().id
+      db.find(DbFeatureValueVersion).where().eq("id.id", fvId).delete()
+      db.find(DbFeatureValue, fvId).delete()
+      db.currentTransaction()?.commit()
+      def sa = serviceAccount("kornaphat", [RoleType.READ, RoleType.CHANGE_VALUE], production.id)
+    when:
+      testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, production.id, feature.key, true, false, { type ->
+        new FeatureValue().value(true)
+      })
     then:
-      noExceptionThrown()
-      db.find(DbFeatureValue).where().eq("environment.id", env.id).eq("feature.key", feature.key).findCount() == 0
+      def made = db.find(DbFeatureValue).where().eq("environment.id", production.id).eq("feature.key", feature.key).findOne()
+      made.defaultValue == 'false'
+      made.locked
+  }
+
+  def "a test sdk value change makes a missing value retired where its environment's policy says, and leaves it retired"() {
+    given: "an environment whose policy says new values start retired, and a string feature whose value there is missing"
+      // a portfolio of its own: other specs may archive the shared one
+      def portfolio = portfolioSqlApi.createPortfolio(new CreatePortfolio().name("omu " + RandomStringUtils.randomAlphabetic(6))
+        .description("omu"), Opts.empty(), superuser)
+      def application = applicationSqlApi.createApplication(portfolio.id, new CreateApplication()
+        .name("uni " + RandomStringUtils.randomAlphabetic(6)).description("uni"), superPerson)
+      def policy = new EnvironmentPolicySqlApi(convertUtils).create(portfolio.id, new CreateEnvironmentPolicy()
+        .name("retired " + RandomStringUtils.randomAlphabetic(6)).retireDefault(true), superPerson)
+      def retiring = environmentSqlApi.create(new CreateEnvironment().name("isaan " + RandomStringUtils.randomAlphabetic(6))
+        .description("isaan").policyId(policy.id), application.id, superPerson)
+      def feature = applicationSqlApi.createApplicationLevelFeature(application.id,
+        new CreateFeature().name("TSDK-RETIRED").description("x").key("TSDK-RETIRED").valueType(FeatureValueType.STRING),
+        superPerson, Opts.empty())
+      def fvId = db.find(DbFeatureValue).where().eq("environment.id", retiring.id).eq("feature.key", feature.key).findOne().id
+      db.find(DbFeatureValueVersion).where().eq("id.id", fvId).delete()
+      db.find(DbFeatureValue, fvId).delete()
+      db.currentTransaction()?.commit()
+      def sa = serviceAccountApi.create(portfolio.id, superPerson, new CreateServiceAccount()
+        .name("fiona-" + RandomStringUtils.randomAlphabetic(6)).description("test sdk")
+        .permissions([new ServiceAccountPermission().environmentId(retiring.id).permissions([RoleType.READ, RoleType.CHANGE_VALUE])]),
+        Opts.empty())
+      db.currentTransaction()?.commit()
+    when: "it changes only the value, and so sends nothing of retired"
+      testSdkApi.updateFeatureFromTestSdk(sa.apiKeyServerSide, retiring.id, feature.key, true, false, { type ->
+        new FeatureValue().value("juad")
+      })
+    then: "made retired, and still retired once its value is changed"
+      def made = db.find(DbFeatureValue).where().eq("environment.id", retiring.id).eq("feature.key", feature.key).findOne()
+      made.defaultValue == "juad"
+      made.retired
+      db.find(DbFeatureValueVersion).where().eq("id.id", made.id).findList()*.retired == [true, true]
   }
 }

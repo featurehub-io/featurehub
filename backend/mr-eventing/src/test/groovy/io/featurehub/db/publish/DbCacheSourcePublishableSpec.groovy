@@ -124,7 +124,7 @@ class DbCacheSourcePublishableSpec extends Specification {
       iterator() >> { [broadcaster].iterator() }
     }
     def conversions = Stub(Conversions) {
-      splitServiceAccountPermissions(_) >> { args -> args[0] ? [RoleType.READ] : [] }
+      splitServiceAccountPermissions(_) >> { args -> args[0] ? args[0].split(",").collect { RoleType.valueOf(it) } : [] }
     }
     def featureGroupApi = Stub(CacheSourceFeatureGroupApi) {
       collectStrategiesFromGroupsForEnvironment(_) >> [:]
@@ -242,6 +242,26 @@ class DbCacheSourcePublishableSpec extends Specification {
     then:
       sasPublished.first().action == PublishAction.DELETE
       sasPublished.first().serviceAccount.permissions*.environmentId == [live.env.id]
+  }
+
+  def "a service account stored with '#stored' is published with #sent, none of which Dacha or Edge don't know"() {
+    given:
+      def account = sa("sa-" + UUID.randomUUID(), live.sa.portfolio, live.sa.whoCreated, live.env, stored)
+    expect:
+      cacheSource.publishableServiceAccount(account.id).permissions*.permissions == [sent]
+    cleanup:
+      DB.getDefault().find(DbServiceAccountEnvironment).where().eq("serviceAccount.id", account.id).delete()
+      DB.getDefault().find(DbServiceAccount).where().idEq(account.id).delete()
+    where:
+      stored                                   || sent
+      "READ,SET_VALUE"                         || [RoleType.READ, RoleType.CHANGE_VALUE]
+      "SET_VALUE"                              || [RoleType.READ, RoleType.CHANGE_VALUE]
+      "READ,RETIRE"                            || [RoleType.READ]
+      "RETIRE"                                 || [RoleType.READ]
+      "READ,SET_VALUE,RETIRE"                  || [RoleType.READ, RoleType.CHANGE_VALUE]
+      "READ,CHANGE_VALUE,SET_VALUE"            || [RoleType.READ, RoleType.CHANGE_VALUE]
+      "READ,LOCK,UNLOCK,EXTENDED_DATA"         || [RoleType.READ, RoleType.LOCK, RoleType.UNLOCK, RoleType.EXTENDED_DATA]
+      ""                                       || []
   }
 
   def "deleting an unknown service account publishes it with no permissions"() {

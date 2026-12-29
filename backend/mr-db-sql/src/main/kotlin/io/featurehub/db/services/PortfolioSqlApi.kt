@@ -89,12 +89,21 @@ class PortfolioSqlApi @Inject constructor(
     duplicateCheck(portfolio.name, null, org)
     val dbPortfolio = DbPortfolio.Builder()
       .name(convertUtils.limitLength(portfolio.name, 200))
-      .description(convertUtils.limitLength(portfolio.description, 400))
+      .description(convertUtils.limitLength(portfolio.description, 255))
       .organization(org)
       .whoCreated(person)
       .build()
-    updatePortfolio(dbPortfolio)
+    insertPortfolio(dbPortfolio)
     return convertUtils.toPortfolio(dbPortfolio, opts)!!
+  }
+
+  @Transactional
+  @Throws(PortfolioApi.DuplicatePortfolioException::class)
+  private fun insertPortfolio(portfolio: DbPortfolio) {
+    // before the insert locks whoever is making it: see ScimSwitches for the order
+    ScimSwitches.lock(portfolio.organization.id)
+    updatePortfolio(portfolio)
+    EnvironmentPolicies.makeFirstPolicies(portfolio, portfolio.whoCreated)
   }
 
   @Transactional

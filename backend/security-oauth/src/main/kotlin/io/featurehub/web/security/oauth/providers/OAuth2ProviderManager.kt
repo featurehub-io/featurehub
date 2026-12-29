@@ -3,6 +3,7 @@ package io.featurehub.web.security.oauth.providers
 import cd.connect.app.config.ConfigKey
 import cd.connect.app.config.DeclaredConfigResolver
 import io.featurehub.web.security.oauth.AuthProviderInfo
+import io.featurehub.web.security.oauth.SsoLoginContinuation
 import jakarta.inject.Inject
 import org.glassfish.hk2.api.IterableProvider
 import java.net.URI
@@ -50,11 +51,18 @@ class OAuth2ProviderManager @Inject constructor(oAuth2Providers: IterableProvide
       .resolve("login/" + URLEncoder.encode(provider, StandardCharsets.UTF_8)).toString()
   }
 
-  override fun authorizationUrl(provider: String, state: String): String? {
+  override fun authorizationUrl(provider: String, state: String, freshLogin: Boolean): String? {
     val p = providerMap[provider] ?: return null
 
-    return p.requestAuthorizationUrl() + "&state=" + URLEncoder.encode(state, StandardCharsets.UTF_8)
+    // providers that don't support prompt or max_age (GitHub) ignore them, and their own session applies
+    return p.requestAuthorizationUrl() + "&state=" + URLEncoder.encode(state, StandardCharsets.UTF_8) +
+      (if (freshLogin) "&prompt=login&max_age=0" else "")
   }
+
+  override fun continuingLoginUrl(provider: String, waiting: String): String? =
+    requestRedirectUrl(provider)?.let {
+      it + "?" + SsoLoginContinuation.WAITING_PARAMETER + "=" + URLEncoder.encode(waiting, StandardCharsets.UTF_8)
+    }
 
   init {
     DeclaredConfigResolver.resolve(this)

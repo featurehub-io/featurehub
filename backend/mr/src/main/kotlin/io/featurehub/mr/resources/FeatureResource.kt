@@ -155,6 +155,7 @@ class FeatureResource @Inject constructor(
         id,
         feature,
         holder.unarchiveFeature == true,
+        authManager.from(securityContext),
         Opts.empty()
           .add(FillOpts.MetaData, holder.includeMetaData)
           .add(FillOpts.Archived, holder.includeArchived)
@@ -183,6 +184,7 @@ class FeatureResource @Inject constructor(
         key,
         feature,
         holder.unarchiveFeature == true,
+        authManager.from(securityContext),
         Opts.empty()
           .add(FillOpts.MetaData, holder.includeMetaData)
           .add(FillOpts.Archived, holder.includeArchived)

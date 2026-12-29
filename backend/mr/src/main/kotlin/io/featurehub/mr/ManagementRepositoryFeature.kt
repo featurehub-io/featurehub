@@ -1,6 +1,7 @@
 package io.featurehub.mr
 
 import io.featurehub.app.db.utils.CommonDbFeature
+import io.featurehub.db.scheduledrollout.ScheduledRolloutPollerFeature
 import io.featurehub.db.services.PersonalAccessTokenFeature
 import io.featurehub.mr.api.ScimServiceDelegate
 import io.featurehub.mr.api.ScimServiceDelegator
@@ -14,12 +15,23 @@ import io.featurehub.lifecycle.WebBaggageSource
 import io.featurehub.messaging.InternalDeliveryFeature
 import io.featurehub.mr.api.*
 import io.featurehub.web.security.saml.SamlRequestStore
+import io.featurehub.mr.resources.EnvironmentPolicyResource
 import io.featurehub.mr.resources.FeatureFilterResource
 import io.featurehub.mr.auth.*
 import io.featurehub.mr.events.EventingFeature
 import io.featurehub.mr.fhos.DachaPublisherConfigSource
+import io.featurehub.mr.mcp.FeatureHubMcpTools
+import io.featurehub.mr.mcp.McpChallengeFilter
+import io.featurehub.mr.mcp.McpDiscoveryResource
+import io.featurehub.mr.mcp.McpResource
+import io.featurehub.mr.mcp.oauth.McpAuthorisationFlow
+import io.featurehub.mr.mcp.oauth.McpAuthorisationResource
+import io.featurehub.mr.mcp.oauth.McpClientMetadataDocuments
+import io.featurehub.mr.mcp.oauth.McpClientRegistrations
+import io.featurehub.mr.mcp.oauth.McpLoginContinuation
 import io.featurehub.mr.resources.*
 import io.featurehub.mr.resources.oauth2.OAuth2MRAdapter
+import io.featurehub.mr.resources.oauth2.SsoPersonResolver
 import io.featurehub.mr.utils.ApplicationUtils
 import io.featurehub.mr.utils.PortfolioFeaturePermissionUtils
 import io.featurehub.mr.utils.PortfolioAuthUtils
@@ -62,12 +74,20 @@ class ManagementRepositoryFeature : Feature {
       PortfolioRolloutStrategyServiceDelegator::class.java,
       FeatureGroupServiceDelegator::class.java,
       FeatureFilterServiceDelegator::class.java,
+      EnvironmentPolicyServiceDelegator::class.java,
       PersonalAccessTokenServiceDelegator::class.java,
       ScimServiceDelegator::class.java,
       ScimResource::class.java,
       ScimGroupResource::class.java,
       McpSessionServiceDelegator::class.java,
+      McpResource::class.java,
+      McpDiscoveryResource::class.java,
+      McpAuthorisationResource::class.java,
+      McpChallengeFilter::class.java,
       NotificationServiceDelegator::class.java,
+      SearchServiceDelegator::class.java,
+      ScheduledRolloutServiceDelegator::class.java,
+      CopyStrategiesServiceDelegator::class.java,
       CorsFilter::class.java,
       CacheControlFilter::class.java,
       AdminUiLevelFilter::class.java,
@@ -80,6 +100,7 @@ class ManagementRepositoryFeature : Feature {
     ).forEach { componentClass: Class<out Any?>? -> context.register(componentClass) }
 
     context.register(CacheServiceDelegator::class.java)
+    if (ScheduledRolloutTickNowResource.enabled) context.register(ScheduledRolloutTickNowResource::class.java)
 
     // MR's Dacha2 API (MRDacha2ApiFeature) is deliberately not registered here: this feature is shared with
     // party-server, whose Dacha2 reads MR in-process and must not have the API mounted on any port. Standalone MR
@@ -88,6 +109,7 @@ class ManagementRepositoryFeature : Feature {
     context.register(CommonDbFeature::class.java)
     context.register(ApiToSqlApiBinder::class.java)
     context.register(PersonalAccessTokenFeature::class.java)
+    context.register(ScheduledRolloutPollerFeature::class.java)
     context.register(ComplexUpdateMigrations())
     context.register(EventingFeature::class.java)
     context.register(ManagementRepositoryWebhookFeature::class.java)
@@ -106,7 +128,8 @@ class ManagementRepositoryFeature : Feature {
         bind(DachaPublisherConfigSource::class.java).to(KnownSystemConfigSource::class.java).`in`(Singleton::class.java)
 
         bind(BaggageSourceAuth::class.java).to(WebBaggageSource::class.java).`in`(Singleton::class.java)
-        bind(OAuth2MRAdapter::class.java).to(SSOCompletionListener::class.java).`in`(Singleton::class.java)
+        bind(OAuth2MRAdapter::class.java).to(SSOCompletionListener::class.java).to(SsoPersonResolver::class.java)
+          .`in`(Singleton::class.java)
         bind(DatabaseAuthRepository::class.java).to(AuthenticationRepository::class.java).`in`(
           Singleton::class.java
         )
@@ -122,7 +145,17 @@ class ManagementRepositoryFeature : Feature {
         )
         bind(ScimAdminResource::class.java).to(ScimServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(McpSessionResource::class.java).to(McpSessionServiceDelegate::class.java).`in`(Singleton::class.java)
+        bind(FeatureHubMcpTools::class.java).to(FeatureHubMcpTools::class.java).`in`(Singleton::class.java)
+        bind(McpClientRegistrations::class.java).to(McpClientRegistrations::class.java).`in`(Singleton::class.java)
+        bind(McpClientMetadataDocuments::class.java).to(McpClientMetadataDocuments::class.java).`in`(Singleton::class.java)
+        bind(McpAuthorisationFlow::class.java).to(McpAuthorisationFlow::class.java).`in`(Singleton::class.java)
+        // SSO logins started from the MCP login page come back to it (the security modules bind a no-op at rank 0)
+        bind(McpLoginContinuation::class.java).to(SsoLoginContinuation::class.java).`in`(Singleton::class.java)
+          .ranked(10)
+        bind(ScheduledRolloutResource::class.java).to(ScheduledRolloutServiceDelegate::class.java).`in`(Singleton::class.java)
+        bind(CopyStrategiesResource::class.java).to(CopyStrategiesServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(NotificationResource::class.java).to(NotificationServiceDelegate::class.java).`in`(Singleton::class.java)
+        bind(SearchResource::class.java).to(SearchServiceDelegate::class.java).`in`(Singleton::class.java)
         bind(ApplicationResource::class.java).to(ApplicationServiceDelegate::class.java).`in`(
           Singleton::class.java
         )
@@ -130,6 +163,9 @@ class ManagementRepositoryFeature : Feature {
           Singleton::class.java
         )
         bind(FeatureFilterResource::class.java).to(FeatureFilterServiceDelegate::class.java).`in`(
+          Singleton::class.java
+        )
+        bind(EnvironmentPolicyResource::class.java).to(EnvironmentPolicyServiceDelegate::class.java).`in`(
           Singleton::class.java
         )
         bind(PortfolioFeaturePermissionUtils::class.java).to(PortfolioFeaturePermissionUtils::class.java).`in`(

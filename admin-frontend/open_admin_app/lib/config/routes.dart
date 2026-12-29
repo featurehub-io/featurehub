@@ -75,11 +75,6 @@ class Routes {
         permissionType: PermissionType.any,
         wrapInScaffold: false);
     // Public routes (public URL's also need ot be added to array above)
-    router.define('/forgot-password',
-        handler: handleRouteChangeRequest(routeCreator.forgotPassword),
-        routeSlots: [RouteSlot.login],
-        permissionType: PermissionType.login,
-        wrapInScaffold: false);
     // registering from an invitation and the first-run setup both set a password, which the SaaS build never does
     if (!saasBuild) {
       router.define('/register-url',
@@ -91,6 +86,11 @@ class Routes {
           handler: handleRouteChangeRequest(routeCreator.setup),
           routeSlots: [RouteSlot.setup],
           permissionType: PermissionType.setup,
+          wrapInScaffold: false);
+      router.define('/forgot-password',
+          handler: handleRouteChangeRequest(routeCreator.forgotPassword),
+          routeSlots: [RouteSlot.login],
+          permissionType: PermissionType.login,
           wrapInScaffold: false);
     }
     router.define("/oauth2-failure",
@@ -140,6 +140,12 @@ class Routes {
     router.define('/feature-groups',
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.featureGroups));
+    router.define('/scheduled-rollouts',
+        routeSlots: [RouteSlot.portfolio],
+        handler: handleRouteChangeRequest(routeCreator.scheduledRollouts));
+    router.define('/copy-strategies',
+        routeSlots: [RouteSlot.portfolio],
+        handler: handleRouteChangeRequest(routeCreator.copyStrategies));
     router.define('/edit-feature-group-strategy-values',
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(
@@ -148,7 +154,7 @@ class Routes {
     router.define(routeNameFeatureDashboard,
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.featureStatus));
-    router.define('/feature-values',
+    router.define(routeNameFeatureValues,
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.featureValues));
 
@@ -185,6 +191,11 @@ class Routes {
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.featureFilters),
         permissionType: PermissionType.portfolioadminFeatureCreator);
+    // portfolio admins and superusers only, as only they may change the policies or see which environments have each
+    router.define('/environment-policies',
+        routeSlots: [RouteSlot.portfolio],
+        handler: handleRouteChangeRequest(routeCreator.environmentPolicies),
+        permissionType: PermissionType.portfolioadmin);
     router.define('/manage-user',
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.manageUser),
@@ -205,10 +216,22 @@ class Routes {
         routeSlots: [RouteSlot.portfolio],
         handler: handleRouteChangeRequest(routeCreator.accessTokens),
         permissionType: PermissionType.personal);
+    router.define('/ai-agents',
+        routeSlots: [RouteSlot.portfolio],
+        handler: handleRouteChangeRequest(routeCreator.aiAgents),
+        permissionType: PermissionType.personal);
+    router.define('/organization-ai-agents',
+        routeSlots: [RouteSlot.portfolio],
+        handler: handleRouteChangeRequest(routeCreator.organizationAiAgents),
+        permissionType: PermissionType.superadmin);
     router.define('/organization-access-tokens',
         routeSlots: [RouteSlot.portfolio],
         handler:
             handleRouteChangeRequest(routeCreator.organizationAccessTokens),
+        permissionType: PermissionType.superadmin);
+    router.define('/scim',
+        routeSlots: [RouteSlot.portfolio],
+        handler: handleRouteChangeRequest(routeCreator.scim),
         permissionType: PermissionType.superadmin);
     router.define('/system-config',
         routeSlots: [RouteSlot.portfolio],

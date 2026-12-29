@@ -2,8 +2,10 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:logging/logging.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policy_widgets.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
@@ -13,6 +15,7 @@ import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/common/fh_underline_button.dart';
 
 import 'manage_app_bloc.dart';
+import 'package:open_admin_app/utils/environment_permissions.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 final _log = Logger('ServiceAccountPermissionsWidget');
@@ -129,16 +132,8 @@ class ServiceAccountPermissionState
           builder: (context, snapshot) {
             return FHTestId('sa-permissions-service-account', child: InkWell(
               mouseCursor: SystemMouseCursors.click,
-              child: DropdownButton(
-                icon: const Padding(
-                  padding: EdgeInsets.only(left: 8.0),
-                  child: Icon(
-                    Icons.keyboard_arrow_down,
-                    size: 18,
-                  ),
-                ),
+              child: FHDropdownButton(
                 isExpanded: true,
-                isDense: true,
                 items: serviceAccounts.map((ServiceAccount serviceAccount) {
                   return DropdownMenuItem<String>(
                       value: serviceAccount.id,
@@ -159,8 +154,7 @@ class ServiceAccountPermissionState
                     });
                   }
                 },
-                value: snapshot.data,
-              ),
+                value: snapshot.data),
             ));
           }),
     );
@@ -223,7 +217,7 @@ class _ServiceAccountPermissionDetailState
                   rows.add(TableRow(children: [
                     Padding(
                       padding: const EdgeInsets.all(8.0),
-                      child: FHSelectableText(env.name),
+                      child: EnvironmentName(name: env.name, policy: env.policy),
                     ),
                     PermissionsCheckbox(
                         envName: env.name,
@@ -248,7 +242,13 @@ class _ServiceAccountPermissionDetailState
                         newServiceAccountPermission:
                             newServiceAccountPermission,
                         envId: env.id,
-                        permissionType: RoleType.CHANGE_VALUE),
+                        permissionType: RoleType.SET_VALUE),
+                    PermissionsCheckbox(
+                        envName: env.name,
+                        newServiceAccountPermission:
+                            newServiceAccountPermission,
+                        envId: env.id,
+                        permissionType: RoleType.RETIRE),
                     if (widget.bloc.mrClient.identityProviders
                         .featurePropertyExtendedDataEnabled)
                       PermissionsCheckbox(
@@ -278,7 +278,8 @@ class _ServiceAccountPermissionDetailState
                           border: TableBorder(
                               horizontalInside: BorderSide(
                                   color: Theme.of(context)
-                                      .dividerColor
+                                      .colorScheme
+                                      .outlineVariant
                                       .withAlpha(128))),
                           children: rows),
                     ),
@@ -349,7 +350,11 @@ class _ServiceAccountPermissionDetailState
       Center(
           child: Padding(
               padding: const EdgeInsets.all(12.0),
-              child: Text(l10n.permChangeValue, style: headerStyle))),
+              child: Text(l10n.permSetValue, style: headerStyle))),
+      Center(
+          child: Padding(
+              padding: const EdgeInsets.all(12.0),
+              child: Text(l10n.permRetire, style: headerStyle))),
       if (widget
           .bloc.mrClient.identityProviders.featurePropertyExtendedDataEnabled)
         Center(
@@ -401,16 +406,11 @@ class _PermissionsCheckboxState extends State<PermissionsCheckbox> {
       padding: const EdgeInsets.all(8.0),
       child: FHTestId('sa-permission-${widget.envName}-${widget.permissionType.name}', child: Checkbox(
         value: widget.newServiceAccountPermission[widget.envId]!.permissions
-            .contains(widget.permissionType),
+            .allows(widget.permissionType),
         onChanged: (bool? value) {
           setState(() {
-            if (value == true) {
-              widget.newServiceAccountPermission[widget.envId]!.permissions
-                  .add(widget.permissionType);
-            } else {
-              widget.newServiceAccountPermission[widget.envId]!.permissions
-                  .remove(widget.permissionType);
-            }
+            widget.newServiceAccountPermission[widget.envId]!.permissions
+                .setAllowed(widget.permissionType, value == true);
           });
         },
       )),

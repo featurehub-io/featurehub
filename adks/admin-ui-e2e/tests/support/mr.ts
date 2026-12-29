@@ -1,4 +1,5 @@
-import { APIRequestContext, APIResponse, expect, request } from '@playwright/test';
+import { APIRequestContext, APIResponse, expect, request, test } from '@playwright/test';
+import * as path from 'path';
 
 /**
  * Seeds data straight through the MR API, so a test starts from a known state and only drives the UI for what it is
@@ -10,6 +11,29 @@ export const superuser = {
   password: process.env.FEATUREHUB_ADMIN_PASSWORD ?? 'password123',
 };
 
+/**
+ * What a seeded portfolio is named after, so someone looking through a FeatureHub these tests have run against can
+ * tell what each portfolio was for: the spec it was made by ("scheduled-rollouts.spec.ts" is "Scheduled rollouts").
+ */
+function specLabel(): string {
+  try {
+    const name = path.basename(test.info().file).replace(/\.spec\.ts$/, '').replace(/-/g, ' ');
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  } catch {
+    // not inside a test or hook
+    return 'Admin UI test';
+  }
+}
+
+/** The test, or the hook's spec, a portfolio was made for, as its description. */
+function testDescription(): string {
+  try {
+    return test.info().titlePath.join(' › ');
+  } catch {
+    return '';
+  }
+}
+
 /** A suffix that keeps names made by different tests and runs apart. */
 export function uniqueSuffix(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -20,6 +44,22 @@ export interface Seeded {
   application: { id: string; name: string };
   environment: { id: string; name: string };
   serviceAccount: { id: string; name: string };
+}
+
+/** An environment policy, as the MR API gives it. */
+export interface EnvironmentPolicy {
+  id: string;
+  name: string;
+  description?: string | null;
+  colour: string;
+  lockDefault: boolean;
+  retireDefault: boolean;
+  aiChanges: boolean;
+  deleteWarning: boolean;
+  legacyProduction: boolean;
+  originalProduction: boolean;
+  version: number;
+  environments?: Array<{ id: string; name: string; applicationId: string; applicationName: string }> | null;
 }
 
 /** A person made by a test, with the password they sign in with. */
@@ -38,6 +78,9 @@ export interface SharedStrategy {
     attributes: Array<{ conditional: string; fieldName: string; type: string; values: any[] }>;
   };
 }
+
+/** What a group or a service account can be given in an environment. CHANGE_VALUE is both SET_VALUE and RETIRE. */
+export type EnvironmentRole = 'READ' | 'LOCK' | 'UNLOCK' | 'CHANGE_VALUE' | 'SET_VALUE' | 'RETIRE';
 
 export class MrApi {
   private constructor(private readonly api: APIRequestContext, private readonly baseURL: string) {}
@@ -96,10 +139,13 @@ export class MrApi {
   /**
    * A portfolio of its own with an application (which comes with a "production" environment) and a service account
    * that has no permissions yet: setup progress steps 1 to 5 are done, step 6 is not.
+   *
+   * The portfolio is named after [label], a few words saying what it is for (by default, its spec's name), and its
+   * description is the test it was made for, so the data a run leaves behind can be found by what it covers.
    */
-  async seedApplicationWithServiceAccount(): Promise<Seeded> {
+  async seedApplicationWithServiceAccount(label: string = specLabel()): Promise<Seeded> {
     const suffix = uniqueSuffix();
-    const portfolio = await this.post('/portfolio', { name: `Kwong Pastry ${suffix}`, description: 'kwong pastry' });
+    const portfolio = await this.post('/portfolio', { name: `${label} ${suffix}`, description: (testDescription() || label).slice(0, 255) });
     const application = await this.post(`/portfolio/${portfolio.id}/application`,
       { name: `Always Wonder ${suffix}`, description: 'always wonder' });
     const environments: any[] = await this.get(`/application/${application.id}/environment`);
@@ -138,9 +184,36 @@ export class MrApi {
     return { id: environment.id, name: environment.name };
   }
 
-  /** The environments of [applicationId], in the order the Admin UI shows them. */
-  async environments(applicationId: string): Promise<Array<{ id: string; name: string }>> {
+  /** The environments of [applicationId], in the order the Admin UI shows them, each with its policy. */
+  async environments(applicationId: string): Promise<Array<{ id: string; name: string; policy?: EnvironmentPolicy | null }>> {
     return this.get(`/application/${applicationId}/environment`);
+  }
+
+  /** The name of the policy environment [name] of [applicationId] has, or undefined. */
+  async environmentPolicyName(applicationId: string, name: string): Promise<string | undefined> {
+    const environment = (await this.environments(applicationId)).find(e => e.name === name);
+    expect(environment, `environment ${name}`).toBeDefined();
+    return environment!.policy?.name;
+  }
+
+  /** The policy of [portfolioId] named [name], or undefined, with the environments that have it. */
+  async environmentPolicy(portfolioId: string, name: string): Promise<EnvironmentPolicy | undefined> {
+    const policies: EnvironmentPolicy[] =
+      (await this.get(`/portfolio/${portfolioId}/environment-policy?includeEnvironments=true`)).policies;
+    return policies.find(p => p.name === name);
+  }
+
+  /** A new environment policy in [portfolioId]. */
+  async createEnvironmentPolicy(portfolioId: string, policy: Partial<EnvironmentPolicy> & { name: string }): Promise<EnvironmentPolicy> {
+    return this.post(`/portfolio/${portfolioId}/environment-policy`, policy);
+  }
+
+  /** Gives environment [environmentId] of [applicationId] the policy [policyId]. */
+  async setEnvironmentPolicy(applicationId: string, environmentId: string, policyId: string) {
+    const environment = (await this.environments(applicationId)).find(e => e.id === environmentId) as any;
+    const response = await this.api.put(`/mr-api/application/${applicationId}/environment`,
+      { data: { id: environmentId, version: environment.version, policyId } });
+    expect(response.ok(), `PUT environment policy: ${response.status()} ${await response.text()}`).toBeTruthy();
   }
 
   async featureValue(environmentId: string, key: string): Promise<any> {
@@ -183,12 +256,14 @@ export class MrApi {
   }
 
   /**
-   * Changes a feature's value in an environment as the superuser: [changes] go over what it has now, e.g.
-   * { locked: false } to unlock it so others can change it. A value that has never been set starts empty and unlocked.
+   * Changes a feature's value in an environment as the superuser: [changes] go over what it has now, version included,
+   * e.g. { locked: false } to unlock it so others can change it. Every feature has a value in every environment from
+   * the start, made as the environment's policy says: in the seeded "production" environment the production policy
+   * makes it locked, and the server refuses (409) a change to a locked value, so to change one there give
+   * { locked: false } as well.
    */
   async setFeatureValue(environmentId: string, key: string, changes: object) {
-    const existing = await this.send('GET', `/features/${environmentId}/feature/${key}`);
-    const current = existing.status() === 404 ? { locked: false } : await existing.json();
+    const current = await this.get(`/features/${environmentId}/feature/${key}`);
     const response = await this.api.put(`/mr-api/features/${environmentId}/feature/${key}`,
       { data: { ...current, key, ...changes } });
     expect(response.ok(), `PUT feature value ${key}: ${response.status()} ${await response.text()}`).toBeTruthy();
@@ -224,7 +299,7 @@ export class MrApi {
     portfolio?: Array<'GROUP_MEMBER_MANAGER' | 'PORTFOLIO_STRATEGY_EDIT' | 'PORTFOLIO_STRATEGY_EDIT_AND_DELETE'>,
     applicationId?: string,
     application?: Array<'FEATURE_CREATE' | 'FEATURE_EDIT' | 'FEATURE_EDIT_AND_DELETE' | 'APP_STRATEGY_CREATE' | 'APP_STRATEGY_EDIT' | 'APP_STRATEGY_EDIT_AND_DELETE'>,
-    environments?: Record<string, Array<'READ' | 'LOCK' | 'UNLOCK' | 'CHANGE_VALUE'>>,
+    environments?: Record<string, EnvironmentRole[]>,
   }) {
     const group = await this.get(`/group/${groupId}`);
     const response = await this.api.put(
@@ -266,7 +341,7 @@ export class MrApi {
 
   /** Gives [serviceAccountId] exactly [permissions] in [environmentId]. */
   async setServiceAccountPermissions(portfolioId: string, serviceAccountId: string, environmentId: string,
-                                     permissions: Array<'READ' | 'LOCK' | 'UNLOCK' | 'CHANGE_VALUE'>) {
+                                     permissions: EnvironmentRole[]) {
     const serviceAccount = await this.get(`/service-account/${serviceAccountId}?includePermissions=true`);
     const response = await this.api.put(`/mr-api/portfolio/${portfolioId}/service-account`, {
       data: { ...serviceAccount, permissions: [{ environmentId, permissions }] },
@@ -278,6 +353,23 @@ export class MrApi {
   /** The feature groups of [applicationId], by name. */
   async featureGroupNames(applicationId: string): Promise<string[]> {
     return ((await this.get(`/application/${applicationId}/feature-groups`)).featureGroups ?? []).map((g: any) => g.name);
+  }
+
+  /** A feature group in an environment, giving [key] this value. */
+  async createFeatureGroup(
+    applicationId: string, environmentId: string, name: string, key: string, value: string | boolean, strategies: any[] = [],
+  ) {
+    const feature = await this.feature(applicationId, key);
+    await this.post(`/application/${applicationId}/feature-groups`, {
+      name, description: name, environmentId, features: [{ id: feature.id, value }], strategies,
+    });
+  }
+
+  /** What the feature group called [name] gives [key]. */
+  async featureGroupValue(applicationId: string, name: string, key: string): Promise<any> {
+    const groups = (await this.get(`/application/${applicationId}/feature-groups`)).featureGroups ?? [];
+    const group = await this.get(`/application/${applicationId}/feature-groups/${groups.find((g: any) => g.name === name).id}`);
+    return group.features.find((f: any) => f.key === key).value;
   }
 
   /** The feature filters of [portfolioId], by name. */

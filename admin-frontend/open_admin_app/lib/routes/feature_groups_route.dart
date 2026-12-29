@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/common/ga_id.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
-import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_header.dart';
@@ -15,6 +14,7 @@ import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_group_card_widget.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_group_update_dialog_widget.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/utils/environment_permissions.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 
 class FeatureGroupsRoute extends StatefulWidget {
@@ -61,8 +61,7 @@ class FeatureGroupsRouteState extends State<FeatureGroupsRoute> {
             StreamBuilder<List<RoleType>>(
                 stream: bloc.envRoleTypeStream,
                 builder: (context, snapshot) {
-                  if (snapshot.data != null &&
-                      (snapshot.data!.contains(RoleType.CHANGE_VALUE))) {
+                  if (snapshot.data?.canSetValue == true) {
                     return FilledButton.icon(
                       icon: const Icon(Icons.add),
                       label: Text(l10n.createFeatureGroup),
@@ -110,17 +109,9 @@ class _FeatureGroupsCardsList extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.symmetric(
                           vertical: 16.0, horizontal: 8.0),
-                      child: Wrap(
-                        spacing: 16.0,
-                        runSpacing: 16.0,
-                        children: [
-                          ApplicationDropDown(
-                              applications: snapshot.data!, bloc: bloc),
-                          EnvironmentDropDown(
-                            bloc: bloc,
-                            envId: bloc.currentEnvId,
-                          )
-                        ],
+                      child: EnvironmentDropDown(
+                        bloc: bloc,
+                        envId: bloc.currentEnvId,
                       ),
                     ),
                     const FHPageDivider(),

@@ -79,6 +79,17 @@ public class DbEnvironment extends DbVersionedBase {
   private LocalDateTime whenArchived;
 
   /**
+   * The one of the portfolio's policies this environment has, if any. productionEnvironment is kept in step with it: it
+   * is set exactly when the policy is shown as production in the API.
+   */
+  @ManyToOne(optional = true)
+  @JoinColumn(name = "fk_env_policy_id")
+  @Column(name = "fk_env_policy_id")
+  @DbForeignKey(onDelete = ConstraintMode.SET_NULL)
+  @Nullable
+  private DbEnvironmentPolicy policy;
+
+  /**
    * Indicates this environment is removed from the publishing list for some reason, usually because
    * the organisation expired. This is different from archiving because archiving is an action taken
    * by the customer, whereas unpublishing is a system action.
@@ -96,6 +107,15 @@ public class DbEnvironment extends DbVersionedBase {
   @DbJson
   @Column(name = "w_env_inf")
   private Map<String, String> webhookEnvironmentInfo;
+
+  @Nullable
+  public DbEnvironmentPolicy getPolicy() {
+    return policy;
+  }
+
+  public void setPolicy(@Nullable DbEnvironmentPolicy policy) {
+    this.policy = policy;
+  }
 
   public Instant getWhenUnpublished() {
     return whenUnpublished;

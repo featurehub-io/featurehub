@@ -1,6 +1,7 @@
 package io.featurehub.db.services
 
 import io.featurehub.db.FilterOptType
+import io.featurehub.db.api.EnvironmentPermissions
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.Opts
 import io.featurehub.db.model.DbAcl
@@ -8,6 +9,7 @@ import io.featurehub.db.model.DbApplication
 import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbApplicationRolloutStrategy
 import io.featurehub.db.model.DbEnvironment
+import io.featurehub.db.model.DbEnvironmentPolicy
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbGroup
 import io.featurehub.db.model.DbLogin
@@ -39,6 +41,9 @@ import io.featurehub.mr.model.ApplicationRoleType
 import io.featurehub.mr.model.ApplicationRolloutStrategy
 import io.featurehub.mr.model.Environment
 import io.featurehub.mr.model.EnvironmentGroupRole
+import io.featurehub.mr.model.EnvironmentPolicy
+import io.featurehub.mr.model.EnvironmentPolicyColour
+import io.featurehub.mr.model.EnvironmentPolicyUse
 import io.featurehub.mr.model.Feature
 import io.featurehub.mr.model.FeatureEnvironment
 import io.featurehub.mr.model.FeatureFilter
@@ -157,7 +162,10 @@ open class ConvertUtils @Inject constructor(
   }
 
   override fun limitLength(s: String?, len: Int): String? {
-    return if (s == null) null else if (s.length > len) s.substring(0, len) else s
+    if (s == null || s.length <= len) return s
+    // an emoji is two characters: one that would be cut in half is left out
+    val end = if (len > 0 && s[len - 1].isHighSurrogate() && s[len].isLowSurrogate()) len - 1 else len
+    return s.substring(0, end)
   }
 
   override fun toEnvironment(
@@ -175,6 +183,11 @@ open class ConvertUtils @Inject constructor(
         if (env.priorEnvironment != null) env.priorEnvironment.id else null
       )
       .applicationId(env.parentApplication.id)
+
+    // without who last changed it, as anyone who can see the environment gets this
+    env.policy?.let {
+      environment.policy(toEnvironmentPolicy(it, env.parentApplication.portfolio.productionPolicy?.id).whoUpdated(null))
+    }
 
     if (opts!!.contains(FillOpts.Details)) {
       environment.environmentInfo(env.userEnvironmentInfo)
@@ -263,8 +276,8 @@ open class ConvertUtils @Inject constructor(
     }
     if (opt.contains(FillOpts.SdkURL)) {
       // if they don't have to have role perms (i.e. we don't care) or the roles that a person has is a super-set of
-      // the roles of the service account
-      if (!mustHaveRolePerms || rolePerms != null && rolePerms.containsAll(sap.permissions)) {
+      // the roles of the service account, by what they allow
+      if (!mustHaveRolePerms || rolePerms != null && EnvironmentPermissions.covers(rolePerms, sap.permissions)) {
         sap.sdkUrlClientEval(
           String.format(
             "%s/%s",
@@ -563,6 +576,45 @@ open class ConvertUtils @Inject constructor(
       })
   }
 
+  override fun toEnvironmentPolicy(
+    policy: DbEnvironmentPolicy,
+    productionPolicyId: UUID?,
+    includeEnvironments: Boolean
+  ): EnvironmentPolicy {
+    val result = EnvironmentPolicy()
+      .id(policy.id)
+      .name(policy.name)
+      .description(policy.description)
+      .colour(EnvironmentPolicyColour.valueOf(policy.colour.name))
+      .lockDefault(policy.isLockDefault)
+      .retireDefault(policy.isRetireDefault)
+      .aiChanges(policy.isAiChanges)
+      .deleteWarning(policy.isDeleteWarning)
+      .legacyProduction(policy.isLegacyProduction)
+      .originalProduction(policy.id == productionPolicyId)
+      .version(policy.version)
+      .whenUpdated(toOff(policy.whenUpdated))
+      .whoUpdated(policy.whoUpdated?.let { p ->
+        OptionalAnemicPerson()
+          .id(p.id)
+          .name(if (p.name.isNullOrEmpty()) "No name" else p.name)
+          .email(p.email)
+          .type(PersonType.PERSON)
+      })
+
+    if (includeEnvironments) {
+      result.environments(policy.environments
+        .filter { it.whenArchived == null && it.parentApplication.whenArchived == null }
+        .sortedWith(compareBy({ it.parentApplication.name.lowercase() }, { it.name.lowercase() }))
+        .map {
+          EnvironmentPolicyUse().id(it.id).name(it.name)
+            .applicationId(it.parentApplication.id).applicationName(it.parentApplication.name)
+        })
+    }
+
+    return result
+  }
+
   override fun toFeature(fs: DbFeatureValue?): Feature? {
     if (fs == null) {
       return null
@@ -679,6 +731,7 @@ open class ConvertUtils @Inject constructor(
         .key(stripArchived(feature.key, feature.whenArchived))
         .version(0L)
         .locked(false)
+        .retired(false)
     } else featureValue(feature, value, opts!!)
   }
 

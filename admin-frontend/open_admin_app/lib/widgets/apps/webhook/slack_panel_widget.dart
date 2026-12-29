@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/access_tokens/labelled_checkbox.dart';
 import 'package:open_admin_app/widgets/apps/webhook/track_events_panel_widget.dart';
 import 'package:open_admin_app/widgets/apps/webhook/webhook_env_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
@@ -89,12 +90,13 @@ class SlackPanelWidgetState extends State<SlackPanelWidget> {
       child: Column(children: <Widget>[
         Row(
           children: [
-            Text(l10n.enabled),
-            Checkbox(
+            LabelledCheckbox(
+              testId: 'slack-enabled',
+              label: l10n.enabled,
               autofocus: true,
               value: _enabled,
               onChanged: (value) => setState(() {
-                _enabled = value ?? false;
+                _enabled = value;
               }),
             )
           ],
@@ -108,7 +110,6 @@ class SlackPanelWidgetState extends State<SlackPanelWidget> {
                 autofocus: true,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
-                  border: const OutlineInputBorder(),
                   hintText: l10n.slackChannelIdExample,
                   labelText: l10n.slackChannelId,
                 ),
@@ -135,15 +136,22 @@ class SlackPanelWidgetState extends State<SlackPanelWidget> {
   }
 
   Future<void> _updateData() async {
-    final env = widget.env.environment?.webhookEnvironmentInfo ?? {};
+    final mrBloc = widget.bloc.mrBloc;
+    final updated = AppLocalizations.of(context)!.slackSettingsUpdated;
     final prefix = widget.env.type!.envPrefix;
-    env['$prefix.enabled'] = _enabled.toString();
-    env['$prefix.token'] = _token.text;
-    env['$prefix.channel_name'] = _channelName.text;
-    env['$prefix.encrypt'] = '$prefix.token';
-    widget.bloc.mrBloc
-        .addSnackbar(Text(AppLocalizations.of(context)!.slackSettingsUpdated));
-    await widget.bloc.updateEnvironmentWithWebhookData(
-        widget.env.environment!, env, "$prefix.");
+    final settings = {
+      '$prefix.enabled': _enabled.toString(),
+      '$prefix.token': _token.text,
+      '$prefix.channel_name': _channelName.text,
+      '$prefix.encrypt': '$prefix.token',
+    };
+
+    try {
+      await widget.bloc.updateLatestWebhookSettings(
+          widget.env.environment!, settings);
+      mrBloc.addSnackbar(Text(updated));
+    } catch (e, s) {
+      await mrBloc.dialogError(e, s);
+    }
   }
 }

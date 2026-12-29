@@ -18,6 +18,7 @@ paths:
           description: "Only active tokens that expire between now and now plus this many days (1 to 366)"
           schema:
             type: integer
+            format: int32
             minimum: 1
             maximum: 366
         - name: includeExpired
@@ -121,6 +122,7 @@ paths:
           description: "Only active tokens that expire between now and now plus this many days (1 to 366)"
           schema:
             type: integer
+            format: int32
             minimum: 1
             maximum: 366
         - name: includeExpired
@@ -249,6 +251,7 @@ paths:
           description: "Only active tokens that expire between now and now plus this many days (1 to 366)"
           schema:
             type: integer
+            format: int32
             minimum: 1
             maximum: 366
         - name: page
@@ -256,12 +259,14 @@ paths:
           required: false
           schema:
             type: integer
+            format: int32
             minimum: 0
         - name: pageSize
           in: query
           required: false
           schema:
             type: integer
+            format: int32
             minimum: 1
             maximum: 100
       responses:
@@ -432,6 +437,7 @@ components:
           description: "Whole days left before an active token expires, counted when it was listed: 0 means it
             expires within a day. Not set for a token that has expired or been revoked."
           type: integer
+          format: int32
           nullable: true
         legacy:
           description: "An admin service account's token from before its tokens were personal access tokens, moved

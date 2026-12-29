@@ -1,4 +1,3 @@
-import 'package:advanced_datatable/datatable.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/apps/webhook/webhook_configuration_widget.dart';
@@ -6,6 +5,7 @@ import 'package:open_admin_app/widgets/apps/webhook/webhook_env_bloc.dart';
 import 'package:open_admin_app/widgets/apps/webhook/webhook_environment_page_tablesource.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
+import 'package:open_admin_app/widgets/common/fh_remote_table.dart';
 
 class WebhookEnvironmentTable extends StatefulWidget {
   final WebhookEnvironmentBloc bloc;
@@ -20,7 +20,6 @@ class WebhookEnvironmentTable extends StatefulWidget {
 
 class _WebhookEnvironmentTableState extends State<WebhookEnvironmentTable> {
   late WebhookTableSource tableSource;
-  var rowsPerPage = 5;
   var tab = 0;
 
   @override
@@ -28,6 +27,12 @@ class _WebhookEnvironmentTableState extends State<WebhookEnvironmentTable> {
     super.initState();
 
     tableSource = WebhookTableSource(widget.bloc);
+  }
+
+  @override
+  void dispose() {
+    tableSource.dispose();
+    super.dispose();
   }
 
   @override
@@ -70,29 +75,15 @@ class _WebhookEnvironmentTableState extends State<WebhookEnvironmentTable> {
                 Padding(
                   padding: const EdgeInsets.all(8.0),
                   child: FilledButton(
-                    onPressed: () => tableSource.refresh(),
+                    onPressed: () => tableSource.reload(),
                     child: Text(l10n.refresh),
                   ),
                 )
               ],
             ),
             SelectionArea(
-              child: AdvancedPaginatedDataTable(
-                rowsPerPage: rowsPerPage,
-                showCheckboxColumn: false,
-                showFirstLastButtons: true,
-                addEmptyRows: false,
-                showHorizontalScrollbarAlways: true,
+              child: FHRemoteTable(
                 availableRowsPerPage: const [5, 10, 20],
-                sortAscending: true,
-                sortColumnIndex: 3,
-                onRowsPerPageChanged: (newRowsPerPage) {
-                  if (newRowsPerPage != null) {
-                    setState(() {
-                      rowsPerPage = newRowsPerPage;
-                    });
-                  }
-                },
                 columns: [
                   DataColumn(label: Text(l10n.colType)),
                   DataColumn(label: Text(l10n.colMethod)),

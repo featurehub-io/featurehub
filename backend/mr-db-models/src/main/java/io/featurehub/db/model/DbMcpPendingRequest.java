@@ -68,7 +68,7 @@ public class DbMcpPendingRequest extends Model {
   @Column(name = "state", length = 1000)
   private String state;
 
-  @Column(name = "resource", length = 2000)
+  @Column(name = "resource_uri", length = 2000)
   private String resource;
 
   /** the OAuth login's nonce, which only the browser that started it holds a cookie for */

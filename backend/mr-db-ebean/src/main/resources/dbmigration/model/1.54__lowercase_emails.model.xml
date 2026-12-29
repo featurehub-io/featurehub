@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<migration xmlns="http://ebean-orm.github.io/xml/ns/dbmigration">
+    <!-- no change to the model: 1.54__lowercase_emails.sql only queues the after-migration job that lower-cases stored email addresses -->
+    <changeSet type="apply"/>
+</migration>

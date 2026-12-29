@@ -8,6 +8,7 @@ import io.ebean.TransactionCallbackAdapter
 import io.ebean.datasource.DataSourceConfig
 import io.featurehub.dacha.model.*
 import io.featurehub.db.api.CacheRefresherApi
+import io.featurehub.db.api.EnvironmentPermissions
 import io.featurehub.db.model.*
 import io.featurehub.db.model.query.*
 import io.featurehub.db.services.Conversions
@@ -610,7 +611,7 @@ open class DbCacheSource @Inject constructor(
       .environment.fetch(QDbEnvironment.Alias.id)
       .findList().map { sap: DbServiceAccountEnvironment ->
         CacheServiceAccountPermission()
-          .permissions(convertUtils.splitServiceAccountPermissions(sap.permissions) ?: listOf())
+          .permissions(EnvironmentPermissions.forEdge(convertUtils.splitServiceAccountPermissions(sap.permissions) ?: listOf()))
           .environmentId(sap.environment.id)
       }
   }

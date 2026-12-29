@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/fhos_logger.dart';
-import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
+import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.dart';
 import 'package:rxdart/rxdart.dart';
 
@@ -17,9 +18,8 @@ class EditingFeatureValueBloc implements Bloc {
   late ApplicationRolloutStrategyServiceApi _applicationStrategyServiceApi;
   late PortfolioRolloutStrategyServiceApi _portfolioRolloutStrategyServiceApi;
 
-  final ApplicationFeatureValues applicationFeatureValues;
   final EnvironmentFeatureValues environmentFeatureValue;
-  final PerApplicationFeaturesBloc _featureStatusBloc;
+  final ManagementRepositoryClientBloc mrClient;
   late String environmentId;
   final FeatureValue featureValue;
 
@@ -65,21 +65,19 @@ class EditingFeatureValueBloc implements Bloc {
   ValueStream<FeatureHistoryItem?> get featureHistoryListSource => _featureHistoryListSource.stream;
 
   EditingFeatureValueBloc(
+      this.mrClient,
       this.applicationId,
       this.portfolioId,
       this.feature,
       this.featureValue,
-      this.environmentFeatureValue,
-      PerApplicationFeaturesBloc featureStatusBloc,
-      this.applicationFeatureValues)
-      : _featureStatusBloc = featureStatusBloc {
+      this.environmentFeatureValue) {
     _featureServiceApi =
-        FeatureServiceApi(featureStatusBloc.mrClient.apiClient);
+        FeatureServiceApi(mrClient.apiClient);
     _featureHistoryServiceApi =
-        FeatureHistoryServiceApi(featureStatusBloc.mrClient.apiClient);
+        FeatureHistoryServiceApi(mrClient.apiClient);
     _applicationStrategyServiceApi = ApplicationRolloutStrategyServiceApi(
-        featureStatusBloc.mrClient.apiClient);
-    _portfolioRolloutStrategyServiceApi = PortfolioRolloutStrategyServiceApi(featureStatusBloc.mrClient.apiClient);
+        mrClient.apiClient);
+    _portfolioRolloutStrategyServiceApi = PortfolioRolloutStrategyServiceApi(mrClient.apiClient);
     currentFeatureValue = FeatureValue.fromJson(featureValue
         .toJson()); // keeping original featureValue cached for resets
     _strategySource = BehaviorSubject<List<RolloutStrategy>>.seeded(
@@ -151,8 +149,31 @@ class EditingFeatureValueBloc implements Bloc {
     addFeatureValueToStream(currentFeatureValue);
   }
 
+  // the editors that hold something that can't be this feature's value, so it isn't in [currentFeatureValue]
+  final _invalidEditors = <Object>{};
+
+  /// whether what was typed can be saved
+  bool get isValid => _invalidEditors.isEmpty;
+
+  void setEditorValid(Object editor, bool valid) {
+    final changed =
+        valid ? _invalidEditors.remove(editor) : _invalidEditors.add(editor);
+    if (changed && !_isFeatureValueUpdatedSource.isClosed) {
+      featureValueHasChanged(currentFeatureValue);
+    }
+  }
+
+  // the editors that hold something typed that hasn't been passed on yet
+  final _typingEditors = <Object>{};
+
+  /// whether something is being typed that [hasUnsavedChanges] doesn't know of yet
+  bool get isTyping => _typingEditors.isNotEmpty;
+
+  void setEditorTyping(Object editor, bool typing) =>
+      typing ? _typingEditors.add(editor) : _typingEditors.remove(editor);
+
   void featureValueHasChanged(FeatureValue updatedFeatureValue) {
-    if (featureValue != updatedFeatureValue) {
+    if (featureValue != updatedFeatureValue || !isValid) {
       _isFeatureValueUpdatedSource.add(true);
     } else {
       _isFeatureValueUpdatedSource.add(false);
@@ -218,11 +239,21 @@ class EditingFeatureValueBloc implements Bloc {
     addFeatureValueToStream(currentFeatureValue);
   }
 
-  PerApplicationFeaturesBloc get perApplicationFeaturesBloc =>
-      _featureStatusBloc;
+  Future<RolloutStrategyValidationResponse> validationCheck(
+          List<RolloutStrategy> customStrategies,
+          List<RolloutStrategyInstance> sharedStrategies) =>
+      _applicationStrategyServiceApi.validate(
+          applicationId,
+          RolloutStrategyValidationRequest(
+            customStrategies: customStrategies,
+            sharedStrategies: sharedStrategies,
+          ));
+
+  bool get hasUnsavedChanges => _isFeatureValueUpdatedSource.value;
 
   void addFeatureValueToStream(FeatureValue fv) {
-    _currentFv.add(fv);
+    // what is typed is only passed on once the typing stops, which can be after the page has been left
+    if (!_currentFv.isClosed) _currentFv.add(fv);
   }
 
   @override
@@ -234,10 +265,27 @@ class EditingFeatureValueBloc implements Bloc {
     _featureHistoryListSource.close();
   }
 
+  /// What saving would take away from scheduled rollouts, by removing strategies they change.
+  Future<RolloutImpact> rolloutImpact() {
+    Set<(ScheduledRolloutTargetType, String?)> strategies(FeatureValue fv) => {
+          for (final s in fv.rolloutStrategies ?? <RolloutStrategy>[])
+            (ScheduledRolloutTargetType.FV_INLINE, s.id),
+          for (final s
+              in fv.rolloutStrategyInstances ?? <RolloutStrategyInstance>[])
+            (ScheduledRolloutTargetType.FV_APP_LINK, s.strategyId),
+          for (final s
+              in fv.portfolioStrategyInstances ?? <RolloutStrategyInstance>[])
+            (ScheduledRolloutTargetType.FV_PORTFOLIO_LINK, s.strategyId),
+        };
+    return RolloutImpactChecker(mrClient.apiClient).savingFeatureValue(
+        environmentId,
+        currentFeatureValue,
+        strategies(featureValue).difference(strategies(currentFeatureValue)));
+  }
+
   Future<void> saveFeatureValueUpdates() async {
     await _featureServiceApi.updateAllFeatureValuesByApplicationForKey(
         applicationId, feature.key, [currentFeatureValue]);
-    await _featureStatusBloc.updateApplicationFeatureValuesStream();
   }
 
   Future<void> getHistory() async {
@@ -247,7 +295,9 @@ class EditingFeatureValueBloc implements Bloc {
         environmentIds: [environmentId],
         featureIds: [feature.id!],
         max: 20); //showing last 20
-    _featureHistoryListSource.add(featureHistory.items.first);
+    if (!_featureHistoryListSource.isClosed) {
+      _featureHistoryListSource.add(featureHistory.items.firstOrNull);
+    }
   }
 
   Future<void> getApplicationStrategies() async {

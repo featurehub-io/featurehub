@@ -6,6 +6,7 @@ import 'package:open_admin_app/common/ga_id.dart';
 import 'package:open_admin_app/third_party/chips_input.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
@@ -180,10 +181,7 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
                                   DataCell(
                                     Text(member.name),
                                   ),
-                                  DataCell(Text(
-                                      member.type == PersonType.person
-                                          ? member.email!
-                                          : "")),
+                                  DataCell(Text(_shownEmail(member))),
                                   DataCell(Text(
                                       member.type == PersonType.person
                                           ? AppLocalizations.of(context)!
@@ -232,6 +230,10 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
     );
   }
 
+  /// Only a person's email is shown: a service account has none, or one the server made up for it.
+  String _shownEmail(AnemicPerson member) =>
+      member.type == PersonType.person ? member.email ?? '' : '';
+
   void onSortColumn(List<AnemicPerson> people, int columnIndex, bool ascending) {
     setState(() {
       if (columnIndex == 0) {
@@ -248,10 +250,10 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
       if (columnIndex == 1) {
         if (ascending) {
           people.sort((a, b) =>
-              a.email!.toLowerCase().compareTo(b.email!.toLowerCase()));
+              _shownEmail(a).toLowerCase().compareTo(_shownEmail(b).toLowerCase()));
         } else {
           people.sort((a, b) =>
-              b.email!.toLowerCase().compareTo(a.email!.toLowerCase()));
+              _shownEmail(b).toLowerCase().compareTo(_shownEmail(a).toLowerCase()));
         }
       }
       if (columnIndex == 2) {
@@ -326,15 +328,7 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
                 mouseCursor: SystemMouseCursors.click,
                 child: Container(
                   constraints: const BoxConstraints(maxWidth: 300),
-                  child: FHTestId('group-selector', child: DropdownButton(
-                    icon: const Padding(
-                      padding: EdgeInsets.only(left: 8.0),
-                      child: Icon(
-                        Icons.keyboard_arrow_down,
-                        size: 18,
-                      ),
-                    ),
-                    isDense: true,
+                  child: FHTestId('group-selector', child: FHDropdownButton(
                     isExpanded: true,
                     items: groups.map((Group group) {
                       return DropdownMenuItem<String>(
@@ -344,8 +338,7 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
                               overflow: TextOverflow.ellipsis));
                     }).toList(),
                     hint: Text(
-                      l10n.selectGroup,
-                      style: Theme.of(context).textTheme.titleSmall,
+                      l10n.selectGroup
                     ),
                     onChanged: (value) {
                       setState(() {
@@ -353,8 +346,7 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
                         bloc.groupId = value?.toString();
                       });
                     },
-                    value: bloc.groupId,
-                  )),
+                    value: bloc.groupId)),
                 ),
               ),
             ],
@@ -403,9 +395,23 @@ class AddMembersDialogWidget extends StatefulWidget {
   }
 }
 
-class _AddMembersDialogWidgetState extends State<AddMembersDialogWidget> {
+class _AddMembersDialogWidgetState extends State<AddMembersDialogWidget>
+    with SubmitsOnce {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final membersToAdd = <Person>[];
+
+  Future<void> _save() => submitOnce(() async {
+        final group = widget.group;
+
+        final success = await widget.bloc.addUsersToGroup(group, membersToAdd);
+        if (success) {
+          widget.bloc.mrClient.removeOverlay();
+          if (mounted) {
+            widget.bloc.mrClient.addSnackbar(Text(
+                AppLocalizations.of(context)!.groupUpdated(group.name)));
+          }
+        }
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -432,19 +438,7 @@ class _AddMembersDialogWidgetState extends State<AddMembersDialogWidget> {
           FHFlatButton(
               title: AppLocalizations.of(context)!.addToGroup,
               keepCase: true,
-              onPressed: () async {
-                final group = widget.group;
-
-                final success = await widget.bloc.addUsersToGroup(group, membersToAdd);
-                if (success) {
-                  widget.bloc.mrClient.removeOverlay();
-                  if (context.mounted) {
-                    widget.bloc.mrClient.addSnackbar(Text(
-                        AppLocalizations.of(context)!
-                            .groupUpdated(group.name)));
-                  }
-                }
-              })
+              onPressed: _save)
         ],
       ),
     );
@@ -454,6 +448,8 @@ class _AddMembersDialogWidgetState extends State<AddMembersDialogWidget> {
     return ChipsInput<Person>(
       initialValue: const [],
       // none, but we could
+      autofocus: true,
+      onSubmitted: _save,
       decoration: InputDecoration(
           labelText: AppLocalizations.of(context)!.enterMembersToAdd),
       findSuggestions: (String query) async {

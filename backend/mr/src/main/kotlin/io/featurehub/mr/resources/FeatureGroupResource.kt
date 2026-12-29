@@ -2,6 +2,7 @@ package io.featurehub.mr.resources
 
 import io.featurehub.db.api.ApplicationApi
 import io.featurehub.db.api.EnvironmentApi
+import io.featurehub.db.api.EnvironmentPermissions
 import io.featurehub.db.api.EnvironmentRoles
 import io.featurehub.db.api.FeatureGroupApi
 import io.featurehub.db.api.RolloutStrategyValidator
@@ -69,7 +70,7 @@ class FeatureGroupResource @Inject constructor(
 
     log.debug("permissions are {}", perms)
 
-    if (perms == null || !perms.environmentRoles.contains(RoleType.CHANGE_VALUE)) {
+    if (perms == null || !EnvironmentPermissions.canSetValue(perms.environmentRoles)) {
       throw ForbiddenException()
     }
 
@@ -145,6 +146,8 @@ class FeatureGroupResource @Inject constructor(
       throw WebApplicationException("Environment is archived", 414)
     } catch(arGroup: FeatureGroupApi.ArchivedGroup) {
       throw WebApplicationException("Feature Group is archived", 415)
+    } catch (locked: FeatureGroupApi.LockedFeatures) {
+      throw WebApplicationException(Response.status(409).type(MediaType.TEXT_PLAIN_TYPE).entity(locked.message).build())
     } catch (e: RolloutStrategyValidator.UnsafeRegexException) {
       throw unsafeRegex(e)
     }

@@ -29,12 +29,21 @@ interface AuthProviderSource {
   val authInfo: AuthProviderInfo
   val redirectUrl: String?
   val code: String
+
+  /** where to start a login that carries on [waiting] afterwards (see [SsoLoginContinuation]), if this provider can */
+  fun continuingLoginUrl(waiting: String): String?
 }
 
 // oauth and blank - these have a number of providers under them. saml would also be under this.
 interface SSOProviderCollection {
   val providers: Collection<AuthProviderInfo>
   fun requestRedirectUrl(provider: String): String?
+
+  /**
+   * Where to start a login with this provider that carries on [waiting] afterwards (see [SsoLoginContinuation]),
+   * asking the provider to authenticate the person again, or null if it can't.
+   */
+  fun continuingLoginUrl(provider: String, waiting: String): String? = null
 }
 
 interface AuthProviderCollection {
@@ -63,22 +72,16 @@ class AuthProviders @Inject constructor(ssoProvidersCollection: IterableProvider
 
     override val code: String
       get() = authInfo.code
+
+    override fun continuingLoginUrl(waiting: String): String? = ssoProviderCollection.continuingLoginUrl(code, waiting)
   }
 
-  private val flattenedProviderList: MutableList<AuthProviderSource> = mutableListOf()
+  private val collections: List<SSOProviderCollection> = ssoProvidersCollection.toList()
 
-  init {
-    ssoProvidersCollection.forEach { ap ->
-      ap.providers.forEach { prov ->
-        flattenedProviderList.add(InternalAuthProviderSource(prov, ap))
-      }
-    }
-
-    flattenedProviderList.sortBy { it.code }
-  }
-
+  // asked for each time, as a collection can gain a provider while the server runs: a SAML one whose metadata couldn't
+  // be fetched when it started
   override val providers: List<AuthProviderSource>
-    get() = flattenedProviderList
+    get() = collections.flatMap { ap -> ap.providers.map { InternalAuthProviderSource(it, ap) } }.sortedBy { it.code }
   override val codes: List<String>
     get() = providers.map { p -> p.code }
 

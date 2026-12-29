@@ -24,7 +24,7 @@ This is done on the Feature Dashboard, when you choose to Edit a feature. You no
 
 image::ff-feature-edit.png[Feature editing, 700]
 
-If you do this, you can also filter on the dashboard using these allocated features.
+If you do this, you can also filter on the dashboard using these allocated features, in the *Filters* menu next to the search box.
 
 image::ff-dashboard-filter.png[Feature editing, 700]
 

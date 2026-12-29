@@ -1,17 +1,22 @@
 package io.featurehub.db.model;
 
 import io.ebean.annotation.DbJson;
+import io.featurehub.mr.model.FeatureValueType;
 import io.featurehub.mr.model.RolloutStrategy;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -71,6 +76,36 @@ public class DbFeatureValueVersion extends DbBaseFeatureValue {
   @Column(name = "v_from")
   @Nullable
   private Long versionFrom;
+
+  /**
+   * The feature's key and type when this version was recorded. A feature's key and type can change, and the value
+   * is stored as text that is read by its type, so history needs both to show what the value was. Versions recorded
+   * before these were kept have neither, and are read with the feature's current key and type.
+   */
+  @Column(name = "f_key")
+  @Nullable
+  private String featureKey;
+
+  @Enumerated(value = EnumType.STRING)
+  @Column(name = "v_type")
+  @Nullable
+  private FeatureValueType valueType;
+
+  /**
+   * The scheduled rollout that made this version, if one did, the point it was applying (or was stepped back to, null
+   * for before the first) and whether it was a step back. The scheduled rollout isn't linked: this is only for showing.
+   */
+  @Column(name = "rollout_id")
+  @Nullable
+  private UUID rolloutId;
+
+  @Column(name = "rollout_point_at")
+  @Nullable
+  private Instant rolloutPointAt;
+
+  @Column(name = "rollout_step_back")
+  @Nullable
+  private Boolean rolloutStepBack;
 
   @DbJson
   @Column(name = "shared_strat")
@@ -144,6 +179,9 @@ public class DbFeatureValueVersion extends DbBaseFeatureValue {
       versionFrom
     );
 
+    newVersion.featureKey = from.getFeature().getKey();
+    newVersion.valueType = from.getFeature().getValueType();
+
     return newVersion;
   }
 
@@ -161,5 +199,45 @@ public class DbFeatureValueVersion extends DbBaseFeatureValue {
 
   public @Nullable Long getVersionFrom() {
     return versionFrom;
+  }
+
+  public @Nullable String getFeatureKey() {
+    return featureKey;
+  }
+
+  public void setFeatureKey(@Nullable String featureKey) {
+    this.featureKey = featureKey;
+  }
+
+  public @Nullable FeatureValueType getValueType() {
+    return valueType;
+  }
+
+  public void setValueType(@Nullable FeatureValueType valueType) {
+    this.valueType = valueType;
+  }
+
+  public @Nullable UUID getRolloutId() {
+    return rolloutId;
+  }
+
+  public void setRolloutId(@Nullable UUID rolloutId) {
+    this.rolloutId = rolloutId;
+  }
+
+  public @Nullable Instant getRolloutPointAt() {
+    return rolloutPointAt;
+  }
+
+  public void setRolloutPointAt(@Nullable Instant rolloutPointAt) {
+    this.rolloutPointAt = rolloutPointAt;
+  }
+
+  public @Nullable Boolean getRolloutStepBack() {
+    return rolloutStepBack;
+  }
+
+  public void setRolloutStepBack(@Nullable Boolean rolloutStepBack) {
+    this.rolloutStepBack = rolloutStepBack;
   }
 }

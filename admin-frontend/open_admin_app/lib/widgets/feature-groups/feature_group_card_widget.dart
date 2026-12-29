@@ -2,9 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
+import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 import 'feature_group_delete_dialog_widget.dart';
 import 'feature_group_update_dialog_widget.dart';
+import 'package:open_admin_app/utils/environment_permissions.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class FeatureGroupCard extends StatelessWidget {
   final FeatureGroupListGroup featureGroup;
@@ -23,7 +28,7 @@ class FeatureGroupCard extends StatelessWidget {
       child: Card(
         child: InkWell(
           mouseCursor: SystemMouseCursors.click,
-          borderRadius: BorderRadius.circular(8.0),
+          borderRadius: FHRadius.small,
           onTap: () {
             navigateToEditFeatureGroupSettingsPage(bloc, featureGroup, context);
           },
@@ -52,26 +57,14 @@ class FeatureGroupCard extends StatelessWidget {
                             Text(featureGroup.description,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(
-                                      color: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.color
-                                          ?.withAlpha(128),
-                                    )),
+                                style: Theme.of(context).textTheme.bodySmall),
                           ],
                         ),
                       ),
                       StreamBuilder<List<RoleType>>(
                           stream: bloc.envRoleTypeStream,
                           builder: (context, snapshot) {
-                            if (snapshot.data != null &&
-                                (snapshot.data!
-                                        .contains(RoleType.CHANGE_VALUE) ==
-                                    true)) {
+                            if (snapshot.data?.canSetValue == true) {
                               return _PopUpGroupAdminMenu(
                                 bloc: bloc,
                                 featureGroup: featureGroup,
@@ -109,10 +102,38 @@ class FeatureGroupCard extends StatelessWidget {
   }
 }
 
-class _PopUpGroupAdminMenu extends StatelessWidget {
+class _PopUpGroupAdminMenu extends StatefulWidget {
   final FeatureGroupsBloc bloc;
   final FeatureGroupListGroup featureGroup;
   const _PopUpGroupAdminMenu({required this.bloc, required this.featureGroup});
+
+  @override
+  State<_PopUpGroupAdminMenu> createState() => _PopUpGroupAdminMenuState();
+}
+
+class _PopUpGroupAdminMenuState extends State<_PopUpGroupAdminMenu> {
+  FeatureGroupsBloc get bloc => widget.bloc;
+  FeatureGroupListGroup get featureGroup => widget.featureGroup;
+
+  /// whether the server is being asked what deleting it would affect
+  bool _checking = false;
+
+  Future<void> _delete() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    final impact = await RolloutImpactChecker(bloc.mrClient.apiClient)
+        .deletingGroup(featureGroup.environmentId, featureGroup.id);
+    // they have gone to another page meanwhile
+    if (!mounted) return;
+    setState(() => _checking = false);
+    bloc.mrClient.addOverlay((BuildContext context) {
+      return FeatureGroupDeleteDialogWidget(
+        bloc: bloc,
+        featureGroup: featureGroup,
+        impact: impact,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -120,10 +141,12 @@ class _PopUpGroupAdminMenu extends StatelessWidget {
     return PopupMenuButton(
       splashRadius: 20,
       tooltip: l10n.showMore,
-      icon: const Icon(
-        Icons.more_vert,
-        size: 22.0,
-      ),
+      icon: _checking
+          ? const FHBusyIcon()
+          : const Icon(
+              Icons.more_vert,
+              size: 22.0,
+            ),
       onSelected: (value) {
         if (value == 'edit') {
           bloc.mrClient.addOverlay(
@@ -133,12 +156,7 @@ class _PopUpGroupAdminMenu extends StatelessWidget {
                   ));
         }
         if (value == 'delete') {
-          bloc.mrClient.addOverlay((BuildContext context) {
-            return FeatureGroupDeleteDialogWidget(
-              bloc: bloc,
-              featureGroup: featureGroup,
-            );
-          });
+          _delete();
         }
         if (value == 'manage') {
           navigateToEditFeatureGroupSettingsPage(bloc, featureGroup, context);
@@ -214,11 +232,7 @@ class FeaturesCounter extends StatelessWidget {
               Text(
                 l10n.features,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: Theme.of(context)
-                        .textTheme
-                        .labelSmall
-                        ?.color
-                        ?.withAlpha(153)),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               Text(counter.toString(),
                   style: Theme.of(context).textTheme.titleLarge)
@@ -231,11 +245,7 @@ class FeaturesCounter extends StatelessWidget {
             Text(
               l10n.strategy,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: Theme.of(context)
-                      .textTheme
-                      .labelSmall
-                      ?.color
-                      ?.withAlpha(153)),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(
               height: 6.0,
@@ -246,12 +256,12 @@ class FeaturesCounter extends StatelessWidget {
                         style: Theme.of(context)
                             .textTheme
                             .labelMedium
-                            ?.copyWith(color: Colors.greenAccent.shade700)),
+                            ?.copyWith(color: FHColors.of(context).success)),
                     const SizedBox(
                       width: 4.0,
                     ),
                     Icon(Icons.check_circle_outline_rounded,
-                        color: Colors.greenAccent.shade700, size: 18.0),
+                        color: FHColors.of(context).success, size: 18.0),
                   ])
                 : Text(l10n.notSet),
           ],

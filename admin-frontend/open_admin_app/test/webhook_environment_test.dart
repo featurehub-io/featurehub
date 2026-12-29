@@ -40,24 +40,64 @@ class _FakeEnvironmentApi implements EnvironmentServiceApi {
 }
 
 class _FakeWebhookApi implements WebhookServiceApi {
+  var sent = <WebhookSummaryItem>[];
+  WebhookDetail? detail;
+
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      invocation.memberName == #listWebhooks
-          ? Future.value(WebhookSummary(max: 0, results: []))
-          : super.noSuchMethod(invocation);
+  dynamic noSuchMethod(Invocation invocation) => switch (invocation.memberName) {
+        #listWebhooks => Future.value(WebhookSummary(max: sent.length, results: sent)),
+        #getWebhookDetails => detail == null
+            ? Future<WebhookDetail>.error('chago ate it')
+            : Future.value(detail!),
+        _ => super.noSuchMethod(invocation),
+      };
+}
+
+// the environment as it is now, at a later version than the page has, and the updates sent
+class _NewerEnvironmentApi implements EnvironmentServiceApi {
+  final sent = <UpdateEnvironmentV2>[];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #getEnvironment) {
+      return Future.value(Environment(
+          id: 'e1', name: 'Kwong Pastry', version: 3, applicationId: 'a1',
+          webhookEnvironmentInfo: {'integration.chago.url': 'https://chago.example'}));
+    }
+    if (invocation.memberName == #updateEnvironmentOnApplication) {
+      sent.add(invocation.positionalArguments[1] as UpdateEnvironmentV2);
+      return Future.value(Environment(
+          id: 'e1', name: 'Kwong Pastry', version: 4, applicationId: 'a1'));
+    }
+    return super.noSuchMethod(invocation);
+  }
 }
 
 class _FakeClient implements ManagementRepositoryClientBloc {
   final valley = _FakeValley();
+  EnvironmentServiceApi environmentApi = _FakeEnvironmentApi();
+  final webhookApi = _FakeWebhookApi();
+  final overlay = BehaviorSubject<WidgetBuilder?>.seeded(null);
+  final errors = <Object>[];
 
   @override
   StreamValley get streamValley => valley;
   @override
-  EnvironmentServiceApi get environmentServiceApi => _FakeEnvironmentApi();
+  EnvironmentServiceApi get environmentServiceApi => environmentApi;
   @override
-  WebhookServiceApi get webhookServiceApi => _FakeWebhookApi();
+  WebhookServiceApi get webhookServiceApi => webhookApi;
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  void addOverlay(WidgetBuilder builder) => overlay.add(builder);
+  @override
+  void removeOverlay() => overlay.add(null);
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName == #dialogError) {
+      errors.add(invocation.positionalArguments.first);
+      return Future<void>.value();
+    }
+    return super.noSuchMethod(invocation);
+  }
 }
 
 void main() {
@@ -120,5 +160,65 @@ void main() {
     client.valley.types.add([_webhook, _other]);
     await tester.pumpAndSettle();
     expect(selected(tester), _other);
+  });
+
+  group('the details of a webhook that was sent', () {
+    Future<void> openDetails(WidgetTester tester) async {
+      client.webhookApi.sent = [
+        WebhookSummaryItem(id: 'w1', method: 'POST', status: 200, type: 'webhook-environment-result-v1',
+            whenSent: DateTime.utc(2026, 12, 28))
+      ];
+      client.valley.types.add([_webhook, _other]);
+      await open(tester);
+      await tester.ensureVisible(find.byTooltip('View webhook details'));
+      await tester.tap(find.byTooltip('View webhook details'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('are taken away when they are closed, so they no longer have the keyboard', (tester) async {
+      client.webhookApi.detail = WebhookDetail(method: 'POST', status: 200, result: '',
+          sourceSystem: 'featurehub', whenSent: DateTime.utc(2026, 12, 28), content: 'kwong pastry',
+          deliveredDataCloudEventType: 'enriched', cloudEventType: 'webhook');
+      await openDetails(tester);
+      final dialog = client.overlay.value!;
+
+      await tester.pumpWidget(MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: Builder(builder: dialog))));
+      expect(find.text('kwong pastry'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      expect(client.overlay.value, isNull);
+    });
+
+    testWidgets('that cannot be read say so, and leave nothing over the page', (tester) async {
+      await openDetails(tester);
+      expect(client.errors, ['chago ate it']);
+      expect(client.overlay.value, isNull);
+    });
+  });
+
+  group('saving an integration\'s settings', () {
+    late _NewerEnvironmentApi api;
+    late WebhookEnvironmentBloc bloc;
+    const settings = {'webhook.features.endpoint': 'https://ling.example'};
+
+    setUp(() {
+      client.environmentApi = api = _NewerEnvironmentApi();
+      bloc = WebhookEnvironmentBloc(client, [_environment], 'a1');
+      addTearDown(bloc.dispose);
+    });
+
+    test('over the latest sends the version it has now, not the page\'s older one, and only those settings', () async {
+      await bloc.updateLatestWebhookSettings(_environment, settings);
+      expect(api.sent.single.version, 3);
+      expect(api.sent.single.webhookEnvironmentInfo, settings);
+    });
+
+    test('otherwise sends the page\'s version, so that it is refused if that is old', () async {
+      await bloc.updateWebhookSettings(_environment, settings);
+      expect(api.sent.single.version, 1);
+      expect(api.sent.single.webhookEnvironmentInfo, settings);
+    });
   });
 }

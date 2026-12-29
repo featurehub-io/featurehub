@@ -28,8 +28,13 @@ export async function useClipboard(context: BrowserContext) {
  * Types [text] into a Flutter text field. The element Playwright finds mirrors the field: Flutter moves its own input
  * element onto a field when it gets focus, and only reads what is typed there. So click in, then type real key
  * presses into whatever has the focus.
+ *
+ * A field that is scrolled out of sight is scrolled to with the wheel first. A click would have the browser scroll to
+ * it, which Flutter ignores within half a second of the mouse being used: the click then lands on what is really drawn
+ * there, and on a page whose text can be selected that takes the focus from the field.
  */
 export async function typeInto(page: Page, field: Locator, text: string) {
+  await scrollTo(page, field);
   await field.click();
   await page.waitForTimeout(100);
   await page.keyboard.press('ControlOrMeta+A');
@@ -45,7 +50,28 @@ export async function signIn(page: Page, as: { email: string; password: string }
   await typeInto(page, page.getByRole('textbox', { name: 'Email address' }), as.email);
   await typeInto(page, page.getByRole('textbox', { name: 'Password' }), as.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(signedIn(page)).toBeVisible();
+}
+
+/** Something the page says, wherever Flutter puts it: a message it reads out is the label of its element, not text in it. */
+export function said(page: Page, words: string) {
+  return page.getByText(words).or(page.locator(`[aria-label*="${words}"]`)).first();
+}
+
+/** The signed-in person's menu in the top bar: it is there only while someone is signed in. */
+export function signedIn(page: Page) {
+  return page.getByTestId('profile-menu');
+}
+
+/** Picks [item] from the signed-in person's menu: Sign out, Dark mode, Access tokens and so on. */
+export async function fromProfileMenu(page: Page, item: string) {
+  await signedIn(page).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}
+
+/** Signs out through the person's menu. */
+export async function signOut(page: Page) {
+  await fromProfileMenu(page, 'Sign out');
 }
 
 /**
@@ -66,8 +92,9 @@ export async function chooseIn(page: Page, dropdown: Locator, option: string) {
 
 /**
  * Clicks [opener] and picks [option] from the menu it opens. Flutter only mirrors the rows it has drawn, so a long menu
- * is scrolled with the mouse wheel until the option is there. Unlike [chooseIn] it does not check the opener afterwards:
- * use it for a picker whose button is named by its hint, which changes once something is picked.
+ * is scrolled with the mouse wheel until the option is there, nearly its own height at a time: a list with hundreds of
+ * rows is reached well within a test's time, and no row is skipped. Unlike [chooseIn] it does not check the opener
+ * afterwards: use it for a picker whose button is named by its hint, which changes once something is picked.
  */
 export async function pickFromMenu(page: Page, opener: Locator, option: string) {
   await opener.first().click(); // a Flutter dropdown is a button inside a button of the same name
@@ -77,17 +104,46 @@ export async function pickFromMenu(page: Page, opener: Locator, option: string) 
   const menu = page.getByRole('menu').or(page.getByRole('menuitem').first()).first();
   await menu.waitFor();
   const box = (await menu.boundingBox())!;
-  for (let scrolls = 0; scrolls < 50 && !(await item.isVisible()); scrolls++) {
+  const step = Math.max(300, box.height - 100);
+  for (let scrolls = 0; scrolls < 100 && !(await item.isVisible()); scrolls++) {
     await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 100));
-    await page.mouse.wheel(0, 300);
+    await page.mouse.wheel(0, step);
     await page.waitForTimeout(100);
   }
   await item.click();
 }
 
-/** Makes [portfolio] the current one, through the portfolio selector at the top of the menu. */
+/**
+ * Makes [portfolio] the current one, through the portfolio button in the top bar: its list is searched for the name,
+ * and each row is named by its portfolio alone.
+ */
 export async function selectPortfolio(page: Page, portfolio: string) {
-  await choose(page, 'portfolio-selector', portfolio);
+  await switchTo(page, 'portfolio-selector', 'portfolio-switcher-search', portfolio);
+}
+
+/** Makes [application], in the current portfolio, the current one, through the application button in the top bar. */
+export async function selectApplication(page: Page, application: string) {
+  await switchTo(page, 'current-application-selector', 'application-switcher-search', application);
+}
+
+/** Picks [name] from the list a top bar button opens, unless it is the current one already. */
+async function switchTo(page: Page, buttonId: string, searchId: string, name: string) {
+  const button = page.getByTestId(buttonId);
+  await button.waitFor();
+  // the button is named by its caption and then what is current, so its name has to end with all of it: "Shop 1" must
+  // not pass for "Shop 12"
+  const current = new RegExp(`(^|\\s)${escapeRegExp(name)}$`);
+  if (!current.test(((await button.getAttribute('aria-label')) ?? (await button.textContent()) ?? '').trim())) {
+    await button.click();
+    await typeInto(page, page.getByTestId(searchId), name);
+    await page.getByRole('button', { name, exact: true }).click();
+  }
+  await expect(button).toHaveAccessibleName(current);
+}
+
+/** [text] with the characters a regular expression gives a meaning to escaped. */
+export function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /** A setup progress step, whose accessible name ends with its state: complete, indexed (to do) or disabled. */
@@ -104,7 +160,7 @@ export async function idle(page: Page) {
 }
 
 /**
- * Every option the menu on the left can have, by its accessible name, apart from the portfolio selector. The
+ * Every option the menu on the left can have, by its accessible name. The
  * organisation settings (Portfolios, Users, ...) are only for superusers, who these tests do not check.
  */
 export const menuOptions = {
@@ -121,6 +177,7 @@ export const menuOptions = {
   serviceAccounts: 'Service Accounts',
   portfolioStrategies: 'Portfolio Strategies',
   featureFilters: 'Feature Filters',
+  environmentPolicies: 'Environment policies',
   portfolios: 'Portfolios',
   users: 'Users',
   adminServiceAccounts: 'Admin Service Accounts',
@@ -128,9 +185,9 @@ export const menuOptions = {
 
 export type MenuOption = keyof typeof menuOptions;
 
-/** The menu on the left: the group that holds the portfolio selector. */
+/** The menu on the left. */
 export function menu(page: Page) {
-  return page.getByRole('group').filter({ has: page.getByTestId('portfolio-selector') }).first();
+  return page.getByTestId('side-menu');
 }
 
 /** An option in the menu on the left. Its name can be followed by a label, such as "NEW". */
@@ -153,8 +210,14 @@ export async function expectMenu(page: Page, expected: MenuOption[]) {
 /** Opens the features page of [application]. */
 export async function openFeatures(page: Page, application: string) {
   await menuOption(page, 'features').click();
-  await choose(page, 'application-selector', application);
+  await selectApplication(page, application);
   await idle(page);
+}
+
+/** Opens the Filters menu above the features table. Escape closes it. */
+export async function openFilters(page: Page) {
+  await page.getByRole('button', { name: /^Filters( \d+)?$/ }).click();
+  await page.getByRole('checkbox', { name: 'Show archived' }).waitFor();
 }
 
 /**
@@ -173,13 +236,16 @@ export async function openFeatureMenu(page: Page, name: string) {
  * button from 3.50. Escape alone doesn't always close it, as the menu may not have the keyboard focus.
  */
 export async function closeMenu(page: Page) {
-  await page.keyboard.press('Escape');
   const dismiss = page.getByRole('group', { name: 'Dismiss menu' })
     .or(page.getByRole('button', { name: 'Dismiss menu' }));
-  if (await dismiss.count() > 0) {
-    await page.mouse.click(700, 880);
-  }
-  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  // an Escape pressed the moment the menu opens, before it has the focus, does nothing: press it again
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    if (await dismiss.count() > 0) {
+      await page.mouse.click(700, 880);
+    }
+    await expect(page.getByRole('menuitem')).toHaveCount(0, { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
 }
 
 /**
@@ -190,8 +256,9 @@ export async function closeMenu(page: Page) {
  * A control holds more than one piece of text (a field's label, value and help, a tile's title and description) and
  * decorations (borders, a checkbox), so each piece is measured on its own and the weakest is returned: a faint piece
  * can't pass on the strength of another. A piece is a word: a line of text (rows with something on them) split at its
- * spaces. Borders and rules (long straight runs, and the corners joined onto them), lines under 5 pixels high and
- * slivers at the box's left or right edge (a filled button's corners) aren't text, and are left out.
+ * spaces. Borders and rules (long straight runs, and the corners joined onto them), what shows at the box's corners
+ * around a rounded button, lines under 5 pixels high and slivers at the box's left or right edge aren't text, and are
+ * left out.
  *
  * It is an error if that leaves no text, rather than a measurement of nothing. Where the text may not be drawn yet, wait
  * with expect(...).toPass: expect.poll gives up when its function throws.
@@ -250,6 +317,22 @@ export async function contrastOf(page: Page, text: Locator): Promise<number> {
         }
       }
     }
+    // a rounded button that fills the box leaves what it is drawn on showing at the box's corners: that isn't text
+    // either, so leave out what is joined onto a corner and stands out no more than it does
+    for (const corner of [0, width - 1, (height - 1) * width, height * width - 1]) {
+      const most = ratio(lum[corner]) + 0.01;
+      const outside = [corner];
+      while (outside.length > 0) {
+        const at = outside.pop()!;
+        const x = at % width; const y = Math.floor(at / width);
+        if (border[at] || !marked(x, y) || ratio(lum[at]) > most) continue;
+        border[at] = 1;
+        if (x > 0) outside.push(at - 1);
+        if (x < width - 1) outside.push(at + 1);
+        if (y > 0) outside.push(at - width);
+        if (y < height - 1) outside.push(at + width);
+      }
+    }
     const used = (x: number, y: number) => !border[y * width + x] && marked(x, y);
 
     const runs = (length: number, has: (i: number) => boolean, gap: number) => {
@@ -292,19 +375,39 @@ export async function contrastOf(page: Page, text: Locator): Promise<number> {
 }
 
 /**
- * Scrolls the page with the mouse wheel until [control] is in the window. The Admin UI only puts what is on screen into
- * the page, so a control scrolled out of sight isn't there to find or click: scroll until it appears.
+ * Scrolls the page with the mouse wheel until all of [control] can be seen: in the window, and not scrolled under what
+ * is above or below the part that scrolls, such as a row of tabs. The Admin UI only puts what is on screen, or close to
+ * it, into the page, so a control further away isn't there to find or click: scroll until it appears.
  */
 export async function scrollTo(page: Page, control: Locator) {
   const window = page.viewportSize()!;
+  let step = 300;
+  let last = 0;
   for (let scrolls = 0; scrolls < 40; scrolls++) {
     const box = await control.first().boundingBox();
-    if (box && box.y >= 0 && box.y + box.height <= window.height) return;
+    const seen = box && await seenPart(control.first());
+    if (box && seen && seen.height >= box.height - 1) return;
+    const up = box && (seen ? seen.y > box.y + 1 : box.y < window.height / 2);
+    const direction = up ? -1 : 1;
+    // it went past, so go back by less
+    if (last && direction !== last) step = Math.max(step / 2, 20);
+    last = direction;
     await page.mouse.move(window.width / 2, window.height / 2);
-    await page.mouse.wheel(0, box && box.y < 0 ? -300 : 300);
+    await page.mouse.wheel(0, direction * step);
     await page.waitForTimeout(150);
   }
   await expect(control.first()).toBeInViewport();
+}
+
+/** The top and height of the part of [control] that isn't scrolled out of sight, null when none of it can be seen. */
+function seenPart(control: Locator): Promise<{ y: number; height: number } | null> {
+  return control.evaluate(element => new Promise(resolve => {
+    new IntersectionObserver(([entry], observer) => {
+      observer.disconnect();
+      const { y, height } = entry.intersectionRect;
+      resolve(entry.isIntersecting ? { y, height } : null);
+    }).observe(element);
+  }));
 }
 
 /**

@@ -53,12 +53,14 @@ paths:
           in: query
           schema:
             type: integer
+            format: int32
           required: false
         - name: page
           description: "The page number of the results. 0 indexed."
           in: query
           schema:
             type: integer
+            format: int32
           required: false
       responses:
         200:
@@ -255,9 +257,11 @@ components:
         max:
           description: "how many there are"
           type: integer
+          format: int32
         page:
           description: "this page number"
           type: integer
+          format: int32
         items:
           description: "the application rollout strategies on this page"
           type: array
@@ -274,6 +278,7 @@ components:
           nullable: true
           description: "value between 0 and 1000000 - for four decimal places"
           type: integer
+          format: int32
         percentageAttributes:
           nullable: true
           default: []
@@ -290,6 +295,7 @@ components:
           nullable: true
           description: "the colour used to display the strategy in the UI. indexed table of background/foreground combos."
           type: integer
+          format: int32
         avatar:
           nullable: true
           type: string
@@ -364,3 +370,4 @@ components:
           type: string
         featuresCount:
           type: integer
+          format: int32

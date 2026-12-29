@@ -48,6 +48,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get signInButton => 'Sign in';
 
   @override
+  String get forgotPassword => 'Forgot password?';
+
+  @override
+  String get forgotPasswordTitle => 'Forgot your password?';
+
+  @override
+  String get forgotPasswordHelp =>
+      'Ask a FeatureHub administrator to reset it for you: an administrator can reset it from Users, and give you a new password to sign in with. FeatureHub doesn\'t send an email.';
+
+  @override
+  String get backToSignIn => 'Back to sign in';
+
+  @override
   String get darkMode => 'Dark mode';
 
   @override
@@ -115,7 +128,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deleteConfirmTitle(String thing) {
-    return 'Are you sure you want to delete the $thing?';
+    return 'Delete $thing?';
+  }
+
+  @override
+  String applicationStrategyThingLabel(String name) {
+    return 'application strategy \'$name\'';
+  }
+
+  @override
+  String portfolioStrategyThingLabel(String name) {
+    return 'portfolio strategy \'$name\'';
+  }
+
+  @override
+  String featureGroupThingLabel(String name) {
+    return 'feature group \'$name\'';
   }
 
   @override
@@ -158,6 +186,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get featureFlags => 'Feature flags';
+
+  @override
+  String environmentCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count environments',
+      one: '1 environment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String featureCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count features',
+      one: '1 feature',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get showMore => 'Show more';
@@ -350,10 +400,65 @@ class AppLocalizationsEn extends AppLocalizations {
   String get matchingFeatures => 'Applications using filter';
 
   @override
-  String get filterByFeatureFilters => 'Filter by feature filters';
+  String get createNewPortfolio => 'Create new portfolio';
 
   @override
-  String get createNewPortfolio => 'Create new portfolio';
+  String get editPortfolio => 'Edit portfolio';
+
+  @override
+  String get portfolioNameLabel => 'Portfolio name';
+
+  @override
+  String get portfolioNameRequired => 'Please enter a portfolio name';
+
+  @override
+  String get portfolioNameTooShort =>
+      'Portfolio name needs to be at least 4 characters long';
+
+  @override
+  String get portfolioDescriptionLabel => 'Portfolio description';
+
+  @override
+  String get portfolioDescriptionRequired =>
+      'Please enter a portfolio description';
+
+  @override
+  String get portfolioDescriptionTooShort =>
+      'Portfolio description needs to be at least 4 characters long';
+
+  @override
+  String portfolioDescriptionTooLong(int max) {
+    return 'Portfolio description can\'t be longer than $max characters';
+  }
+
+  @override
+  String portfolioCreated(String name) {
+    return 'Portfolio \'$name\' created!';
+  }
+
+  @override
+  String portfolioUpdated(String name) {
+    return 'Portfolio \'$name\' updated!';
+  }
+
+  @override
+  String portfolioDeleted(String name) {
+    return 'Portfolio \'$name\' deleted!';
+  }
+
+  @override
+  String portfolioAlreadyExists(String name) {
+    return 'Portfolio \'$name\' already exists';
+  }
+
+  @override
+  String portfolioThingLabel(String name) {
+    return 'portfolio \'$name\'';
+  }
+
+  @override
+  String get portfolioDeleteContent =>
+      'All Groups, Features, Environments and Applications belonging to this portfolio will be deleted \n\nThis cannot be undone!';
 
   @override
   String get searchPortfolios => 'Search portfolios';
@@ -633,6 +738,72 @@ class AppLocalizationsEn extends AppLocalizations {
       'Please contact your administrator and ask them nicely to add your email to your organization\'s user list';
 
   @override
+  String get oauth2ProviderRefusedTitle => 'You weren\'t signed in';
+
+  @override
+  String get oauth2ProviderRefused =>
+      'Your identity provider didn\'t sign you in. If you cancelled, you can try again. If it refused you, please contact your FeatureHub administrator.';
+
+  @override
+  String get oauth2ConfigurationTitle => 'Signing in isn\'t set up correctly';
+
+  @override
+  String get oauth2Configuration =>
+      'FeatureHub\'s settings for this identity provider don\'t match the provider\'s, so no one can sign in with it yet. Please contact your FeatureHub administrator: the server\'s log says which setting to fix.';
+
+  @override
+  String get oauth2CodeRefusedTitle => 'Your sign-in couldn\'t be finished';
+
+  @override
+  String get oauth2CodeRefused =>
+      'Your identity provider refused the sign-in when FeatureHub checked it. That happens when signing in takes too long or the page is reloaded, so please try again. If it keeps happening, contact your FeatureHub administrator: the server\'s log says why.';
+
+  @override
+  String get oauth2UnreachableTitle =>
+      'FeatureHub couldn\'t reach your identity provider';
+
+  @override
+  String get oauth2Unreachable =>
+      'Please try again in a few minutes. If it keeps happening, contact your FeatureHub administrator: the server\'s log says why.';
+
+  @override
+  String get oauth2NoIdentityTitle =>
+      'Your identity provider didn\'t say who you are';
+
+  @override
+  String get oauth2NoIdentity =>
+      'It signed you in, but didn\'t give FeatureHub your email address and name. Please contact your FeatureHub administrator, who needs to let FeatureHub ask for them.';
+
+  @override
+  String get oauth2ExpiredTitle => 'Your sign-in expired';
+
+  @override
+  String get oauth2Expired =>
+      'It took too long, or was finished in a different browser from the one it started in. Please sign in again.';
+
+  @override
+  String get oauth2NotSetUpTitle => 'FeatureHub isn\'t set up yet';
+
+  @override
+  String get oauth2NotSetUp =>
+      'FeatureHub needs to be set up before anyone can sign in with an identity provider.';
+
+  @override
+  String get oauth2ErrorTitle => 'Something went wrong signing you in';
+
+  @override
+  String get oauth2Error =>
+      'Please try again. If it keeps happening, contact your FeatureHub administrator: the server\'s log says what went wrong.';
+
+  @override
+  String get oauth2SignInAgain => 'Sign in again';
+
+  @override
+  String oauth2ProviderErrorCode(String code) {
+    return 'Error code to give your administrator: $code';
+  }
+
+  @override
   String get registerUrlUnexpectedError =>
       'Unexpected error occured\n.Please contact your FeatureHub administrator.';
 
@@ -758,6 +929,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get applyAllChanges => 'Apply all changes';
+
+  @override
+  String get featureGroupLockedTitle => 'Nothing was saved';
+
+  @override
+  String featureGroupLockedMessage(String locked) {
+    return 'The value of a locked feature can\'t be changed. Unlock it from the main Features dashboard first.\n\n$locked';
+  }
 
   @override
   String featureGroupSettingsUpdated(String name) {
@@ -1138,10 +1317,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get add => 'Add';
 
   @override
-  String get filterByFeatureType => 'Filter by feature type';
-
-  @override
-  String get searchFeatures => 'Search features';
+  String get searchFeatures => 'Search by name or key';
 
   @override
   String get createNewStrategy => 'Create new strategy';
@@ -1170,7 +1346,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appStrategyDeleteContent =>
-      'This application strategy will be deleted and unassigned from all the flags. \n\nThis cannot be undone!';
+      'It will be removed from every feature that uses it. This can\'t be undone.';
 
   @override
   String appStrategyDeleted(String name) {
@@ -1179,7 +1355,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get portfolioStrategyDeleteContent =>
-      'This portfolio strategy will be deleted and unassigned from all the flags. \n\nThis cannot be undone!';
+      'It will be removed from every feature that uses it. This can\'t be undone.';
 
   @override
   String portfolioStrategyDeleted(String name) {
@@ -1254,6 +1430,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get customValuesExample => 'e.g. WarehouseA, WarehouseB';
 
   @override
+  String regexValuesExample(String example) {
+    return 'Add patterns one at a time, e.g. $example';
+  }
+
+  @override
   String get numbers => 'Number(s)';
 
   @override
@@ -1284,14 +1465,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get envOrderUpdated => 'Environment order updated!';
 
   @override
-  String get productionEnvironment => 'Production environment';
-
-  @override
-  String deleteProductionEnvWarning(String name) {
-    return 'The environment \'$name\' is your production environment, are you sure you wish to remove it?';
-  }
-
-  @override
   String envDeleted(String name) {
     return 'Environment \'$name\' deleted!';
   }
@@ -1302,12 +1475,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get createNewEnvironment => 'Create new environment';
-
-  @override
-  String get editEnvironment => 'Edit environment';
-
-  @override
   String get environmentName => 'Environment name';
 
   @override
@@ -1316,9 +1483,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get envNameTooShort =>
       'Environment name needs to be at least 2 characters long';
-
-  @override
-  String get markAsProductionEnvironment => 'Mark as production environment';
 
   @override
   String envUpdated(String name) {
@@ -1334,10 +1498,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String envAlreadyExists(String name) {
     return 'Environment with name $name already exists';
   }
-
-  @override
-  String get environmentsInfoMessage =>
-      'Environments can be ordered by dragging the cards below, showing the deployment promotion order to production (top to bottom). This order will be reflected on the \'Features\' dashboard. It helps your teams see their feature status per environment in the correct order.';
 
   @override
   String get environmentsDocumentation => 'Environments Documentation';
@@ -1380,7 +1540,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get permUnlock => 'Unlock';
 
   @override
-  String get permChangeValue => 'Change value / Retire';
+  String get permSetValue => 'Set value';
+
+  @override
+  String get permRetire => 'Retire';
 
   @override
   String get permReadExtendedData => 'Read Extended Feature Data';
@@ -1627,12 +1790,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'You must specify a valid url for your site';
 
   @override
-  String get allowSearchRobots => 'Allow search robots to index';
-
-  @override
-  String get redirectBadHostsHeader => 'Redirect traffic with bad Hosts header';
-
-  @override
   String get enableSlack => 'Enable Slack';
 
   @override
@@ -1697,9 +1854,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get valueColumnLabel => 'Value';
-
-  @override
-  String get selectEnvironmentsToDisplay => 'Select environments to display';
 
   @override
   String appThingLabel(String name) {
@@ -1775,7 +1929,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get featureDeleteContent =>
-      'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\'.';
+      'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\' in Filters.';
 
   @override
   String featureDeleted(String name) {
@@ -1831,7 +1985,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get featureGroupDeleteContent =>
-      'This action will delete a feature group and a strategy associated with it.\n\nThe features will not be deleted and remain present in your system.\n\nThis cannot be undone!';
+      'Its strategy is deleted with it. Its features are kept. This can\'t be undone.';
 
   @override
   String featureGroupDeleted(String name) {
@@ -1850,7 +2004,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get selectFeatureToAdd => 'Select feature to add';
 
   @override
-  String get setupWelcomeTitle => 'Lets get this party started!';
+  String get setupWelcomeTitle => 'Let\'s get this party started!';
 
   @override
   String get setupWelcomeMessage =>
@@ -1862,6 +2016,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get next => 'Next';
+
+  @override
+  String get setupOrganizationTitle => 'Set organization and a portfolio';
+
+  @override
+  String get setupOrganizationMessage =>
+      'Nice work. Next step, before we can add an application we need a \"Portfolio\" to give your applications a home.';
+
+  @override
+  String get setupOrganizationNameLabel => 'Organization Name';
+
+  @override
+  String get setupOrganizationNameHint => 'The name of your organization';
+
+  @override
+  String get setupOrganizationNameRequired =>
+      'Please enter your organization\'s name';
+
+  @override
+  String get setupPortfolioHint =>
+      'The name of your first grouping of applications';
+
+  @override
+  String get setupPortfolioRequired =>
+      'Please enter the name of your first portfolio';
+
+  @override
+  String get back => 'Back';
+
+  @override
+  String get submit => 'Submit';
+
+  @override
+  String get openQuickSetup => 'Open quick setup';
 
   @override
   String get setupAllSet => 'All set!';
@@ -1988,7 +2176,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get strategyAttrInvalidWellKnownEnum =>
-      'Please select a value for this rule';
+      'This rule has a value that isn\'t in its list. Remove it, and select from the list instead.';
 
   @override
   String get strategyAttrMissingValue => 'Please provide a value for this rule';
@@ -2002,7 +2190,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get strategyAttrValUnsafeRegex =>
-      'This regular expression isn\'t valid in the (Java) dialect FeatureHub checks it with, or could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.';
+      'This regular expression isn\'t valid JavaScript, which is how FeatureHub reads it (so no (?i) or a++), or could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.';
 
   @override
   String get strategySavedInvalid =>
@@ -2092,7 +2280,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tooltipCustom => 'Custom';
 
   @override
-  String get tooltipFeatureStrategy => 'Feature Strategy';
+  String get tooltipFeatureStrategy => 'Inline Strategy';
 
   @override
   String get tooltipRollout => 'Rollout';
@@ -2195,7 +2383,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get retiredStatusInfo =>
-      'When feature flag is not needed any longer in your application, and ready to be removed, you can first \'retire\' this feature in a given environment to test how your application behaves. This means that the feature won\'t be visible by the SDKs, imitating the \'deleted\' state. You can uncheck the box to \'un-retire\' a feature if you change your mind as this operation is reversible. Once you retire feature values across all the environments and test that your application behaves as expected, you can delete your entire feature.';
+      'When feature flag is not needed any longer in your application, and ready to be removed, you can first \'retire\' this feature in a given environment to test how your application behaves. This means that the feature won\'t be visible by the SDKs, imitating the \'deleted\' state. You can uncheck the box to \'un-retire\' a feature if you change your mind as this operation is reversible. Both need the \'Retire\' permission in the environment. Once you retire feature values across all the environments and test that your application behaves as expected, you can delete your entire feature.';
 
   @override
   String get hideHistory => 'Hide history';
@@ -2518,6 +2706,521 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get mcpConnections => 'AI agents';
+
+  @override
+  String get mcpConnectionsDescription =>
+      'AI agents, including assistants such as Claude and ChatGPT and coding tools such as Claude Code and Cursor, can connect to FeatureHub through MCP and act as you, with no more access than you have. Add this address to your agent as a connector; it asks you to sign in and approve it. These are your connections: disconnect any you no longer use.';
+
+  @override
+  String get mcpAddress => 'Address to connect to:';
+
+  @override
+  String get mcpOrganizationConnections => 'AI agent connections';
+
+  @override
+  String get mcpOrganizationConnectionsDescription =>
+      'Every AI agent connected to FeatureHub at the moment, and whose it is. Disconnecting one ends it straight away; the person can connect again if they still may.';
+
+  @override
+  String get mcpNoConnections => 'No AI agents are connected.';
+
+  @override
+  String get mcpAgent => 'Agent';
+
+  @override
+  String get mcpPerson => 'Person';
+
+  @override
+  String get mcpAccess => 'Access';
+
+  @override
+  String get mcpConnected => 'Connected';
+
+  @override
+  String get mcpEnds => 'Ends';
+
+  @override
+  String mcpNameUnverified(String name) {
+    return '$name (name not verified)';
+  }
+
+  @override
+  String get mcpUnverified => '(site not verified)';
+
+  @override
+  String get mcpReadOnly => 'Read only';
+
+  @override
+  String get mcpReadAndChange => 'Read and change';
+
+  @override
+  String mcpEndedOn(String time, String reason) {
+    return 'Ended $time: $reason';
+  }
+
+  @override
+  String get mcpEndDisconnected => 'disconnected';
+
+  @override
+  String get mcpEndExpired => 'expired';
+
+  @override
+  String get mcpEndPolicy => 'no longer allowed';
+
+  @override
+  String get mcpEndUserDisabled => 'person deactivated';
+
+  @override
+  String get mcpEndRefreshReused => 'token reused';
+
+  @override
+  String get mcpDisconnect => 'Disconnect';
+
+  @override
+  String mcpDisconnectNamed(String name) {
+    return 'Disconnect $name?';
+  }
+
+  @override
+  String get mcpDisconnectWarning =>
+      'The agent is refused from its next request, and must be connected again to be used.';
+
+  @override
+  String get mcpDisconnected => 'Disconnected';
+
+  @override
+  String get mcpConfigurationTitle => 'AI agents (MCP)';
+
+  @override
+  String get mcpConfigurationSubtitle =>
+      'Who may connect AI agents, which ones, and what they may do';
+
+  @override
+  String get mcpWhoMayConnect => 'Who may connect an AI agent';
+
+  @override
+  String get mcpAccessNone => 'Nobody';
+
+  @override
+  String get mcpAccessEveryone => 'Everyone';
+
+  @override
+  String get mcpAccessGroups => 'Members of chosen groups';
+
+  @override
+  String get mcpSessionLength => 'People sign in again after';
+
+  @override
+  String get mcpAccessTokenLength => 'Each access token lasts';
+
+  @override
+  String get mcpWhichAgents => 'Which AI agents may connect';
+
+  @override
+  String get mcpClientsAny => 'Any';
+
+  @override
+  String get mcpClientsAllowlist => 'Only those listed';
+
+  @override
+  String get mcpWhoMayConnectTitle => 'Who may connect';
+
+  @override
+  String get mcpWhoMayConnectHelp =>
+      'An agent acts as the person who connects it, and never with more access than they have.';
+
+  @override
+  String get mcpAccessNoneHelp =>
+      'AI agents can\'t connect. Choose who may connect to set what agents can do. Any choices you made before are kept.';
+
+  @override
+  String get mcpAccessEveryoneHelp =>
+      'Anyone who can sign in to FeatureHub may connect an agent.';
+
+  @override
+  String get mcpAddAGroup => 'Add a group';
+
+  @override
+  String get mcpWhatTheyCanDo => 'What agents can do';
+
+  @override
+  String get mcpWhatTheyCanDoHelp =>
+      'The most any agent may do. People still need permission themselves, and each environment\'s policy says whether agents can make changes in it. Changes also apply to agents already connected.';
+
+  @override
+  String get mcpLookThingsUp => 'Look things up';
+
+  @override
+  String get mcpLookThingsUpHelp =>
+      'Every agent can do this, and only sees what the person can see in FeatureHub.';
+
+  @override
+  String get mcpAlwaysOn => 'Always on';
+
+  @override
+  String get mcpLookThingsUpIncludes => 'What this includes';
+
+  @override
+  String get mcpReadsStructure =>
+      'Portfolios, applications, environments and features';
+
+  @override
+  String get mcpReadsValues =>
+      'A feature\'s value and strategies in each environment';
+
+  @override
+  String get mcpReadsHistory => 'Who changed a feature\'s value, and when';
+
+  @override
+  String get mcpReadsPermissions => 'What the person may do in an application';
+
+  @override
+  String get mcpMakeChanges => 'Make changes';
+
+  @override
+  String get mcpMakeChangesHelp =>
+      'Only for people whose agent has read and change access.';
+
+  @override
+  String get mcpAllOn => 'All on';
+
+  @override
+  String get mcpAllOff => 'All off';
+
+  @override
+  String mcpSomeOn(int on, int total) {
+    return '$on of $total on';
+  }
+
+  @override
+  String get mcpNoChanges =>
+      'Agents can\'t change anything, even with read and change access.';
+
+  @override
+  String get mcpSkillsInEnvironment => 'In one environment';
+
+  @override
+  String get mcpSkillsInApplication => 'Across an application';
+
+  @override
+  String get mcpSkillFeatureValues => 'Set feature values';
+
+  @override
+  String get mcpSkillFeatureValuesHelp =>
+      'Turn a feature on or off, or change its value. Locked values can\'t be changed.';
+
+  @override
+  String get mcpSkillRetireFeatures => 'Retire features and bring them back';
+
+  @override
+  String get mcpSkillRetireFeaturesHelp =>
+      'Only in the chosen environment. The feature\'s value stays as it is.';
+
+  @override
+  String get mcpSkillCreateFeatures => 'Create features';
+
+  @override
+  String get mcpSkillCreateFeaturesHelp =>
+      'A new feature gets its starting value in every environment, production included.';
+
+  @override
+  String get mcpSkillFeatureDetails => 'Edit feature names and descriptions';
+
+  @override
+  String get mcpSkillFeatureDetailsHelp => 'Keys and types can\'t be changed.';
+
+  @override
+  String get mcpWhichAgentsTitle => 'Which agents';
+
+  @override
+  String get mcpWhichAgentsHelp => 'Allow any agent, or only ones you trust.';
+
+  @override
+  String get mcpSigningIn => 'Signing in again';
+
+  @override
+  String get mcpSigningInHelp =>
+      'A shorter time also applies to agents already connected.';
+
+  @override
+  String get mcpSessionLengthInvalid => 'Enter from 5 minutes to 30 days';
+
+  @override
+  String get mcpAdvanced => 'Advanced';
+
+  @override
+  String get mcpAccessTokenLengthInvalid => 'Enter from 5 minutes to 24 hours';
+
+  @override
+  String get mcpAccessTokenHelp => 'Agents renew it by themselves.';
+
+  @override
+  String get mcpMinutes => 'minutes';
+
+  @override
+  String get mcpHours => 'hours';
+
+  @override
+  String get mcpDays => 'days';
+
+  @override
+  String get mcpDiscard => 'Discard';
+
+  @override
+  String get mcpUnsavedChanges => 'You have unsaved changes';
+
+  @override
+  String get mcpNoUnsavedChanges => 'No unsaved changes';
+
+  @override
+  String get mcpAllowedClients => 'Allowed agents';
+
+  @override
+  String get mcpAllowedClientsHelp =>
+      'One per line: the site an agent signs in through (such as claude.ai), or the https address of its metadata document';
+
+  @override
+  String get mcpAllowLocalClients =>
+      'Also allow agents on people\'s own computers';
+
+  @override
+  String get mcpAllowLocalClientsHelp =>
+      'Desktop and editor agents that receive access at localhost or a loopback address, such as Claude Code. FeatureHub can\'t confirm which program these are, so they can\'t be listed one by one. App links are trusted below.';
+
+  @override
+  String get mcpTrustedAppSchemes => 'Trusted app links';
+
+  @override
+  String get mcpTrustedAppSchemesHelp =>
+      'One per line: the scheme of an app link that may receive access, such as cursor. FeatureHub can\'t confirm which app opens a link, and a browser\'s own links (such as x-safari-https or googlechromes) pass access on to a website, so only list apps you trust.';
+
+  @override
+  String get mcpTrustedAppSchemesInvalid =>
+      'Each line must be an app link\'s scheme alone, such as cursor: not http or https';
+
+  @override
+  String get mcpSkillStrategyValues => 'Set the value a strategy serves';
+
+  @override
+  String get mcpSkillStrategyValuesHelp =>
+      'Only for strategies the feature already has, and the application and portfolio strategies linked to it. Their rules, order and percentages stay as they are.';
+
+  @override
+  String get mcpAccessGroupsDescription =>
+      'Members of these groups may connect AI agents. Someone in several gets the most access any of them gives, and never more than they have themselves.';
+
+  @override
+  String get mcpNoAccessGroups =>
+      'No groups are chosen, so nobody can connect.';
+
+  @override
+  String get mcpRemoveGroup => 'Remove';
+
+  @override
+  String get mcpAccessGroupsSaveFailed =>
+      'The groups couldn\'t be saved. Try again.';
+
+  @override
+  String get mcpAccessGroupsSaved => 'Groups that may connect AI agents saved';
+
+  @override
+  String get scimMenu => 'User provisioning';
+
+  @override
+  String get scimTitle => 'User provisioning (SCIM)';
+
+  @override
+  String get scimDescription =>
+      'Let your identity provider (such as Okta or Microsoft Entra ID) add, update and deactivate the people who may sign in, and push its groups, which you map to FeatureHub groups.';
+
+  @override
+  String get scimDocumentation => 'SCIM documentation';
+
+  @override
+  String get scimSettings => 'Settings';
+
+  @override
+  String get scimEnabled => 'SCIM is on';
+
+  @override
+  String get scimEnabledHelp =>
+      'While off, every SCIM request is refused. Tokens are kept.';
+
+  @override
+  String get scimSeatCap => 'Seat cap';
+
+  @override
+  String get scimSeatCapHelp =>
+      'The most active people and admin service accounts SCIM may bring you to. Empty for no cap.';
+
+  @override
+  String get scimSeatCapInvalid => 'A whole number of at least 1, or empty';
+
+  @override
+  String get scimAllowSuperuser => 'Allow mapping to the superuser group';
+
+  @override
+  String get scimAllowSuperuserHelp =>
+      'Your identity provider would decide who is a superuser: anyone who can change its groups could make themselves one.';
+
+  @override
+  String get scimAllowPortfolioAdmin =>
+      'Allow mapping to portfolio administrator groups';
+
+  @override
+  String get scimAllowPortfolioAdminHelp =>
+      'Your identity provider would decide who administers each portfolio.';
+
+  @override
+  String get scimAllowSuperuserEmail =>
+      'Allow changing a superuser\'s email address';
+
+  @override
+  String get scimAllowSuperuserEmailHelp =>
+      'A superuser signs in with their email address, so anyone who can change it in your identity provider could take over their account. While off, the identity provider\'s change is refused.';
+
+  @override
+  String get scimSwitchStillNeeded =>
+      'Directory groups are still mapped to administrator groups: remove those mappings before turning this off.';
+
+  @override
+  String get scimSettingsChangedElsewhere =>
+      'Someone else changed these settings since this page was loaded. Refresh the page and make your change again.';
+
+  @override
+  String get scimConnection => 'Connecting your identity provider';
+
+  @override
+  String get scimConnectionHelp =>
+      'Give your identity provider this address and a token, as a bearer token.';
+
+  @override
+  String get scimBaseUrl => 'SCIM base URL';
+
+  @override
+  String scimSeats(int active, int cap) {
+    String _temp0 = intl.Intl.pluralLogic(
+      cap,
+      locale: localeName,
+      other: '$cap seats',
+      one: '1 seat',
+    );
+    return '$active of $_temp0 in use';
+  }
+
+  @override
+  String scimSeatsNoCap(int active) {
+    String _temp0 = intl.Intl.pluralLogic(
+      active,
+      locale: localeName,
+      other: '$active seats in use, no cap',
+      one: '1 seat in use, no cap',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get scimTokens => 'SCIM tokens';
+
+  @override
+  String get scimTokensHelp =>
+      'At most two can be active, so you can replace a token without an outage. A token\'s value is shown once, when it is created.';
+
+  @override
+  String get scimCreateToken => 'Create SCIM token';
+
+  @override
+  String get scimTokenNameHelp =>
+      'Which identity provider uses it, such as Okta';
+
+  @override
+  String get scimNoTokens => 'No SCIM tokens yet.';
+
+  @override
+  String get scimTokenHint => 'Starts with';
+
+  @override
+  String get scimTokenCreated => 'Created';
+
+  @override
+  String get scimTokenLastUsed => 'Last used';
+
+  @override
+  String get scimTokenNeverUsed => 'Never';
+
+  @override
+  String get scimDirectoryGroups => 'Directory groups';
+
+  @override
+  String get scimDirectoryGroupsHelp =>
+      'The groups your identity provider has pushed. A directory group gives no access until you map it: its members are then in the FeatureHub groups it is mapped to, for as long as they are in it.';
+
+  @override
+  String get scimDirectoryGroupFilter => 'Find a directory group';
+
+  @override
+  String get scimNoDirectoryGroups =>
+      'No directory groups. Assign groups to FeatureHub in your identity provider to see them here.';
+
+  @override
+  String scimMemberCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count members',
+      one: '1 member',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get scimNotMapped => 'Not mapped: gives no access';
+
+  @override
+  String get scimEditMappings => 'Map';
+
+  @override
+  String scimMapTitle(String name) {
+    return 'Map $name to FeatureHub groups';
+  }
+
+  @override
+  String get scimMapHelp =>
+      'Its members join the groups you tick, and leave the ones you untick unless an admin added them or another directory group puts them there.';
+
+  @override
+  String get scimMapFilter => 'Find a group or portfolio';
+
+  @override
+  String get scimSuperuserGroupWarning => 'Members become superusers';
+
+  @override
+  String get scimPortfolioAdminGroupWarning =>
+      'Members administer this portfolio';
+
+  @override
+  String get scimMemberManagerGroupWarning =>
+      'Members can add anyone to this portfolio\'s admin group';
+
+  @override
+  String scimNeedsSwitch(String setting) {
+    return 'Needs $setting to be on';
+  }
+
+  @override
+  String scimMappingsSaved(String name) {
+    return 'Mappings for $name saved';
+  }
+
+  @override
+  String get scimMappingsChangedElsewhere =>
+      'Someone else changed this directory group\'s mappings since you opened it. Close this, refresh the page and make your change again.';
+
+  @override
+  String get unableToLoadGroups => 'Unable to load the groups';
+
+  @override
   String get legacyToken => 'Legacy';
 
   @override
@@ -2594,13 +3297,3435 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String notificationServiceAccountTokenExpiring(
-      String owner, String name, String hint, String date) {
+    String owner,
+    String name,
+    String hint,
+    String date,
+  ) {
     return 'The token \"$name\" ($hint) of Admin Service Account $owner expires on $date. Before then, create a new token, switch whatever uses the old one over to it, then revoke the old one.';
   }
 
   @override
   String notificationServiceAccountTokenExpired(
-      String owner, String name, String hint, String date) {
+    String owner,
+    String name,
+    String hint,
+    String date,
+  ) {
     return 'The token \"$name\" ($hint) of Admin Service Account $owner expired on $date. Create a new token, switch whatever used the old one over to it, then revoke the old one.';
   }
+
+  @override
+  String get notificationViewFailed =>
+      'This can\'t be opened. What it is about may have been deleted, or you may no longer have access to it.';
+
+  @override
+  String get notificationViewTryAgain =>
+      'This couldn\'t be opened just now. Try again.';
+
+  @override
+  String notificationRolloutStarted(String name, String environment) {
+    return 'Scheduled rollout \"$name\" in $environment has started.';
+  }
+
+  @override
+  String notificationRolloutCompleted(String name, String environment) {
+    return 'Scheduled rollout \"$name\" in $environment has finished.';
+  }
+
+  @override
+  String notificationRolloutOwnerPermissions(String name, String environment) {
+    return 'You were given scheduled rollout \"$name\" in $environment, but you don\'t have every permission it needs. Open it to see what is missing.';
+  }
+
+  @override
+  String notificationRolloutOwnerPermissionsPause(
+    String name,
+    String environment,
+  ) {
+    return 'You were given scheduled rollout \"$name\" in $environment, but you don\'t have every permission it needs, so it will pause. Open it to see what is missing.';
+  }
+
+  @override
+  String notificationRolloutProblem(
+    String name,
+    String environment,
+    String problem,
+  ) {
+    return 'Scheduled rollout \"$name\" in $environment: $problem';
+  }
+
+  @override
+  String notificationRolloutTargetGone(String feature) {
+    return 'A strategy or feature group it changes is no longer on $feature, so it isn\'t being changed.';
+  }
+
+  @override
+  String get copyLink => 'Copy link';
+
+  @override
+  String get linkCopied => 'Link copied';
+
+  @override
+  String get discardChanges => 'Discard';
+
+  @override
+  String get leaveUnsavedTitle => 'Leave without saving?';
+
+  @override
+  String leaveUnsavedMessage(String feature, String environment) {
+    return 'Your changes to $feature in $environment have not been saved.';
+  }
+
+  @override
+  String get stayOnPage => 'Keep editing';
+
+  @override
+  String get leavePage => 'Leave';
+
+  @override
+  String get featureValueNotFound =>
+      'This feature value could not be found. The feature, application or environment may have been removed or renamed, or you may not have access to it.';
+
+  @override
+  String get backToFeatures => 'Back to features';
+
+  @override
+  String get chooseEnvironment => 'Environment';
+
+  @override
+  String get lockedValueBanner =>
+      'This value is locked, so it cannot be changed until someone unlocks it.';
+
+  @override
+  String get noAccess => 'No access';
+
+  @override
+  String get featureRetired => 'Retired';
+
+  @override
+  String get featureLocked => 'Locked';
+
+  @override
+  String strategyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count strategies',
+      one: '1 strategy',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get strategiesLegend => 'Strategies';
+
+  @override
+  String get strategyKindCustom => 'Inline';
+
+  @override
+  String get strategyKindGroup => 'Feature group';
+
+  @override
+  String get strategyKindApplication => 'Application';
+
+  @override
+  String get strategyKindPortfolio => 'Portfolio';
+
+  @override
+  String showingFeatures(int from, int to, int total) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total features',
+      one: '1 feature',
+    );
+    return 'Showing $from–$to of $_temp0';
+  }
+
+  @override
+  String get densityLabel => 'Row density';
+
+  @override
+  String get densityCompact => 'Compact';
+
+  @override
+  String get densityComfortable => 'Comfortable';
+
+  @override
+  String filterChipSearch(String term) {
+    return 'Search: $term';
+  }
+
+  @override
+  String filterChipType(String type) {
+    return 'Type: $type';
+  }
+
+  @override
+  String filterChipFilter(String name) {
+    return 'Feature filter: $name';
+  }
+
+  @override
+  String removeFilterNamed(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get clearAllFilters => 'Clear all';
+
+  @override
+  String get sortFeaturesDescending => 'Sort by key, Z to A';
+
+  @override
+  String get sortFeaturesAscending => 'Sort by key, A to Z';
+
+  @override
+  String get hideAction => 'Hide';
+
+  @override
+  String get tableNameRequired => 'Enter a name';
+
+  @override
+  String get tableNameRepeated => 'This name is already used';
+
+  @override
+  String get featureValueNotSet =>
+      'This feature has no value in this environment.';
+
+  @override
+  String get defaultValuePerEnvironment => 'Default value in each environment';
+
+  @override
+  String get tooltipValue => 'Value';
+
+  @override
+  String get noFeatureFiltersYet =>
+      'No feature filters are available in this portfolio yet.';
+
+  @override
+  String get setUpFeatureFilters => 'Set up feature filters';
+
+  @override
+  String get askForFeatureFilters =>
+      'Ask a portfolio administrator to set them up.';
+
+  @override
+  String get scheduledRollouts => 'Scheduled Rollouts';
+
+  @override
+  String get rolloutIntro =>
+      'Change feature values at set times, one step after another.';
+
+  @override
+  String get rolloutNew => 'New scheduled rollout';
+
+  @override
+  String get rolloutEditTitle => 'Edit scheduled rollout';
+
+  @override
+  String get rolloutNone =>
+      'There are no scheduled rollouts in this environment.';
+
+  @override
+  String get rolloutShowArchived => 'Show archived';
+
+  @override
+  String get rolloutStatusDraft => 'Draft';
+
+  @override
+  String get rolloutStatusScheduled => 'Scheduled';
+
+  @override
+  String get rolloutStatusRunning => 'Running';
+
+  @override
+  String get rolloutStatusPaused => 'Paused';
+
+  @override
+  String get rolloutStatusSteppingBack => 'Stepping back';
+
+  @override
+  String get rolloutStatusStepBackIncomplete => 'Step back incomplete';
+
+  @override
+  String get rolloutStatusCompleted => 'Completed';
+
+  @override
+  String get rolloutStatusCancelled => 'Cancelled';
+
+  @override
+  String get rolloutStatusArchived => 'Archived';
+
+  @override
+  String rolloutNextAt(String at) {
+    return 'Next change: $at';
+  }
+
+  @override
+  String rolloutOwnedBy(String name) {
+    return 'Owner: $name';
+  }
+
+  @override
+  String get rolloutTakeOwnership => 'Take ownership';
+
+  @override
+  String rolloutTakeOwnershipHelp(String owner) {
+    return 'This rollout becomes yours, as $owner is no longer active. You choose who else can edit it. You need the permissions to make its changes. Its editors stay as they are.';
+  }
+
+  @override
+  String get rolloutTakeOver => 'Take over';
+
+  @override
+  String rolloutTakeOverHelp(String enabler) {
+    return 'This rollout\'s changes can\'t be made in the name of $enabler any more. They will be made in your name instead, with your permissions. This rollout stays paused until someone resumes it.';
+  }
+
+  @override
+  String get rolloutTransfer => 'Transfer ownership';
+
+  @override
+  String get rolloutTransferHelp =>
+      'The new owner can edit this rollout and choose its editors.';
+
+  @override
+  String rolloutTransferStaysEnabled(String enabler) {
+    return 'It stays enabled, and its changes are still made in the name of $enabler, who enabled it.';
+  }
+
+  @override
+  String get rolloutTransferLosesEdit =>
+      'You won\'t be able to edit it afterwards, unless the new owner adds you as an editor.';
+
+  @override
+  String get rolloutNewOwner => 'New owner';
+
+  @override
+  String get rolloutChooseAnother => 'Choose someone else';
+
+  @override
+  String get rolloutChangePerson => 'Change';
+
+  @override
+  String get rolloutCurrentEditors => 'Current editors';
+
+  @override
+  String rolloutTransferChecking(String name) {
+    return 'Checking $name\'s permissions…';
+  }
+
+  @override
+  String rolloutTransferReady(String name, String environment) {
+    return '$name has every permission this rollout needs in $environment';
+  }
+
+  @override
+  String rolloutTransferLacks(int count, String name, String environment) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$name is missing $count permissions in $environment',
+      one: '$name is missing 1 permission in $environment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutTransferLacksHelp(int count, String name) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'You can still transfer this rollout. Until $name has them, $name can\'t enable it, change it while it is enabled, or take it over if it pauses.',
+      one:
+          'You can still transfer this rollout. Until $name has it, $name can\'t enable it, change it while it is enabled, or take it over if it pauses.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutTransferWillPause =>
+      'This rollout will pause at its next change, whoever owns it';
+
+  @override
+  String rolloutTransferEnablerLacks(
+    int count,
+    String enabler,
+    String environment,
+  ) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$enabler enabled it, and is missing $count permissions in $environment:',
+      one: '$enabler enabled it, and is missing a permission in $environment:',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutTransferEnablerGone(String enabler) {
+    return '$enabler, who enabled it, is no longer active.';
+  }
+
+  @override
+  String rolloutTransferUnchecked(String name) {
+    return 'Couldn\'t check $name\'s permissions';
+  }
+
+  @override
+  String rolloutTransferUncheckedHelp(String name) {
+    return 'You can still transfer this rollout. $name is told if any are missing.';
+  }
+
+  @override
+  String get rolloutTryAgain => 'Try again';
+
+  @override
+  String rolloutTransferCannot(String name) {
+    return '$name can\'t be the new owner';
+  }
+
+  @override
+  String get rolloutTransferFailed => 'Ownership wasn\'t transferred';
+
+  @override
+  String get rolloutTransferring => 'Transferring…';
+
+  @override
+  String rolloutTransferred(String name, String rollout) {
+    return '$name now owns $rollout';
+  }
+
+  @override
+  String get rolloutEditors => 'Editors';
+
+  @override
+  String rolloutEditorsHelp(String environment) {
+    return 'Editors can change, pause and step back this rollout. They need their own permissions in $environment for its changes.';
+  }
+
+  @override
+  String rolloutEditorsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count editors',
+      one: '1 editor',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutEditorsNone => 'No editors yet';
+
+  @override
+  String rolloutEditorsOwnerOnly(String owner) {
+    return 'Only $owner, who owns this rollout, can change its editors.';
+  }
+
+  @override
+  String get rolloutEditorsArchived =>
+      'The editors of an archived rollout can\'t be changed.';
+
+  @override
+  String get rolloutEditorsNotSaved => 'The editors weren\'t saved';
+
+  @override
+  String get rolloutEditorAdd => 'Add an editor';
+
+  @override
+  String rolloutEditorRemove(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String rolloutEditorsSaved(String name) {
+    return 'The editors of $name have been saved';
+  }
+
+  @override
+  String get rolloutEditorsFailed =>
+      'Couldn\'t load its editors. Close this and try again.';
+
+  @override
+  String get rolloutPersonSearch => 'Search by name or email';
+
+  @override
+  String showAllCount(int count) {
+    return 'Show all $count';
+  }
+
+  @override
+  String rolloutPersonNone(String text) {
+    return 'Nobody you can choose matches “$text”';
+  }
+
+  @override
+  String rolloutPersonNeedsAccess(String environment) {
+    return 'They need access to $environment.';
+  }
+
+  @override
+  String rolloutPersonWho(String environment) {
+    return 'You can choose people who share a group with you and have access to $environment, and portfolio admins.';
+  }
+
+  @override
+  String get rolloutPersonSearchFailed =>
+      'Couldn\'t search for people. Try again.';
+
+  @override
+  String get rolloutBack => 'Back to scheduled rollouts';
+
+  @override
+  String rolloutView(String name) {
+    return 'View $name';
+  }
+
+  @override
+  String get rolloutSortBy => 'Sort by';
+
+  @override
+  String get rolloutSortName => 'Name';
+
+  @override
+  String get rolloutSortStatus => 'Status';
+
+  @override
+  String get rolloutSortUpdated => 'Last updated';
+
+  @override
+  String get rolloutSortNext => 'Next change';
+
+  @override
+  String get rolloutSortAscending =>
+      'Sorted first to last. Choose to reverse it';
+
+  @override
+  String get rolloutSortDescending =>
+      'Sorted last to first. Choose to reverse it';
+
+  @override
+  String rolloutUpdatedAt(String at) {
+    return 'Updated: $at';
+  }
+
+  @override
+  String rolloutPointIsNow(String point) {
+    return '$point (now)';
+  }
+
+  @override
+  String get rolloutBackToNow => 'Back to now';
+
+  @override
+  String get rolloutViewDrag =>
+      'Drag, or use the arrow keys, to see each point.';
+
+  @override
+  String rolloutChecked(int seconds) {
+    String _temp0 = intl.Intl.pluralLogic(
+      seconds,
+      locale: localeName,
+      other: 'Checked with the server $seconds seconds ago',
+      zero: 'Checked with the server just now',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutCheckedMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'Checked with the server $minutes minutes ago',
+      one: 'Checked with the server a minute ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutCheckedHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: 'Checked with the server $hours hours ago',
+      one: 'Checked with the server an hour ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutNowIs(String time) {
+    return 'Now · $time';
+  }
+
+  @override
+  String get rolloutDueNow => 'Due now';
+
+  @override
+  String rolloutInMinutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'In $count minutes',
+      one: 'In 1 minute',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutInHours(int count) {
+    return 'In $count hours';
+  }
+
+  @override
+  String rolloutInDays(int count) {
+    return 'In $count days';
+  }
+
+  @override
+  String rolloutWillServe(String point, String environment) {
+    return 'At $point, $environment will serve';
+  }
+
+  @override
+  String rolloutWasToServe(String point, String environment) {
+    return 'At $point, $environment was due to serve';
+  }
+
+  @override
+  String rolloutServedBefore(String environment) {
+    return 'Before it started, $environment served';
+  }
+
+  @override
+  String rolloutServesNow(String environment) {
+    return 'Now, $environment serves';
+  }
+
+  @override
+  String get rolloutDiffersHelp => 'What differs from now is marked';
+
+  @override
+  String get rolloutDiffers => 'Different from now';
+
+  @override
+  String get rolloutNotKnown => 'Not known';
+
+  @override
+  String rolloutChangedSince(String feature, String what, String value) {
+    return '$feature: $what has been changed since this rollout set it to $value.';
+  }
+
+  @override
+  String get rolloutChangedSinceStays =>
+      'No later point changes it, so it stays as it is.';
+
+  @override
+  String rolloutChangedSinceAgain(String point) {
+    return '$point changes it again.';
+  }
+
+  @override
+  String rolloutChangedSinceAgainIfResumed(String point) {
+    return '$point would change it again if the rollout is resumed.';
+  }
+
+  @override
+  String get rolloutChangedSinceStopped =>
+      'The rollout won\'t change it again, so it stays as it is.';
+
+  @override
+  String get rolloutCopy => 'Copy';
+
+  @override
+  String get rolloutViewStepBackHelp =>
+      'You see what would be undone, and choose, before anything changes.';
+
+  @override
+  String get rolloutViewStepBackPauses =>
+      'The rollout is paused first. You then see what would be undone, and choose, before anything is.';
+
+  @override
+  String get rolloutRefreshFailed =>
+      'This may be out of date: it couldn\'t be refreshed. Trying again.';
+
+  @override
+  String get rolloutSetChange => 'Set a change';
+
+  @override
+  String get rolloutClearValue => 'Clear the value (set it to null)';
+
+  @override
+  String rolloutProblemLocked(String feature) {
+    return '$feature is locked, so its change was skipped. Unlock it, then choose Retry now.';
+  }
+
+  @override
+  String rolloutProblemTargetGone(String name, String feature) {
+    return '$name is no longer on $feature, so it isn\'t being changed.';
+  }
+
+  @override
+  String rolloutProblemFeatureArchived(String feature) {
+    return '$feature has been archived, so it can\'t be changed.';
+  }
+
+  @override
+  String get rolloutProblemNoPermission =>
+      'Whoever enabled it no longer has a permission it needs.';
+
+  @override
+  String get rolloutProblemOwnerArchived =>
+      'Its owner is no longer active, so it needs a new one.';
+
+  @override
+  String get rolloutProblemEnablerArchived =>
+      'Whoever enabled it is no longer active, so it can\'t make its changes.';
+
+  @override
+  String get rolloutProblemMissedTicks =>
+      'It missed some of its times, so it stopped to be checked.';
+
+  @override
+  String get rolloutProblemEndedWhilePaused =>
+      'Its last time went by while it was paused.';
+
+  @override
+  String get rolloutProblemStepBackIncomplete =>
+      'It couldn\'t be stepped back completely.';
+
+  @override
+  String rolloutProblemChangeFailed(String feature) {
+    return '$feature couldn\'t be changed.';
+  }
+
+  @override
+  String rolloutProblemRelockFailed(String feature) {
+    return '$feature couldn\'t be locked again.';
+  }
+
+  @override
+  String get rolloutHistory => 'History';
+
+  @override
+  String get rolloutHistoryShow => 'Show history';
+
+  @override
+  String get rolloutHistoryHide => 'Hide history';
+
+  @override
+  String get rolloutHistoryNone => 'Nothing has run yet.';
+
+  @override
+  String get rolloutHistoryMore => 'Show more';
+
+  @override
+  String rolloutHistoryCatchUp(String point) {
+    return 'Catch up to $point';
+  }
+
+  @override
+  String rolloutHistoryFinish(String point) {
+    return 'Finish now, to $point';
+  }
+
+  @override
+  String rolloutHistoryRetry(String point) {
+    return 'Retry of $point';
+  }
+
+  @override
+  String rolloutHistoryStepBack(String point) {
+    return 'Step back to $point';
+  }
+
+  @override
+  String get rolloutHistoryStepBackStart => 'Step back to before it started';
+
+  @override
+  String rolloutHistoryDone(String at) {
+    return 'Finished $at';
+  }
+
+  @override
+  String rolloutHistoryIncomplete(String at) {
+    return 'Ended $at, but not everything was undone';
+  }
+
+  @override
+  String get rolloutHistoryNotDone => 'Not finished yet';
+
+  @override
+  String rolloutHistoryBy(String name) {
+    return 'By $name';
+  }
+
+  @override
+  String rolloutHistoryUndone(String at) {
+    return 'Undone $at';
+  }
+
+  @override
+  String get rolloutHistoryNoResults => 'Nothing was recorded for it.';
+
+  @override
+  String get rolloutHistoryFeatureGone => 'A feature it no longer covers';
+
+  @override
+  String get rolloutHistoryTargetGone => 'Something it no longer changes';
+
+  @override
+  String rolloutHistoryPercentageOf(String name) {
+    return 'Percentage of $name';
+  }
+
+  @override
+  String rolloutHistoryValueOf(String name) {
+    return 'Value of $name';
+  }
+
+  @override
+  String get rolloutResultApplied => 'Changed';
+
+  @override
+  String get rolloutResultNoChange => 'Already as it should be';
+
+  @override
+  String get rolloutResultLocked => 'Skipped, as it was locked';
+
+  @override
+  String get rolloutResultGone => 'Skipped, as it was no longer there';
+
+  @override
+  String get rolloutResultNotRun => 'Not run.';
+
+  @override
+  String get rolloutResultEnablerArchived =>
+      'Not run, as whoever enabled it was no longer active';
+
+  @override
+  String get rolloutResultNoPermission =>
+      'Not run, as whoever enabled it lacked a permission.';
+
+  @override
+  String get rolloutResultOrganisationArchived =>
+      'Not run, as the organisation was archived';
+
+  @override
+  String get rolloutResultFeatureArchived =>
+      'Skipped, as the feature was archived';
+
+  @override
+  String get rolloutResultSuperseded =>
+      'Not done, as the rollout was changed while this ran';
+
+  @override
+  String get rolloutResultFailed => 'Failed.';
+
+  @override
+  String get rolloutResultUndone => 'Undone';
+
+  @override
+  String get rolloutResultKept => 'Kept, as it had been changed since';
+
+  @override
+  String get rolloutResultOverwritten =>
+      'Undone, overwriting a change made since';
+
+  @override
+  String rolloutCopyAction(String name) {
+    return 'Copy $name';
+  }
+
+  @override
+  String rolloutCopyName(String name) {
+    return 'Copy of $name';
+  }
+
+  @override
+  String get rolloutCopyTitle => 'Copy a scheduled rollout';
+
+  @override
+  String get rolloutCopyFromAnother => 'Copy from another environment';
+
+  @override
+  String get rolloutCopySecond => 'A second one here';
+
+  @override
+  String get rolloutCopyMatch => 'Match strategies';
+
+  @override
+  String get rolloutCopyReview => 'Review and create';
+
+  @override
+  String rolloutCopyToChoose(int count) {
+    return '$count to choose';
+  }
+
+  @override
+  String rolloutCopyMatchHelp(String environment) {
+    return 'These strategies are separate in each environment. Say which one in $environment each should change.';
+  }
+
+  @override
+  String get rolloutCopyUseSame => 'Use all that are the same';
+
+  @override
+  String rolloutCopyWhich(String environment) {
+    return 'Which one is this in $environment?';
+  }
+
+  @override
+  String get rolloutCopyChosen => 'Chosen';
+
+  @override
+  String get rolloutCopyChoose => 'Choose one';
+
+  @override
+  String get rolloutCopySameName => 'Same name';
+
+  @override
+  String rolloutCopySameRules(String rules) {
+    return 'The same rules: $rules';
+  }
+
+  @override
+  String rolloutCopyDifferentRules(String rules) {
+    return 'Different rules: $rules';
+  }
+
+  @override
+  String rolloutCopyRulesIn(String environment, String rules) {
+    return 'Rules in $environment: $rules';
+  }
+
+  @override
+  String get rolloutCopyRulesEveryone => 'everyone';
+
+  @override
+  String get rolloutCopyRulesOr => ', or ';
+
+  @override
+  String get rolloutCopyLeaveOut => 'Leave it out';
+
+  @override
+  String get rolloutCopyLeaveOutHelp => 'This change isn\'t copied';
+
+  @override
+  String get rolloutCopyMatched => 'Matched for you';
+
+  @override
+  String rolloutCopyMatchedHelp(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes need no choice.',
+      one: '1 change needs no choice.',
+    );
+    return 'Default values, and strategies shared by the application or portfolio, are the same in every environment. $_temp0';
+  }
+
+  @override
+  String rolloutCopyNeedsChoices(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count strategies still need a choice.',
+      one: '1 strategy still needs a choice.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutCopyFirst => 'First change';
+
+  @override
+  String get rolloutCopyFirstHelp =>
+      'In your time zone. The other points stay as far apart as they are.';
+
+  @override
+  String rolloutCopyNothing(String environment) {
+    return 'Nothing can be copied to $environment';
+  }
+
+  @override
+  String rolloutCopyLeftOutCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes are left out',
+      one: '1 change is left out',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutCopyLeftChosen => 'you chose to leave it out.';
+
+  @override
+  String get rolloutCopyLeftArchived => 'the feature is archived.';
+
+  @override
+  String rolloutCopyLeftNoValue(String environment) {
+    return 'the feature has no value in $environment.';
+  }
+
+  @override
+  String rolloutCopyLeftShared(String feature, String environment) {
+    return 'it isn\'t used on $feature in $environment. Add it there first if you want it in this rollout.';
+  }
+
+  @override
+  String get rolloutCopyLeftGone => 'it isn\'t there any more.';
+
+  @override
+  String rolloutCopyLeftNoGroup(String feature, String environment) {
+    return '$feature isn\'t in a feature group in $environment.';
+  }
+
+  @override
+  String rolloutCopyLeftNoStrategy(String feature, String environment) {
+    return '$feature has no strategies of its own in $environment.';
+  }
+
+  @override
+  String get rolloutCopyNext => 'What happens next';
+
+  @override
+  String get rolloutCopyIsDraft =>
+      'It is saved as a draft that you own, and nothing changes until someone enables it.';
+
+  @override
+  String rolloutCopyEditors(String people) {
+    return '$people can edit it too, as they can the original.';
+  }
+
+  @override
+  String rolloutCopyLocked(int count, String features, String environment) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$features are locked in $environment. Before it is enabled, edit the draft to choose whether to unlock them.',
+      one:
+          '$features is locked in $environment. Before it is enabled, edit the draft to choose whether to unlock it.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutCopyCreate => 'Create draft';
+
+  @override
+  String get rolloutCopyChanged => 'The original has changed';
+
+  @override
+  String get rolloutCopyChangedHelp =>
+      'Someone changed it while you were copying it, so nothing was created. This is how it is now: check it, and create the draft again.';
+
+  @override
+  String rolloutCopiedFrom(String name) {
+    return 'Copied from $name';
+  }
+
+  @override
+  String get rolloutCopiedFromElsewhere => 'Copied from another environment';
+
+  @override
+  String rolloutCopyPickTitle(String environment) {
+    return 'Copy a scheduled rollout to $environment';
+  }
+
+  @override
+  String rolloutCopyPickHelp(String environment) {
+    return 'Choose the one to copy. It becomes a new draft in $environment, and you own it.';
+  }
+
+  @override
+  String get rolloutCopyPickFind => 'Find a scheduled rollout';
+
+  @override
+  String get rolloutCopyPickFindHelp =>
+      'Searches names and feature keys, in every other environment of this application you can see';
+
+  @override
+  String get rolloutCopyPickNone =>
+      'There are no scheduled rollouts in the other environments you can see.';
+
+  @override
+  String get rolloutCopyPickNoMatch => 'None match.';
+
+  @override
+  String rolloutCopyPickMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more match. Type more to narrow it down.',
+      one: '1 more matches. Type more to narrow it down.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutCopyContinue => 'Continue';
+
+  @override
+  String rolloutCopyStaysLinked(String environment) {
+    return 'It stays linked to the one in $environment. If that changes, this rollout\'s page and the list say so, and you choose whether to pull the changes.';
+  }
+
+  @override
+  String get rolloutPullTag => 'Changes to pull';
+
+  @override
+  String get rolloutPullUpToDate => 'Up to date';
+
+  @override
+  String rolloutPullChanged(String environment) {
+    return 'The original in $environment has changed';
+  }
+
+  @override
+  String rolloutPullUpdated(String name, String at) {
+    return 'Last updated by $name, $at.';
+  }
+
+  @override
+  String rolloutPullDiffers(String changes) {
+    return 'What differs: $changes.';
+  }
+
+  @override
+  String get rolloutPullNotYet => 'Nothing changes here unless you pull it.';
+
+  @override
+  String get rolloutPullOnlyEditors =>
+      'Someone who can edit this rollout decides whether to pull it.';
+
+  @override
+  String get rolloutPullReview => 'Review changes';
+
+  @override
+  String get rolloutPullSkip => 'Skip this change';
+
+  @override
+  String rolloutPullPercentages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count percentages',
+      one: '1 percentage',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullValues(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count values',
+      one: '1 value',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullNewPoints(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new points',
+      one: '1 new point',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullNewTargets(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new strategies',
+      one: '1 new strategy',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullFewerPoints(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count points removed',
+      one: '1 point removed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullFewerTargets(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count strategies removed',
+      one: '1 strategy removed',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutPullOtherTimes => 'the times of its points';
+
+  @override
+  String get rolloutLinked => 'Linked rollouts';
+
+  @override
+  String get rolloutLinkedOriginal => 'Copied from';
+
+  @override
+  String get rolloutLinkedOriginalHelp =>
+      'A copy can pull changes from the rollout it was copied from.';
+
+  @override
+  String get rolloutLinkedUnseen =>
+      'It was copied from a rollout in an environment you can\'t see, so you can\'t pull changes from it.';
+
+  @override
+  String rolloutLinkedCopies(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count copies were made from this one. When you change it, each copy\'s editors decide whether to pull the change.',
+      one: '1 copy was made from this one. When you change it, the copy\'s editors decide whether to pull the change.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutLinkedFailed =>
+      'What this rollout is linked to couldn\'t be loaded.';
+
+  @override
+  String get rolloutUnlink => 'Unlink';
+
+  @override
+  String rolloutUnlinkTitle(String environment) {
+    return 'Unlink from $environment?';
+  }
+
+  @override
+  String get rolloutUnlinkTitleUnseen => 'Unlink from the original?';
+
+  @override
+  String rolloutUnlinkHelp(String name, String environment) {
+    return 'This rollout carries on as it is, but you can\'t pull changes from $name in $environment any more.';
+  }
+
+  @override
+  String get rolloutUnlinkHelpUnseen =>
+      'This rollout carries on as it is, but nobody can pull changes from the original any more.';
+
+  @override
+  String get rolloutUnlinkForGood =>
+      'You can\'t link them again. You would need to make a new copy.';
+
+  @override
+  String get rolloutUnlinkKeep => 'Keep the link';
+
+  @override
+  String get rolloutPullSkipTitle => 'Skip this change?';
+
+  @override
+  String rolloutPullSkipHelp(String environment) {
+    return '$environment keeps its own version. If the original changes again, you can pull then, and that includes what you skip now.';
+  }
+
+  @override
+  String rolloutPullTitle(String environment) {
+    return 'Pull changes from $environment';
+  }
+
+  @override
+  String rolloutPullMatchHelp(String from, String to) {
+    return 'This is new in $from, and strategies are separate in each environment. Say which one in $to it is.';
+  }
+
+  @override
+  String rolloutPullChosenTwice(String other) {
+    return 'This one is chosen for $other as well. Choose a different one, or leave one of them out.';
+  }
+
+  @override
+  String get rolloutPullLeaveOutHelp => 'This change isn\'t pulled';
+
+  @override
+  String rolloutPullCant(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes can\'t be pulled as they are',
+      one: '1 change can\'t be pulled as it is',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutPullApplied(
+    String what,
+    int number,
+    String done,
+    String environment,
+    String wanted,
+  ) {
+    return '$what: point $number has already been applied here, with $done. In $environment it now has $wanted. To use that, step back to before point $number, then pull.';
+  }
+
+  @override
+  String rolloutPullAppliedWithout(
+    String what,
+    int number,
+    String environment,
+    String wanted,
+  ) {
+    return '$what: point $number has already been applied here. In $environment it now also has $wanted. To use that, step back to before point $number, then pull.';
+  }
+
+  @override
+  String rolloutPullTooLate(String what, String environment, String wanted) {
+    return '$what: $environment has $wanted at a new point, and a later point has already been applied here. To use it, step back to before that point, then pull.';
+  }
+
+  @override
+  String rolloutPullAfter(String environment) {
+    return 'After pulling, $environment will do this';
+  }
+
+  @override
+  String get rolloutPullMarked => 'What changes is marked';
+
+  @override
+  String rolloutPullPointApplied(int number) {
+    return 'Point $number, already applied';
+  }
+
+  @override
+  String rolloutPullPointWas(int number, int was) {
+    return 'Point $number, was point $was';
+  }
+
+  @override
+  String rolloutPullPointRemoved(int was) {
+    return 'Removed, was point $was';
+  }
+
+  @override
+  String get rolloutPullNewPoint => 'New point';
+
+  @override
+  String get rolloutPullMovePoint => 'Change time';
+
+  @override
+  String rolloutPullMovePointOf(int number) {
+    return 'Change the time of point $number';
+  }
+
+  @override
+  String get rolloutPullSameTime => 'Another point is at this time';
+
+  @override
+  String get rolloutPullTooEarly =>
+      'This is before a point that has been applied';
+
+  @override
+  String get rolloutPullGone => 'This time has gone by';
+
+  @override
+  String get rolloutPullNewRow => 'New in this rollout';
+
+  @override
+  String get rolloutPullRemovedRow => 'No longer changed';
+
+  @override
+  String rolloutPullWasNow(String now, String was) {
+    return '$now, was $was';
+  }
+
+  @override
+  String rolloutPullWas(String was) {
+    return 'Removed, was $was';
+  }
+
+  @override
+  String rolloutPullIsNew(String now) {
+    return 'New: $now';
+  }
+
+  @override
+  String get rolloutPullTimes => 'Times';
+
+  @override
+  String rolloutPullKeepTimes(String environment) {
+    return 'Keep $environment\'s times';
+  }
+
+  @override
+  String rolloutPullKeepTimesHelp(String environment) {
+    return 'Only a new point gets a time, spaced as it is in $environment';
+  }
+
+  @override
+  String rolloutPullSpace(String environment) {
+    return 'Space the points as $environment does';
+  }
+
+  @override
+  String get rolloutPullSpaceHelp =>
+      'The first point still to come stays where it is, and the others move';
+
+  @override
+  String get rolloutPullLocked => 'Locked features';
+
+  @override
+  String rolloutPullLockedHelp(String environment) {
+    return 'These are locked in $environment, so this rollout can\'t change them unless it unlocks them.';
+  }
+
+  @override
+  String get rolloutPullNoChange => 'Nothing this rollout does would change';
+
+  @override
+  String get rolloutPullStays =>
+      'Its name, owner, editors and lock choices stay as they are.';
+
+  @override
+  String get rolloutPullStaysPaused =>
+      'It stays paused until someone resumes it.';
+
+  @override
+  String get rolloutPullStaysScheduled => 'It stays scheduled.';
+
+  @override
+  String get rolloutPullStaysDraft => 'It stays a draft.';
+
+  @override
+  String get rolloutPullStaysCancelled => 'It stays cancelled.';
+
+  @override
+  String get rolloutPullPausesFirst => 'It is running, so it is paused first.';
+
+  @override
+  String get rolloutPullNotNow =>
+      'It can\'t be changed now, so nothing can be pulled.';
+
+  @override
+  String get rolloutPull => 'Pull changes';
+
+  @override
+  String get rolloutPullPause => 'Pause and pull';
+
+  @override
+  String get rolloutPullPauseTitle => 'Pause and pull changes?';
+
+  @override
+  String rolloutPullPauseHelp(String at) {
+    return 'This rollout is running, and its next change is at $at. It is paused before the changes are pulled.';
+  }
+
+  @override
+  String get rolloutPullPauseHelpNoNext =>
+      'This rollout is running. It is paused before the changes are pulled.';
+
+  @override
+  String get rolloutPullMoved => 'Something has changed';
+
+  @override
+  String get rolloutPullMovedHelp =>
+      'This rollout or its original changed while you were looking, so nothing was pulled. This is how it is now: check it, and pull again.';
+
+  @override
+  String get rolloutSaveEnable => 'Save and enable';
+
+  @override
+  String get rolloutDraftHelp =>
+      'A draft does nothing until it is enabled. Once enabled, it runs at its times, and its changes are made in your name.';
+
+  @override
+  String get rolloutSavedNotEnabled =>
+      'It was saved as a draft, but it couldn\'t be enabled:';
+
+  @override
+  String rolloutNamedNotEnabled(String name) {
+    return '“$name” was saved as a draft, but it couldn\'t be enabled:';
+  }
+
+  @override
+  String get rolloutNow => 'Now';
+
+  @override
+  String rolloutPointOf(int index, int count, String at) {
+    return 'Point $index of $count: $at';
+  }
+
+  @override
+  String get rolloutPlay => 'Play';
+
+  @override
+  String get rolloutPausePlaying => 'Stop playing';
+
+  @override
+  String get rolloutPreviousPoint => 'Previous point';
+
+  @override
+  String get rolloutNextPoint => 'Next point';
+
+  @override
+  String get rolloutChangedHere => 'Changed at this point';
+
+  @override
+  String get rolloutDefaultValue => 'Default value';
+
+  @override
+  String get rolloutNoValue => 'Not set (null)';
+
+  @override
+  String get rolloutEmptyText => '(empty)';
+
+  @override
+  String get rolloutOwnPercentage => 'Strategy\'s own percentage';
+
+  @override
+  String rolloutTargetStrategy(String name) {
+    return 'Strategy $name';
+  }
+
+  @override
+  String rolloutTargetApplicationStrategy(String name) {
+    return 'Application strategy $name';
+  }
+
+  @override
+  String rolloutTargetPortfolioStrategy(String name) {
+    return 'Portfolio strategy $name';
+  }
+
+  @override
+  String rolloutTargetGroup(String name) {
+    return 'Feature group $name';
+  }
+
+  @override
+  String rolloutTargetMissing(String name) {
+    return '$name (no longer there)';
+  }
+
+  @override
+  String get rolloutName => 'Name';
+
+  @override
+  String get rolloutDescription => 'Description';
+
+  @override
+  String get rolloutAddFeature => 'Add a feature';
+
+  @override
+  String get rolloutNoMoreFeatures => 'No more features to add';
+
+  @override
+  String rolloutRemoveFeature(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get rolloutWhatChanges => 'What changes';
+
+  @override
+  String get rolloutGridHelp =>
+      'Choose a cell to set what changes at that time. An empty cell leaves things as they are.';
+
+  @override
+  String get rolloutAddPoint => 'Add a point';
+
+  @override
+  String get rolloutMovePoint => 'Change the time';
+
+  @override
+  String rolloutRemovePoint(String at) {
+    return 'Remove $at';
+  }
+
+  @override
+  String get rolloutApplied => 'Already applied';
+
+  @override
+  String get rolloutTime => 'Date and time';
+
+  @override
+  String get rolloutTimeHelp =>
+      'In your time zone, for example 2027-01-31 09:00';
+
+  @override
+  String get rolloutTimeInvalid =>
+      'Enter a date and time like 2027-01-31 09:00';
+
+  @override
+  String get rolloutTimeTaken =>
+      'There is already a point then, or it is before a point that has been applied';
+
+  @override
+  String get rolloutSetPercentage => 'Change the percentage';
+
+  @override
+  String get rolloutRemoveOverride =>
+      'Go back to the strategy\'s own percentage';
+
+  @override
+  String get rolloutPercentage => 'Percentage (0 to 100)';
+
+  @override
+  String get rolloutNotAPercentage => 'Enter percentages from 0 to 100';
+
+  @override
+  String get rolloutSetValue => 'Change the value';
+
+  @override
+  String get rolloutValue => 'Value';
+
+  @override
+  String get rolloutNotANumber => 'Enter a number';
+
+  @override
+  String get rolloutNotJson => 'Enter valid JSON';
+
+  @override
+  String get rolloutFillRamp => 'Fill in a ramp';
+
+  @override
+  String get rolloutFill => 'Fill in ramp';
+
+  @override
+  String get rolloutSetChangeConfirm => 'Set change';
+
+  @override
+  String get rolloutShiftConfirm => 'Move points';
+
+  @override
+  String get rolloutStrategy => 'Strategy';
+
+  @override
+  String get rolloutRampFrom => 'From (%)';
+
+  @override
+  String get rolloutRampTo => 'To (%)';
+
+  @override
+  String get rolloutRampCount => 'Number of points';
+
+  @override
+  String get rolloutRampGap => 'Hours between points';
+
+  @override
+  String get rolloutRampCountInvalid => 'A ramp has 1 to 100 points';
+
+  @override
+  String get rolloutRampGapInvalid =>
+      'Points have to be at least a minute apart';
+
+  @override
+  String get rolloutShift => 'Move all points';
+
+  @override
+  String get rolloutShiftHours => 'Hours later';
+
+  @override
+  String get rolloutShiftHelp =>
+      'Points already applied stay where they are. Use a negative number to move them earlier.';
+
+  @override
+  String get rolloutShiftTooFar =>
+      'That would move a point to before one that has been applied';
+
+  @override
+  String rolloutUnlock(String name) {
+    return 'Unlock $name when this starts';
+  }
+
+  @override
+  String get rolloutRelock => 'Lock it again when this ends';
+
+  @override
+  String get rolloutPreview => 'Preview';
+
+  @override
+  String get rolloutPreviewHelp =>
+      'Press play, or drag the slider, to see what each feature will serve after each point.';
+
+  @override
+  String get rolloutPreviewFailed =>
+      'The preview couldn\'t be worked out. Try again later.';
+
+  @override
+  String get rolloutSaveFailed => 'It couldn\'t be saved. Try again later.';
+
+  @override
+  String get rolloutActionFailed => 'That didn\'t work. Try again later.';
+
+  @override
+  String get rolloutNeedsName => 'Give it a name.';
+
+  @override
+  String get rolloutNeedsFeature => 'Add at least one feature.';
+
+  @override
+  String get rolloutFeatureUnchanged =>
+      'A feature has nothing to change. Set a change, or remove the feature.';
+
+  @override
+  String get rolloutPointEmpty =>
+      'A point has nothing to change. Set a change, or remove the point.';
+
+  @override
+  String get rolloutSaveDraft => 'Save as a draft';
+
+  @override
+  String get rolloutSave => 'Save';
+
+  @override
+  String get rolloutEnable => 'Enable';
+
+  @override
+  String get rolloutEnableHelp =>
+      'This rollout will run at its times, and its changes will be made in your name.';
+
+  @override
+  String get rolloutDisable => 'Disable';
+
+  @override
+  String get rolloutDisableHelp =>
+      'This rollout goes back to being a draft. It hasn\'t changed anything yet.';
+
+  @override
+  String get rolloutPause => 'Pause';
+
+  @override
+  String get rolloutPauseHelp =>
+      'This rollout changes nothing more until someone resumes it. What it has changed stays.';
+
+  @override
+  String get rolloutResume => 'Resume';
+
+  @override
+  String rolloutResumeHelp(String enabler) {
+    return 'This rollout carries on at its next point, in the name of $enabler.';
+  }
+
+  @override
+  String get rolloutResumeOverdue =>
+      'Points have passed while this rollout was stopped. Resume applies all of them now, then carries on. To run them later instead, edit the rollout and move them first.';
+
+  @override
+  String get rolloutResumeSteppedBack =>
+      'This rollout was stepped back, so its points in the past have to be moved before it can resume. Edit the rollout first.';
+
+  @override
+  String get rolloutRetry => 'Retry now';
+
+  @override
+  String get rolloutRetryHelp =>
+      'Applies the changes that this rollout skipped.';
+
+  @override
+  String get rolloutFinishNow => 'Finish now';
+
+  @override
+  String rolloutFinishNowHelp(String enabler) {
+    return 'Applies every remaining point of this rollout at once, in the name of $enabler.';
+  }
+
+  @override
+  String get rolloutCancel => 'Cancel rollout';
+
+  @override
+  String get rolloutKeep => 'Keep rollout';
+
+  @override
+  String get rolloutActionRefused => 'This couldn\'t be done';
+
+  @override
+  String get rolloutItsEnabler => 'whoever enabled it';
+
+  @override
+  String get rolloutItsOwner => 'its owner';
+
+  @override
+  String get rolloutCancelHelp =>
+      'This rollout stops for good unless someone resumes it. What it has changed stays.';
+
+  @override
+  String get rolloutArchive => 'Archive';
+
+  @override
+  String get rolloutArchiveHelp =>
+      'This rollout is hidden from the list unless archived ones are shown.';
+
+  @override
+  String get rolloutUnarchive => 'Unarchive';
+
+  @override
+  String get rolloutUnarchiveHelp =>
+      'This rollout goes back to how it was, and you become its owner.';
+
+  @override
+  String rolloutEditAction(String name) {
+    return 'Edit $name';
+  }
+
+  @override
+  String rolloutActionsFor(String name) {
+    return 'Actions for $name';
+  }
+
+  @override
+  String get rolloutOn => 'On';
+
+  @override
+  String get rolloutOff => 'Off';
+
+  @override
+  String get rolloutStepBack => 'Step back';
+
+  @override
+  String get rolloutPauseStepBack => 'Pause and step back';
+
+  @override
+  String get rolloutPauseStepBackHelp =>
+      'This rollout is paused as soon as you confirm, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.';
+
+  @override
+  String get rolloutPausedToStepBack => 'Paused for stepping back';
+
+  @override
+  String get rolloutStopSteppingBack => 'Stop stepping back';
+
+  @override
+  String get rolloutStopSteppingBackHelp =>
+      'If you stop, nothing is undone and it stays paused.';
+
+  @override
+  String get rolloutStepBackDrag =>
+      'Drag back to the point to return to, or use the arrow keys.';
+
+  @override
+  String get rolloutBeforeStart => 'Before it started';
+
+  @override
+  String rolloutPointNumber(int number) {
+    return 'Point $number';
+  }
+
+  @override
+  String get rolloutNotReached => 'Not reached';
+
+  @override
+  String get rolloutPassedOver => 'Passed over';
+
+  @override
+  String get rolloutStepBackToHere => 'Step back to here';
+
+  @override
+  String rolloutViewCannotStepBackTo(String point) {
+    return 'It can\'t be stepped back to $point. Choose another point, or before it started.';
+  }
+
+  @override
+  String rolloutStepBackHandle(String stop) {
+    return 'Step back to $stop';
+  }
+
+  @override
+  String rolloutStepBackChanges(String point) {
+    return 'Stepping back to $point changes';
+  }
+
+  @override
+  String get rolloutStepBackStartChanges =>
+      'Stepping back to the start changes';
+
+  @override
+  String rolloutStepBackSummary(int features, int values) {
+    String _temp0 = intl.Intl.pluralLogic(
+      features,
+      locale: localeName,
+      other: '$features features',
+      one: '1 feature',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      values,
+      locale: localeName,
+      other: '$values values',
+      one: '1 value',
+    );
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
+  String rolloutStepBackSince(int count) {
+    return '$count changed by someone since';
+  }
+
+  @override
+  String get rolloutColumnFeature => 'Feature';
+
+  @override
+  String get rolloutColumnWhat => 'What';
+
+  @override
+  String rolloutColumnAt(String point) {
+    return 'At $point';
+  }
+
+  @override
+  String get rolloutColumnResult => 'Result';
+
+  @override
+  String rolloutStepBackGoesBack(String value) {
+    return 'Goes back to $value';
+  }
+
+  @override
+  String get rolloutStepBackNoChange => 'No change';
+
+  @override
+  String get rolloutStepBackIsArchived => 'Archived, so it stays as it is';
+
+  @override
+  String get rolloutStepBackIsLocked => 'Not changed, as it is locked';
+
+  @override
+  String rolloutStepBackKeep(String value) {
+    return 'Keep $value';
+  }
+
+  @override
+  String rolloutStepBackPutBack(String value) {
+    return 'Go back to $value';
+  }
+
+  @override
+  String rolloutStepBackOverwriteWith(String value) {
+    return 'Overwrite with $value';
+  }
+
+  @override
+  String rolloutStepBackChoiceOf(String what, String feature) {
+    return '$what of $feature';
+  }
+
+  @override
+  String rolloutStepBackChangedAfter(String name, String at, String value) {
+    return 'Changed by $name at $at, after this rollout set $value';
+  }
+
+  @override
+  String rolloutStepBackChangedBetween(String name, String at) {
+    return 'Changed by $name at $at, between two points';
+  }
+
+  @override
+  String rolloutStepBackChangedSince(String value) {
+    return 'Changed since this rollout set $value';
+  }
+
+  @override
+  String get rolloutStepBackNeedsUnlock =>
+      'It is locked: overwriting it also needs it unlocked, below';
+
+  @override
+  String get rolloutStepBackOverwriteAll => 'Overwrite all changes';
+
+  @override
+  String get rolloutStepBackThenCancel => 'Then cancel the rollout';
+
+  @override
+  String rolloutStepBackFooterPoint(String environment, String point) {
+    return '$environment serves these values as soon as you step back. The rollout stays paused at $point until you resume it, and points that have passed have to be moved first.';
+  }
+
+  @override
+  String rolloutStepBackFooterStart(String environment) {
+    return '$environment serves these values as soon as you step back. The rollout stays paused, as it was before it started, until you resume it, and points that have passed have to be moved first.';
+  }
+
+  @override
+  String rolloutStepBackFooterCancels(String environment) {
+    return '$environment serves these values as soon as you step back. The rollout is then cancelled, unless something could not be undone.';
+  }
+
+  @override
+  String rolloutStepBackFooterCancelled(String environment) {
+    return '$environment serves these values as soon as you step back. The rollout stays cancelled.';
+  }
+
+  @override
+  String rolloutStepBackDo(String point, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes',
+      one: '1 change',
+      zero: 'no changes',
+    );
+    return 'Step back to $point · $_temp0';
+  }
+
+  @override
+  String rolloutStepBackDoStart(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes',
+      one: '1 change',
+      zero: 'no changes',
+    );
+    return 'Step back to the start · $_temp0';
+  }
+
+  @override
+  String get rolloutStepBackNothing => 'No feature value would change.';
+
+  @override
+  String get rolloutStepBackCheckFailed =>
+      'What it would change couldn\'t be worked out. Try again later.';
+
+  @override
+  String get rolloutStepBackCheckAgain => 'Check again';
+
+  @override
+  String get rolloutStepBackStrategyGone =>
+      'No longer there, so it can\'t be put back';
+
+  @override
+  String rolloutStepBackArchived(String name) {
+    return '$name is archived, so it stays as it is. If it is restored, step back again to undo it.';
+  }
+
+  @override
+  String rolloutStepBackUnlock(String name) {
+    return 'Unlock $name to step it back, and lock it again after';
+  }
+
+  @override
+  String get rolloutStepBackUnlockHelp =>
+      'If you don\'t unlock it, it isn\'t changed, and the step back is left incomplete.';
+
+  @override
+  String get rolloutStepBackLock => 'Lock';
+
+  @override
+  String get rolloutLocked => 'Locked';
+
+  @override
+  String get rolloutUnlocked => 'Unlocked';
+
+  @override
+  String rolloutNotSteppedBack(String name) {
+    return '“$name” couldn\'t be stepped back:';
+  }
+
+  @override
+  String rolloutSteppedBackNotCancelled(String name) {
+    return '“$name” was stepped back, but it couldn\'t be cancelled:';
+  }
+
+  @override
+  String rolloutImpactTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Saving affects $count scheduled rollouts',
+      one: 'Saving affects 1 scheduled rollout',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutImpactHelp(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'They change something you are removing. After you save, they will skip those changes and carry on with the rest.',
+      one: 'It changes something you are removing. After you save, it will skip that and carry on with the rest.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutImpactTarget(String feature, String what) {
+    return '$feature: $what';
+  }
+
+  @override
+  String get rolloutImpactUnknownTitle => 'Couldn\'t check scheduled rollouts';
+
+  @override
+  String get rolloutImpactUnknown =>
+      'A scheduled rollout may change something you are removing. If one does, it will skip that after you save.';
+
+  @override
+  String get rolloutImpactSave => 'Save anyway';
+
+  @override
+  String get rolloutImpactKeepEditing => 'Keep editing';
+
+  @override
+  String rolloutImpactDeleteTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'This affects $count scheduled rollouts',
+      one: 'This affects 1 scheduled rollout',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutImpactDeleteStrategy(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'They will skip the changes that use this strategy and carry on with the rest.',
+      one: 'It will skip the changes that use this strategy and carry on with the rest.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String rolloutImpactDeleteGroup(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'They will skip the changes that use this feature group and carry on with the rest.',
+      one: 'It will skip the changes that use this feature group and carry on with the rest.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get rolloutImpactDeleteHiddenTitle =>
+      'This affects scheduled rollouts you can\'t see';
+
+  @override
+  String get rolloutImpactDeleteHidden =>
+      'They are in environments you don\'t have access to. They will skip the changes that use this strategy and carry on with the rest.';
+
+  @override
+  String get rolloutImpactDeleteHiddenToo =>
+      'Others, in environments you don\'t have access to, are affected too.';
+
+  @override
+  String get rolloutImpactDeleteStrategyUnknown =>
+      'If one uses this strategy, it will skip those changes.';
+
+  @override
+  String get rolloutImpactDeleteGroupUnknown =>
+      'If one uses this feature group, it will skip those changes.';
+
+  @override
+  String get environmentPolicies => 'Environment policies';
+
+  @override
+  String get envPoliciesInfo =>
+      'A policy sets defaults for feature values in an environment and controls whether AI agents can make changes. Environment policies are optional. By default, the \"No policy\" settings apply when you create a new environment.';
+
+  @override
+  String get envPoliciesLoadFailed =>
+      'The portfolio\'s environment policies couldn\'t be read.';
+
+  @override
+  String get envPolicyNone => 'No policy';
+
+  @override
+  String get envPolicyNoneDefault => 'No policy (default)';
+
+  @override
+  String envPolicyNamed(String name) {
+    return 'Policy: $name';
+  }
+
+  @override
+  String get envPolicyNew => 'New policy';
+
+  @override
+  String get envPolicyEdit => 'Edit policy';
+
+  @override
+  String envPolicyEditNamed(String name) {
+    return 'Edit policy $name';
+  }
+
+  @override
+  String get envPolicyName => 'Policy name';
+
+  @override
+  String get envPolicyNameHint => 'For example, customer demo';
+
+  @override
+  String get envPolicyNameRequired => 'Enter a policy name.';
+
+  @override
+  String envPolicyNameTaken(String name) {
+    return 'This portfolio already has a policy called $name.';
+  }
+
+  @override
+  String get envPolicyPicker => 'Policy';
+
+  @override
+  String get envPolicyOriginal => 'Original production policy';
+
+  @override
+  String get envPolicyApplication => 'Application';
+
+  @override
+  String get envPolicyUnused => 'Not used by any environment yet.';
+
+  @override
+  String envPolicyImpact(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count environments',
+      one: '1 environment',
+    );
+    return 'Used by $_temp0 in this portfolio.';
+  }
+
+  @override
+  String envPolicyColourHeading(String colour) {
+    return 'Colour: $colour';
+  }
+
+  @override
+  String envPolicyColourUsedBy(String colour, String name) {
+    return '$colour, used by $name';
+  }
+
+  @override
+  String get envPolicyColourSlate => 'Slate';
+
+  @override
+  String get envPolicyColourRed => 'Red';
+
+  @override
+  String get envPolicyColourOrange => 'Orange';
+
+  @override
+  String get envPolicyColourAmber => 'Amber';
+
+  @override
+  String get envPolicyColourGreen => 'Green';
+
+  @override
+  String get envPolicyColourTeal => 'Teal';
+
+  @override
+  String get envPolicyColourBlue => 'Blue';
+
+  @override
+  String get envPolicyColourViolet => 'Violet';
+
+  @override
+  String get envPolicyColourPink => 'Pink';
+
+  @override
+  String get envPolicyColourBrown => 'Brown';
+
+  @override
+  String get envPolicyDefaultsTitle => 'Feature defaults';
+
+  @override
+  String get envPolicyLockHelp => 'Applies when a feature is created.';
+
+  @override
+  String get envPolicyUnlocked => 'Unlocked';
+
+  @override
+  String get envPolicyLocked => 'Locked';
+
+  @override
+  String get envPolicyRetireHelp =>
+      'Available features are sent to your SDKs. Retired ones aren\'t, until someone un-retires them.';
+
+  @override
+  String get envPolicyAvailable => 'Available';
+
+  @override
+  String get envPolicyRetired => 'Retired';
+
+  @override
+  String get envPolicyAiTitle => 'AI agents';
+
+  @override
+  String get envPolicyAiYes => 'Can make changes';
+
+  @override
+  String get envPolicyAiNo => 'Can\'t make changes';
+
+  @override
+  String get envPolicyDeleteWarning => 'Show delete warning';
+
+  @override
+  String get envPolicyDeleteWarningHelp =>
+      'Deleting one of these environments shows the stronger warning.';
+
+  @override
+  String get envPolicyLegacyProduction =>
+      'Set legacy \"production\" field to true';
+
+  @override
+  String get envPolicyLegacyProductionHelp =>
+      'The \"production\" field has been deprecated since version 1.12. Only use this setting for scripts or integrations written for FeatureHub 1.11 or earlier that read an environment\'s \"production\" field. It doesn\'t affect features, or the SDKs in your applications.';
+
+  @override
+  String get envPolicyFeatureDefaults => 'Feature defaults:';
+
+  @override
+  String get envPolicyEnvironmentSettings => 'Environment settings:';
+
+  @override
+  String get envPolicyFactLocked => 'Locked when created';
+
+  @override
+  String get envPolicyFactUnlocked => 'Unlocked when created';
+
+  @override
+  String get envPolicyFactRetired => 'Retired when created';
+
+  @override
+  String get envPolicyFactAvailable => 'Available (un-retired) when created';
+
+  @override
+  String get envPolicyFactAi => 'AI agents can make changes';
+
+  @override
+  String get envPolicyFactNoAi => 'AI agents can\'t make changes';
+
+  @override
+  String get envPolicySave => 'Save policy';
+
+  @override
+  String get envPolicyCreate => 'Create policy';
+
+  @override
+  String get envPolicyCreateAndUse => 'Create and use policy';
+
+  @override
+  String get envPolicyBack => 'Back to policies';
+
+  @override
+  String envPolicyCreated(String name) {
+    return 'Policy $name created';
+  }
+
+  @override
+  String envPolicyUpdated(String name) {
+    return 'Policy $name updated';
+  }
+
+  @override
+  String envPolicyDeleted(String name) {
+    return 'Policy $name deleted';
+  }
+
+  @override
+  String get envPolicyDelete => 'Delete policy';
+
+  @override
+  String envPolicyDeleteTitle(String name) {
+    return 'Delete the policy $name?';
+  }
+
+  @override
+  String envPolicyDeleteMove(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count environments',
+      one: '1 environment',
+    );
+    return 'Move its $_temp0 to';
+  }
+
+  @override
+  String envPolicyDeleteConflict(String name) {
+    return 'The policy $name wasn\'t deleted: someone else changed it, or the policy chosen in its place. Check them and try again.';
+  }
+
+  @override
+  String get envPolicyKeep => 'Keep it';
+
+  @override
+  String envPolicyChangedElsewhere(String name) {
+    return 'The policy $name wasn\'t saved: someone else changed or deleted it. Close it and open it again to see it as it is now.';
+  }
+
+  @override
+  String envPolicyConflict(String name) {
+    return 'The policy $name wasn\'t saved: the portfolio already has a policy with this name, or someone else changed it.';
+  }
+
+  @override
+  String get envPolicyFinishFirst => 'Finish or cancel the policy first.';
+
+  @override
+  String get envPolicyChoose => 'Choose a policy';
+
+  @override
+  String envPolicyAssigned(String environment, String policy) {
+    return '$environment now has the policy $policy';
+  }
+
+  @override
+  String envPolicyRemovedMeanwhile(String name) {
+    return 'The environment wasn\'t saved: someone deleted the policy $name. Choose another and save again.';
+  }
+
+  @override
+  String envChangedElsewhere(String name) {
+    return 'The environment $name wasn\'t saved: someone else changed it. Check it and save again.';
+  }
+
+  @override
+  String get envOrderHelp =>
+      'In promotion order, first to last. Drag to reorder.';
+
+  @override
+  String get envOrderHelpReadOnly => 'In promotion order, first to last.';
+
+  @override
+  String get envNew => 'New environment';
+
+  @override
+  String get envNameHint => 'For example, Staging';
+
+  @override
+  String get envPanelIdleTitle => 'Pick an environment to edit';
+
+  @override
+  String get envPanelIdle =>
+      'Its name and policy open here, so you can work down the list without leaving the page.';
+
+  @override
+  String get envNone => 'This application has no environments yet.';
+
+  @override
+  String get envCreateButton => 'Create environment';
+
+  @override
+  String get envSaveButton => 'Save environment';
+
+  @override
+  String get envDeleteButton => 'Delete environment';
+
+  @override
+  String envDeleteTitle(String name) {
+    return 'Delete the environment $name?';
+  }
+
+  @override
+  String get envDeleteStrong =>
+      'Applications using its API keys will stop getting features. This can\'t be undone.';
+
+  @override
+  String get envDeleteOrdinary => 'This can\'t be undone.';
+
+  @override
+  String envSaveFirst(String name) {
+    return 'Save or cancel your changes to $name first.';
+  }
+
+  @override
+  String get envSaveFirstUnnamed => 'Save or cancel the new environment first.';
+
+  @override
+  String envMoveUp(String name) {
+    return 'Move $name up';
+  }
+
+  @override
+  String envMoveDown(String name) {
+    return 'Move $name down';
+  }
+
+  @override
+  String get filtersButton => 'Filters';
+
+  @override
+  String filtersButtonActive(int count) {
+    return 'Filters $count';
+  }
+
+  @override
+  String environmentsShownButton(int shown, int total) {
+    return 'Environments $shown of $total';
+  }
+
+  @override
+  String get filterSectionType => 'Type';
+
+  @override
+  String get filterSectionFeatureFilters => 'Feature filters';
+
+  @override
+  String get findFeatureFilter => 'Find a filter';
+
+  @override
+  String get noFeatureFilterMatches =>
+      'No feature filter has this in its name.';
+
+  @override
+  String get environmentsToShow => 'Environments to show';
+
+  @override
+  String get showAllEnvironments => 'Show all';
+
+  @override
+  String get filterChipArchived => 'Including archived';
+
+  @override
+  String get navPortfolio => 'Portfolio';
+
+  @override
+  String get navApplication => 'Application';
+
+  @override
+  String get navChooseApplication => 'Choose an application';
+
+  @override
+  String navSwitchPortfolio(String name) {
+    return 'Switch portfolio: $name';
+  }
+
+  @override
+  String navSwitchApplication(String name) {
+    return 'Switch application: $name';
+  }
+
+  @override
+  String get navFindPortfolio => 'Find a portfolio';
+
+  @override
+  String get navFindApplication => 'Find an application';
+
+  @override
+  String navShownOf(String shown, String total) {
+    return '$shown of $total';
+  }
+
+  @override
+  String get navNoMatch => 'Nothing matches';
+
+  @override
+  String get navNoApplications =>
+      'This portfolio has no applications you can see.';
+
+  @override
+  String get navCurrent => 'Current';
+
+  @override
+  String get navManagePortfolios => 'Manage portfolios';
+
+  @override
+  String get navAllApplications => 'All applications';
+
+  @override
+  String get menuApplicationHeading => 'Application';
+
+  @override
+  String get menuPortfolioHeading => 'Portfolio';
+
+  @override
+  String get menuOrganizationHeading => 'Organization';
+
+  @override
+  String menuVersion(String version) {
+    return 'v$version';
+  }
+
+  @override
+  String newVersionAvailable(String version) {
+    return 'New version available v$version';
+  }
+
+  @override
+  String get searchButton => 'Search features, apps, people';
+
+  @override
+  String get searchShortcut => 'Search (Ctrl+K)';
+
+  @override
+  String get searchHint =>
+      'Search features, applications, strategies, groups, rollouts, people and pages';
+
+  @override
+  String get searchScopePortfolio => 'This portfolio';
+
+  @override
+  String get searchScopeEverywhere => 'Everywhere';
+
+  @override
+  String get searchResultsFeatures => 'Features';
+
+  @override
+  String get searchApplications => 'Applications';
+
+  @override
+  String get searchPeople => 'People';
+
+  @override
+  String get searchPages => 'Pages';
+
+  @override
+  String get searchMore => 'There are more: type more to narrow the search.';
+
+  @override
+  String get searchTooShort =>
+      'Type at least 2 characters to search features, applications and people.';
+
+  @override
+  String searchNothing(String query) {
+    return 'Nothing found for “$query”.';
+  }
+
+  @override
+  String get searchFailed => 'The search failed. Try again.';
+
+  @override
+  String searchInPortfolio(String application, String portfolio) {
+    return '$application in $portfolio';
+  }
+
+  @override
+  String get searchClose => 'Close search';
+
+  @override
+  String get searchKeys => 'Enter opens the first result, Esc closes';
+
+  @override
+  String get helpMenu => 'Help and documentation';
+
+  @override
+  String userMenu(String name) {
+    return 'Your account: $name';
+  }
+
+  @override
+  String get userRoleSuperuser => 'Superuser';
+
+  @override
+  String get userRolePortfolioAdmin => 'Portfolio admin';
+
+  @override
+  String get userRoleMember => 'Member';
+
+  @override
+  String get userLanguage => 'Language';
+
+  @override
+  String get searchResultsServiceAccounts => 'Service accounts';
+
+  @override
+  String get searchApplicationStrategies => 'Application strategies';
+
+  @override
+  String get searchPortfolioStrategies => 'Portfolio strategies';
+
+  @override
+  String get searchFeatureGroups => 'Feature groups';
+
+  @override
+  String get searchScheduledRollouts => 'Scheduled rollouts';
+
+  @override
+  String searchInEnvironment(String application, String environment) {
+    return '$application · $environment';
+  }
+
+  @override
+  String get searchCannotOpenTitle => 'Can\'t open that result';
+
+  @override
+  String get searchCannotOpen =>
+      'Its portfolio can\'t be opened: it may have been deleted, or you may no longer have access to it. Search again to see what you can open now.';
+
+  @override
+  String get searchCannotOpenApplication =>
+      'Its application didn\'t open: it may have been deleted, or it is slow to load. Try the result again, or search again to see what you can open now.';
+
+  @override
+  String get copyStrategies => 'Copy strategies';
+
+  @override
+  String get copyIntro =>
+      'Copy strategies from one environment to others. Who each strategy is for is copied exactly as it is, and you choose what it gives people in each environment.';
+
+  @override
+  String copyNameOfCopy(String name, String environment) {
+    return '$name (from $environment)';
+  }
+
+  @override
+  String copyListAnd(String first, String last) {
+    return '$first and $last';
+  }
+
+  @override
+  String get copyListSeparator => ', ';
+
+  @override
+  String copyValueAt(String value, String percentage) {
+    return '$value at $percentage';
+  }
+
+  @override
+  String get copyKindGroup => 'Group';
+
+  @override
+  String get copyAboutFeatureStrategy =>
+      'Set on one feature. Each environment gets its own copy.';
+
+  @override
+  String get copyAboutApplicationStrategy =>
+      'Shared by the features of this application.';
+
+  @override
+  String get copyAboutPortfolioStrategy =>
+      'Shared by the applications of this portfolio.';
+
+  @override
+  String get copyAboutGroupStrategy =>
+      'Shared by the features in a feature group. Copied with its group.';
+
+  @override
+  String get copyFrom => 'Copy from';
+
+  @override
+  String get copyTo => 'Copy to';
+
+  @override
+  String copyViewOnly(String policy) {
+    return '$policy, view only';
+  }
+
+  @override
+  String get copyNeedsTwoEnvironments =>
+      'There is nowhere to copy to: you can see only one environment of this application.';
+
+  @override
+  String get copyStepChoose => 'Choose features';
+
+  @override
+  String get copyStepValues => 'Set values';
+
+  @override
+  String get copyStepReview => 'Review and copy';
+
+  @override
+  String copyStepNote(String step, String note) {
+    return '$step ($note)';
+  }
+
+  @override
+  String copyChosenCount(int count) {
+    return '$count chosen';
+  }
+
+  @override
+  String copyToDo(int count) {
+    return '$count to sort out';
+  }
+
+  @override
+  String get copyBack => 'Back';
+
+  @override
+  String get copyReview => 'Review';
+
+  @override
+  String copyDo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Copy to $count environments',
+      one: 'Copy to 1 environment',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyCopying => 'Copying...';
+
+  @override
+  String copyFind(String environment) {
+    return 'Add features or feature groups from $environment';
+  }
+
+  @override
+  String get copyFindHelp =>
+      'Searches names, keys, strategies and feature groups';
+
+  @override
+  String copyFeaturesFound(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count features',
+      one: '1 feature',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyNoFeatures => 'No features match.';
+
+  @override
+  String copyAddAll(int count) {
+    return 'Add all $count';
+  }
+
+  @override
+  String get copyAdd => 'Add';
+
+  @override
+  String copyAddFeature(String feature) {
+    return 'Add $feature';
+  }
+
+  @override
+  String get copyAdded => 'Added';
+
+  @override
+  String copyAddedFeature(String feature) {
+    return '$feature is added. Remove it';
+  }
+
+  @override
+  String get copyRemoveAll => 'Remove all';
+
+  @override
+  String copyNothingFrom(int count, String environment) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count more have no strategies in $environment, so there is nothing to copy.',
+      one:
+          '1 more has no strategies in $environment, so there is nothing to copy.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyCloseFound => 'Close the results';
+
+  @override
+  String copyShowMore(int count) {
+    return 'Show $count more';
+  }
+
+  @override
+  String copyGivesFeature(String feature, String value) {
+    return '$feature: $value';
+  }
+
+  @override
+  String copyGroupAddAll(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Add all $count features',
+      one: 'Add its feature',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyGroupAddRest(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Add the other $count',
+      one: 'Add the last one',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyNoStrategies(String environment) {
+    return 'There are no strategies in $environment to copy.';
+  }
+
+  @override
+  String copyShowDetails(String strategy) {
+    return 'Show details of $strategy';
+  }
+
+  @override
+  String copyHideDetails(String strategy) {
+    return 'Hide details of $strategy';
+  }
+
+  @override
+  String copyStrategyOn(String strategy, String feature) {
+    return '$strategy on $feature';
+  }
+
+  @override
+  String copyEveryoneElse(String environment, String value) {
+    return 'Everyone else in $environment gets $value';
+  }
+
+  @override
+  String copyThereAlready(String environment, String value) {
+    return 'Already in $environment: $value';
+  }
+
+  @override
+  String copyThereDifferent(String environment) {
+    return '$environment has another of the same name, with different rules';
+  }
+
+  @override
+  String copyNotThere(String environment) {
+    return 'Not in $environment yet';
+  }
+
+  @override
+  String copyLockedIn(String environment) {
+    return 'Locked in $environment';
+  }
+
+  @override
+  String copySomeLockedIn(int locked, int count, String environment) {
+    return '$locked of $count locked in $environment';
+  }
+
+  @override
+  String copyUnlockedIn(String environment) {
+    return 'Unlocked in $environment for this copy, then locked again';
+  }
+
+  @override
+  String copyChosen(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count features to copy',
+      one: '1 feature to copy',
+      zero: 'Nothing chosen yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyChosenHelp =>
+      'Search above to add the features that work together. You can come back and change them at any step.';
+
+  @override
+  String copyRemove(String feature) {
+    return 'Remove $feature';
+  }
+
+  @override
+  String copyGroupIncomplete(String features) {
+    return 'A feature group is copied whole, so its strategy is left out unless you add $features.';
+  }
+
+  @override
+  String get copyGroupAsk =>
+      'You have all of its features. Create this group in the other environments too?';
+
+  @override
+  String get copyGroupCreate => 'Create the group';
+
+  @override
+  String get copyGroupLeave => 'Leave its strategy out';
+
+  @override
+  String copyGroupIn(String environment) {
+    return 'in $environment';
+  }
+
+  @override
+  String copyGroupLockedIn(String environments) {
+    return 'Some of its features are locked in $environments. You can unlock them for this copy in Set values.';
+  }
+
+  @override
+  String get copyGroupWhole => 'Feature group, copied with all of its features';
+
+  @override
+  String get copyValuesIntro =>
+      'Set what each strategy gives people in each environment. Who each is for is copied exactly as it is.';
+
+  @override
+  String copyRefilled(String environment) {
+    return 'New strategies in $environment filled in again.';
+  }
+
+  @override
+  String get copyUndo => 'Undo';
+
+  @override
+  String get copyFillWith => 'Fill new strategies with';
+
+  @override
+  String get copyFillEveryoneGets => 'What everyone gets now, 0%';
+
+  @override
+  String get copyFillEmpty => 'Off or empty, 0%';
+
+  @override
+  String copyFillSame(String environment) {
+    return 'Same as $environment';
+  }
+
+  @override
+  String copyLockedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count features are locked, so they\'re left out.',
+      one: '1 feature is locked, so it\'s left out.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyLockedNoPermission(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count features are locked, and you don\'t have permission to unlock them, so they\'re left out.',
+      one: '1 feature is locked, and you don\'t have permission to unlock it, so it\'s left out.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyUnlockedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count are unlocked for this copy, then locked again.',
+      one: '1 is unlocked for this copy, then locked again.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyUnlockCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Unlock $count for this copy',
+      one: 'Unlock it for this copy',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyKeepLocked => 'Keep locked and leave out';
+
+  @override
+  String copyUnlock(String environment) {
+    return 'Unlock in $environment for this copy';
+  }
+
+  @override
+  String copyInSource(String environment, String value) {
+    return '$environment: $value';
+  }
+
+  @override
+  String copyClashStrategy(String environment, String name) {
+    return '$environment has another strategy called $name, with different rules.';
+  }
+
+  @override
+  String copyClashGroup(String environment, String name) {
+    return '$environment has another feature group called $name.';
+  }
+
+  @override
+  String copyClashGroupAlike(String environment, String name) {
+    return '$environment already has a feature group called $name, with the same rules and features.';
+  }
+
+  @override
+  String get copyClashKeep => 'Keep the one there';
+
+  @override
+  String copyClashAdd(String environment) {
+    return 'Add the one from $environment as well';
+  }
+
+  @override
+  String get copySkip => 'Leave out';
+
+  @override
+  String get copyUnskip => 'Copy it after all';
+
+  @override
+  String get copyValue => 'Value';
+
+  @override
+  String copyCellOf(String feature, String strategy, String environment) {
+    return '$feature, $strategy, $environment';
+  }
+
+  @override
+  String copyValueFor(String what) {
+    return 'Value for $what';
+  }
+
+  @override
+  String copyPercentageFor(String what) {
+    return 'Percentage for $what';
+  }
+
+  @override
+  String get copyOver100 =>
+      'The percentages of this feature\'s strategies add up to more than 100% here.';
+
+  @override
+  String copyNoteUnchanged(String environment) {
+    return 'Already in $environment. Nothing changes unless you edit it.';
+  }
+
+  @override
+  String copyNoteRetired(String environment) {
+    return 'The feature is retired in $environment, so nobody sees this.';
+  }
+
+  @override
+  String copyNoteWas(String value) {
+    return 'Already there. Changes from $value.';
+  }
+
+  @override
+  String get copyNoteNobody => 'Nobody gets this yet.';
+
+  @override
+  String get copyNoteSame => 'Same as everyone else gets, so nothing changes.';
+
+  @override
+  String copyNoteCheckedBefore(String strategy, String value) {
+    return 'Checked before $strategy, so anyone who matches both gets $value instead.';
+  }
+
+  @override
+  String copyNoteNoLimit(String value, String default_) {
+    return '0% means no limit here, so everyone who matches gets $value. To hold it back, set the value to $default_.';
+  }
+
+  @override
+  String copyNoteSomeMatching(String percentage, String value) {
+    return '$percentage of people who match get $value.';
+  }
+
+  @override
+  String copyNoteMatching(String value) {
+    return 'Everyone who matches gets $value.';
+  }
+
+  @override
+  String copyNoteSome(String percentage, String value) {
+    return '$percentage of everyone gets $value.';
+  }
+
+  @override
+  String copyNoteEveryone(String value) {
+    return 'Everyone gets $value.';
+  }
+
+  @override
+  String copyLeftLocked(String environment) {
+    return 'Locked in $environment, so it\'s left out.';
+  }
+
+  @override
+  String copyLeftClash(String environment) {
+    return '$environment has another of the same name. Choose what to do in Set values.';
+  }
+
+  @override
+  String copyLeftKept(String environment) {
+    return 'You kept the one of the same name in $environment.';
+  }
+
+  @override
+  String get copyLeftSkipped => 'You left it out.';
+
+  @override
+  String copyLeftUnchanged(String environment) {
+    return 'Already in $environment, and unchanged.';
+  }
+
+  @override
+  String copyLeftNoValue(String environment) {
+    return 'The feature has no value in $environment to add it to.';
+  }
+
+  @override
+  String get copyLeftGroupIncomplete => 'Not all of its features are chosen.';
+
+  @override
+  String get copyLeftGroupLeft => 'You left it out.';
+
+  @override
+  String copyLeftGroupLocked(String environment) {
+    return 'Not created, as some of its features are locked in $environment.';
+  }
+
+  @override
+  String copyToNobody(String value) {
+    return '$value, to nobody yet (0%)';
+  }
+
+  @override
+  String copyToAllMatching(String value) {
+    return '$value, to all who match (0% is no limit)';
+  }
+
+  @override
+  String copyEveryoneElseGets(String value) {
+    return 'Everyone else gets $value';
+  }
+
+  @override
+  String get copyNotCopied => 'Not copied';
+
+  @override
+  String get copyNothing => 'Nothing to copy';
+
+  @override
+  String get copyNothingWhy =>
+      'Everything chosen is locked, left out or already there.';
+
+  @override
+  String get copyPeopleSee => 'People will see a change';
+
+  @override
+  String copyPeopleSeeDetail(int values, int features) {
+    String _temp0 = intl.Intl.pluralLogic(
+      values,
+      locale: localeName,
+      other: '$values values are copied.',
+      one: '1 value is copied.',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      features,
+      locale: localeName,
+      other: 'What people get changes for $features features, shown in bold.',
+      one: 'What people get changes for 1 feature, shown in bold.',
+    );
+    return '$_temp0 $_temp1';
+  }
+
+  @override
+  String get copyNobodySees => 'Nobody will see a change';
+
+  @override
+  String copyNobodySeesDetail(int values) {
+    String _temp0 = intl.Intl.pluralLogic(
+      values,
+      locale: localeName,
+      other: '$values values are copied, ready for you to turn on later.',
+      one: '1 value is copied, ready for you to turn on later.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyNeedsTarget => 'Choose at least one environment to copy to.';
+
+  @override
+  String get copyNeedsFeature => 'Choose at least one feature.';
+
+  @override
+  String copyNeedsGroupChoice(String group) {
+    return 'Decide whether to create the $group group.';
+  }
+
+  @override
+  String copyNeedsAnswers(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count names are there already: choose what to do about them in Set values.',
+      one: '1 name is there already: choose what to do about it in Set values.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String copyNeedsFixing(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count values need fixing in Set values.',
+      one: '1 value needs fixing in Set values.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyNeedsSomething => 'There is nothing to copy.';
+
+  @override
+  String get copyAllOrNothing =>
+      'Each environment is copied to completely, or not at all.';
+
+  @override
+  String copyIncompleteGroups(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count feature groups are left out, as not all of their features are chosen.',
+      one:
+          '1 feature group is left out, as not all of its features are chosen.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get copyFailed => 'Nothing was copied';
+
+  @override
+  String get copyUncertain => 'This may have been copied';
+
+  @override
+  String get copyUncertainWhy =>
+      'The server didn\'t say whether it was copied. Review it again to see what is there now.';
+
+  @override
+  String get copyNothingWas => 'There was nothing to copy';
+
+  @override
+  String get copyDoneSeen => 'Copied, and people now see a change';
+
+  @override
+  String get copyDoneUnseen => 'Copied, and nobody sees a change';
+
+  @override
+  String copyGroupsCreated(String groups) {
+    return 'Feature groups created: $groups';
+  }
+
+  @override
+  String get copyRelocked =>
+      'Features you unlocked for the copy are locked again.';
+
+  @override
+  String get copyRolloutHint =>
+      'To raise the percentages over time, start a scheduled rollout with these features.';
+
+  @override
+  String get copyRollout => 'Create scheduled rollout';
+
+  @override
+  String get copyTryAgain => 'Review those not copied';
+
+  @override
+  String get copyAnother => 'Start another copy';
+
+  @override
+  String get copyFailedUnknown =>
+      'Something went wrong. Check that the server can be reached and that you can still change values there, then review it again.';
+
+  @override
+  String copyFailedChanged(String name) {
+    return '$name was changed by someone else.';
+  }
+
+  @override
+  String get copyFailedChangedSomething =>
+      'Someone else was changing one of the features.';
+
+  @override
+  String copyFailedLocked(String name) {
+    return '$name was locked by someone else.';
+  }
+
+  @override
+  String copyFailedMissing(String name) {
+    return '$name, or one of its strategies, is no longer there.';
+  }
+
+  @override
+  String rolloutChangeTo(String what, String value) {
+    return '$what to $value';
+  }
+
+  @override
+  String featureRolloutTitle(String name) {
+    return 'Scheduled rollout \"$name\" changes this value';
+  }
+
+  @override
+  String featureRolloutEnabledBy(String name) {
+    return 'Enabled by $name';
+  }
+
+  @override
+  String featureRolloutNext(String at, String changes) {
+    return 'Next change, $at: $changes';
+  }
+
+  @override
+  String featureRolloutNextStopped(String at, String changes) {
+    return 'Its next change, once it is resumed, is the one for $at: $changes';
+  }
+
+  @override
+  String get featureRolloutNothingLeft => 'It has nothing left to change here.';
+
+  @override
+  String get featureRolloutOverwrites =>
+      'If you change what it sets, its next change replaces yours.';
+
+  @override
+  String get featureRolloutChangedSince =>
+      'A scheduled rollout has changed this value since you opened it. Reloading shows it as it is now, without any changes you haven\'t saved.';
+
+  @override
+  String get featureRolloutReload => 'Reload the value';
+
+  @override
+  String get featureRolloutOpen => 'View scheduled rollout';
+
+  @override
+  String featureRolloutBadgeNext(String at) {
+    return 'Changes $at';
+  }
+
+  @override
+  String get featureRolloutBadge => 'Scheduled rollout';
+
+  @override
+  String get featureRolloutBadgeProblem => 'Rollout needs attention';
+
+  @override
+  String get featureRolloutBadgePaused => 'Rollout paused';
 }

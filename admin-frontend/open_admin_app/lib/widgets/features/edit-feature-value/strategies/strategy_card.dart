@@ -5,6 +5,7 @@ import 'package:open_admin_app/widgets/features/edit-feature-value/valueeditors/
 import 'package:open_admin_app/widgets/features/edit-feature-value/valueeditors/edit_json_value_container.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/valueeditors/edit_number_value_container.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/valueeditors/edit_string_value_container.dart';
+import 'package:open_admin_app/utils/environment_permissions.dart';
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
 
 class StrategyCard extends StatelessWidget {
@@ -29,8 +30,7 @@ class StrategyCard extends StatelessWidget {
         stream: strBloc.currentFv,
         builder: (ctx, snap) {
           if (snap.hasData) {
-            final editable = strBloc.environmentFeatureValue.roles
-                .contains(RoleType.CHANGE_VALUE);
+            final editable = strBloc.environmentFeatureValue.roles.canSetValue;
             final unlocked = !snap.data!.locked;
             final editContainer = EditValueContainer(
               key: ValueKey(

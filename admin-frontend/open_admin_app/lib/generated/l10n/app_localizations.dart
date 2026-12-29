@@ -167,6 +167,30 @@ abstract class AppLocalizations {
   /// **'Sign in'**
   String get signInButton;
 
+  /// Link on the sign-in page to the page about a forgotten password
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot password?'**
+  String get forgotPassword;
+
+  /// Title of the page about a forgotten password
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot your password?'**
+  String get forgotPasswordTitle;
+
+  /// What to do about a forgotten password. Users is the page in the menu, see 'users'
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a FeatureHub administrator to reset it for you: an administrator can reset it from Users, and give you a new password to sign in with. FeatureHub doesn\'t send an email.'**
+  String get forgotPasswordHelp;
+
+  /// Button from the page about a forgotten password to the sign-in page
+  ///
+  /// In en, this message translates to:
+  /// **'Back to sign in'**
+  String get backToSignIn;
+
   /// Tooltip for the dark mode toggle button
   ///
   /// In en, this message translates to:
@@ -299,11 +323,29 @@ abstract class AppLocalizations {
   /// **'API Keys'**
   String get apiKeys;
 
-  /// Confirmation dialog title when deleting something
+  /// Title of the dialog that asks before something is deleted, such as: Delete application 'Shop'?
   ///
   /// In en, this message translates to:
-  /// **'Are you sure you want to delete the {thing}?'**
+  /// **'Delete {thing}?'**
   String deleteConfirmTitle(String thing);
+
+  /// The 'thing' label for the delete dialog for an application strategy
+  ///
+  /// In en, this message translates to:
+  /// **'application strategy \'{name}\''**
+  String applicationStrategyThingLabel(String name);
+
+  /// The 'thing' label for the delete dialog for a portfolio strategy
+  ///
+  /// In en, this message translates to:
+  /// **'portfolio strategy \'{name}\''**
+  String portfolioStrategyThingLabel(String name);
+
+  /// The 'thing' label for the delete dialog for a feature group
+  ///
+  /// In en, this message translates to:
+  /// **'feature group \'{name}\''**
+  String featureGroupThingLabel(String name);
 
   /// Warning content in delete confirmation dialog
   ///
@@ -382,6 +424,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Feature flags'**
   String get featureFlags;
+
+  /// Read out by a screen reader for the number of environments on an application's tile
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 environment} other{{count} environments}}'**
+  String environmentCount(int count);
+
+  /// Read out by a screen reader for the number of features on an application's tile
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 feature} other{{count} features}}'**
+  String featureCount(int count);
 
   /// Tooltip for the app card popup menu
   ///
@@ -713,17 +767,95 @@ abstract class AppLocalizations {
   /// **'Applications using filter'**
   String get matchingFeatures;
 
-  /// Hint text for the dashboard filters filter
-  ///
-  /// In en, this message translates to:
-  /// **'Filter by feature filters'**
-  String get filterByFeatureFilters;
-
   /// Button to create a new portfolio
   ///
   /// In en, this message translates to:
   /// **'Create new portfolio'**
   String get createNewPortfolio;
+
+  /// Title of the dialog to edit a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'Edit portfolio'**
+  String get editPortfolio;
+
+  /// Label of the portfolio name field
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio name'**
+  String get portfolioNameLabel;
+
+  /// Validation message when the portfolio name is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a portfolio name'**
+  String get portfolioNameRequired;
+
+  /// Validation message when the portfolio name is too short
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio name needs to be at least 4 characters long'**
+  String get portfolioNameTooShort;
+
+  /// Label of the portfolio description field
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio description'**
+  String get portfolioDescriptionLabel;
+
+  /// Validation message when the portfolio description is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter a portfolio description'**
+  String get portfolioDescriptionRequired;
+
+  /// Validation message when the portfolio description is too short
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio description needs to be at least 4 characters long'**
+  String get portfolioDescriptionTooShort;
+
+  /// Validation message when the portfolio description is too long
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio description can\'t be longer than {max} characters'**
+  String portfolioDescriptionTooLong(int max);
+
+  /// Snackbar after creating a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio \'{name}\' created!'**
+  String portfolioCreated(String name);
+
+  /// Snackbar after changing a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio \'{name}\' updated!'**
+  String portfolioUpdated(String name);
+
+  /// Snackbar after deleting a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio \'{name}\' deleted!'**
+  String portfolioDeleted(String name);
+
+  /// Error when a portfolio is given a name another one has
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio \'{name}\' already exists'**
+  String portfolioAlreadyExists(String name);
+
+  /// The 'thing' label for the delete dialog for a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'portfolio \'{name}\''**
+  String portfolioThingLabel(String name);
+
+  /// Warning in the dialog to delete a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'All Groups, Features, Environments and Applications belonging to this portfolio will be deleted \n\nThis cannot be undone!'**
+  String get portfolioDeleteContent;
 
   /// Hint text in the portfolio search field
   ///
@@ -815,7 +947,7 @@ abstract class AppLocalizations {
   /// **'Portfolio groups'**
   String get portfolioGroups;
 
-  /// Hint text for the group selector dropdown
+  /// Hint text in the group dropdown
   ///
   /// In en, this message translates to:
   /// **'Select group'**
@@ -851,7 +983,7 @@ abstract class AppLocalizations {
   /// **'Manage service accounts'**
   String get manageServiceAccounts;
 
-  /// External link label for service accounts documentation
+  /// Label for service accounts docs link
   ///
   /// In en, this message translates to:
   /// **'Service Accounts Documentation'**
@@ -1199,6 +1331,114 @@ abstract class AppLocalizations {
   /// **'Please contact your administrator and ask them nicely to add your email to your organization\'s user list'**
   String get oauth2ContactAdmin;
 
+  /// OAuth2 failure screen: heading when the identity provider didn't sign the person in
+  ///
+  /// In en, this message translates to:
+  /// **'You weren\'t signed in'**
+  String get oauth2ProviderRefusedTitle;
+
+  /// OAuth2 failure screen: the identity provider didn't sign the person in
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity provider didn\'t sign you in. If you cancelled, you can try again. If it refused you, please contact your FeatureHub administrator.'**
+  String get oauth2ProviderRefused;
+
+  /// OAuth2 failure screen: heading when FeatureHub's sign-in settings are wrong
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in isn\'t set up correctly'**
+  String get oauth2ConfigurationTitle;
+
+  /// OAuth2 failure screen: FeatureHub's sign-in settings are wrong
+  ///
+  /// In en, this message translates to:
+  /// **'FeatureHub\'s settings for this identity provider don\'t match the provider\'s, so no one can sign in with it yet. Please contact your FeatureHub administrator: the server\'s log says which setting to fix.'**
+  String get oauth2Configuration;
+
+  /// OAuth2 failure screen: heading when the provider refused the sign-in's code
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in couldn\'t be finished'**
+  String get oauth2CodeRefusedTitle;
+
+  /// OAuth2 failure screen: the provider refused the sign-in's code
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity provider refused the sign-in when FeatureHub checked it. That happens when signing in takes too long or the page is reloaded, so please try again. If it keeps happening, contact your FeatureHub administrator: the server\'s log says why.'**
+  String get oauth2CodeRefused;
+
+  /// OAuth2 failure screen: heading when the provider can't be reached
+  ///
+  /// In en, this message translates to:
+  /// **'FeatureHub couldn\'t reach your identity provider'**
+  String get oauth2UnreachableTitle;
+
+  /// OAuth2 failure screen: the provider can't be reached
+  ///
+  /// In en, this message translates to:
+  /// **'Please try again in a few minutes. If it keeps happening, contact your FeatureHub administrator: the server\'s log says why.'**
+  String get oauth2Unreachable;
+
+  /// OAuth2 failure screen: heading when the provider didn't give an email address
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity provider didn\'t say who you are'**
+  String get oauth2NoIdentityTitle;
+
+  /// OAuth2 failure screen: the provider didn't give an email address
+  ///
+  /// In en, this message translates to:
+  /// **'It signed you in, but didn\'t give FeatureHub your email address and name. Please contact your FeatureHub administrator, who needs to let FeatureHub ask for them.'**
+  String get oauth2NoIdentity;
+
+  /// OAuth2 failure screen: heading when the sign-in expired
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in expired'**
+  String get oauth2ExpiredTitle;
+
+  /// OAuth2 failure screen: the sign-in expired
+  ///
+  /// In en, this message translates to:
+  /// **'It took too long, or was finished in a different browser from the one it started in. Please sign in again.'**
+  String get oauth2Expired;
+
+  /// OAuth2 failure screen: heading when FeatureHub hasn't been set up
+  ///
+  /// In en, this message translates to:
+  /// **'FeatureHub isn\'t set up yet'**
+  String get oauth2NotSetUpTitle;
+
+  /// OAuth2 failure screen: FeatureHub hasn't been set up
+  ///
+  /// In en, this message translates to:
+  /// **'FeatureHub needs to be set up before anyone can sign in with an identity provider.'**
+  String get oauth2NotSetUp;
+
+  /// OAuth2 failure screen: heading for an unexpected error
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong signing you in'**
+  String get oauth2ErrorTitle;
+
+  /// OAuth2 failure screen: an unexpected error
+  ///
+  /// In en, this message translates to:
+  /// **'Please try again. If it keeps happening, contact your FeatureHub administrator: the server\'s log says what went wrong.'**
+  String get oauth2Error;
+
+  /// OAuth2 failure screen: button to start signing in again
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in again'**
+  String get oauth2SignInAgain;
+
+  /// OAuth2 and SAML failure screen: the error code (the identity provider's, or FeatureHub's for a refused SAML response)
+  ///
+  /// In en, this message translates to:
+  /// **'Error code to give your administrator: {code}'**
+  String oauth2ProviderErrorCode(String code);
+
   /// Register URL screen: unexpected server error
   ///
   /// In en, this message translates to:
@@ -1432,6 +1672,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Apply all changes'**
   String get applyAllChanges;
+
+  /// Title of the error when saving a feature group would change the value of a locked feature
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was saved'**
+  String get featureGroupLockedTitle;
+
+  /// Why saving a feature group was refused. 'locked' is the server's list of the features that are locked
+  ///
+  /// In en, this message translates to:
+  /// **'The value of a locked feature can\'t be changed. Unlock it from the main Features dashboard first.\n\n{locked}'**
+  String featureGroupLockedMessage(String locked);
 
   /// Snackbar after saving feature group settings
   ///
@@ -2051,16 +2303,10 @@ abstract class AppLocalizations {
   /// **'Add'**
   String get add;
 
-  /// Hint text on the feature type filter dropdown in the features dashboard
-  ///
-  /// In en, this message translates to:
-  /// **'Filter by feature type'**
-  String get filterByFeatureType;
-
   /// Hint text in the features search field in the features dashboard
   ///
   /// In en, this message translates to:
-  /// **'Search features'**
+  /// **'Search by name or key'**
   String get searchFeatures;
 
   /// Button to create a new application strategy
@@ -2114,7 +2360,7 @@ abstract class AppLocalizations {
   /// Body of the delete application strategy confirmation dialog
   ///
   /// In en, this message translates to:
-  /// **'This application strategy will be deleted and unassigned from all the flags. \n\nThis cannot be undone!'**
+  /// **'It will be removed from every feature that uses it. This can\'t be undone.'**
   String get appStrategyDeleteContent;
 
   /// Snackbar after deleting an application strategy
@@ -2126,7 +2372,7 @@ abstract class AppLocalizations {
   /// Body of the delete portfolio strategy confirmation dialog
   ///
   /// In en, this message translates to:
-  /// **'This portfolio strategy will be deleted and unassigned from all the flags. \n\nThis cannot be undone!'**
+  /// **'It will be removed from every feature that uses it. This can\'t be undone.'**
   String get portfolioStrategyDeleteContent;
 
   /// Snackbar after deleting a portfolio strategy
@@ -2261,6 +2507,12 @@ abstract class AppLocalizations {
   /// **'e.g. WarehouseA, WarehouseB'**
   String get customValuesExample;
 
+  /// Helper text for the values of a rule whose condition is regex: what is typed is one regular expression, commas and all
+  ///
+  /// In en, this message translates to:
+  /// **'Add patterns one at a time, e.g. {example}'**
+  String regexValuesExample(String example);
+
   /// Label for the number value input field
   ///
   /// In en, this message translates to:
@@ -2321,18 +2573,6 @@ abstract class AppLocalizations {
   /// **'Environment order updated!'**
   String get envOrderUpdated;
 
-  /// Tooltip on the production environment badge
-  ///
-  /// In en, this message translates to:
-  /// **'Production environment'**
-  String get productionEnvironment;
-
-  /// Warning when deleting a production environment
-  ///
-  /// In en, this message translates to:
-  /// **'The environment \'{name}\' is your production environment, are you sure you wish to remove it?'**
-  String deleteProductionEnvWarning(String name);
-
   /// Snackbar after deleting an environment
   ///
   /// In en, this message translates to:
@@ -2344,18 +2584,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t delete environment {name}'**
   String envDeleteError(String name);
-
-  /// Button label and dialog title for creating a new environment
-  ///
-  /// In en, this message translates to:
-  /// **'Create new environment'**
-  String get createNewEnvironment;
-
-  /// Dialog title for editing an environment
-  ///
-  /// In en, this message translates to:
-  /// **'Edit environment'**
-  String get editEnvironment;
 
   /// Label for the environment name field
   ///
@@ -2375,12 +2603,6 @@ abstract class AppLocalizations {
   /// **'Environment name needs to be at least 2 characters long'**
   String get envNameTooShort;
 
-  /// Checkbox label for flagging an environment as production
-  ///
-  /// In en, this message translates to:
-  /// **'Mark as production environment'**
-  String get markAsProductionEnvironment;
-
   /// Snackbar after updating an environment
   ///
   /// In en, this message translates to:
@@ -2398,12 +2620,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Environment with name {name} already exists'**
   String envAlreadyExists(String name);
-
-  /// Info card on the Environments tab
-  ///
-  /// In en, this message translates to:
-  /// **'Environments can be ordered by dragging the cards below, showing the deployment promotion order to production (top to bottom). This order will be reflected on the \'Features\' dashboard. It helps your teams see their feature status per environment in the correct order.'**
-  String get environmentsInfoMessage;
 
   /// External link label for environments documentation
   ///
@@ -2477,11 +2693,17 @@ abstract class AppLocalizations {
   /// **'Unlock'**
   String get permUnlock;
 
-  /// Table column header for Change value / Retire permission
+  /// Table column header for the permission to set feature values and strategies, but not retire them
   ///
   /// In en, this message translates to:
-  /// **'Change value / Retire'**
-  String get permChangeValue;
+  /// **'Set value'**
+  String get permSetValue;
+
+  /// Table column header for the permission to retire feature values and bring them back, but not set them
+  ///
+  /// In en, this message translates to:
+  /// **'Retire'**
+  String get permRetire;
 
   /// Table column header for extended data read permission
   ///
@@ -2567,7 +2789,7 @@ abstract class AppLocalizations {
   /// **'Slack Channel Settings (per environment)'**
   String get slackChannelSettings;
 
-  /// Label for the Slack integration documentation external link
+  /// External link label for Slack integration documentation
   ///
   /// In en, this message translates to:
   /// **'Slack Integration Documentation'**
@@ -2927,18 +3149,6 @@ abstract class AppLocalizations {
   /// **'You must specify a valid url for your site'**
   String get siteUrlInvalidError;
 
-  /// Checkbox label for allowing search robots to index the site
-  ///
-  /// In en, this message translates to:
-  /// **'Allow search robots to index'**
-  String get allowSearchRobots;
-
-  /// Checkbox label for redirecting traffic with invalid Hosts header
-  ///
-  /// In en, this message translates to:
-  /// **'Redirect traffic with bad Hosts header'**
-  String get redirectBadHostsHeader;
-
   /// Checkbox label to enable Slack integration
   ///
   /// In en, this message translates to:
@@ -3058,12 +3268,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Value'**
   String get valueColumnLabel;
-
-  /// Hint text for the environment multi-select dropdown on the features data table
-  ///
-  /// In en, this message translates to:
-  /// **'Select environments to display'**
-  String get selectEnvironmentsToDisplay;
 
   /// The 'thing' label for the delete dialog for an application
   ///
@@ -3194,7 +3398,7 @@ abstract class AppLocalizations {
   /// Body text of the delete-feature confirmation dialog
   ///
   /// In en, this message translates to:
-  /// **'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\'.'**
+  /// **'You need to make sure all your code is cleaned up and can deal without this feature!\n\nThe feature will be archived. You can restore it later by turning on \'Show archived\' in Filters.'**
   String get featureDeleteContent;
 
   /// Snackbar after deleting a feature
@@ -3272,7 +3476,7 @@ abstract class AppLocalizations {
   /// Body text of the delete-feature-group confirmation dialog
   ///
   /// In en, this message translates to:
-  /// **'This action will delete a feature group and a strategy associated with it.\n\nThe features will not be deleted and remain present in your system.\n\nThis cannot be undone!'**
+  /// **'Its strategy is deleted with it. Its features are kept. This can\'t be undone.'**
   String get featureGroupDeleteContent;
 
   /// Snackbar after deleting a feature group
@@ -3302,7 +3506,7 @@ abstract class AppLocalizations {
   /// Heading on setup page 1
   ///
   /// In en, this message translates to:
-  /// **'Lets get this party started!'**
+  /// **'Let\'s get this party started!'**
   String get setupWelcomeTitle;
 
   /// Subtitle on setup page 1 explaining the super admin role
@@ -3322,6 +3526,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Next'**
   String get next;
+
+  /// Heading on setup page 2
+  ///
+  /// In en, this message translates to:
+  /// **'Set organization and a portfolio'**
+  String get setupOrganizationTitle;
+
+  /// Subtitle on setup page 2, explaining what a portfolio is for
+  ///
+  /// In en, this message translates to:
+  /// **'Nice work. Next step, before we can add an application we need a \"Portfolio\" to give your applications a home.'**
+  String get setupOrganizationMessage;
+
+  /// Label of the organization name field on setup page 2
+  ///
+  /// In en, this message translates to:
+  /// **'Organization Name'**
+  String get setupOrganizationNameLabel;
+
+  /// Hint in the organization name field on setup page 2
+  ///
+  /// In en, this message translates to:
+  /// **'The name of your organization'**
+  String get setupOrganizationNameHint;
+
+  /// Validation message when the organization name is empty on setup page 2
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter your organization\'s name'**
+  String get setupOrganizationNameRequired;
+
+  /// Hint in the portfolio field on setup page 2
+  ///
+  /// In en, this message translates to:
+  /// **'The name of your first grouping of applications'**
+  String get setupPortfolioHint;
+
+  /// Validation message when the portfolio is empty on setup page 2
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter the name of your first portfolio'**
+  String get setupPortfolioRequired;
+
+  /// Button label to go back to the previous step
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get back;
+
+  /// Button label to send what has been entered
+  ///
+  /// In en, this message translates to:
+  /// **'Submit'**
+  String get submit;
+
+  /// Tooltip of the rocket button in the app bar, which shows the application setup progress
+  ///
+  /// In en, this message translates to:
+  /// **'Open quick setup'**
+  String get openQuickSetup;
 
   /// Title of the final setup confirmation dialog
   ///
@@ -3539,10 +3803,10 @@ abstract class AppLocalizations {
   /// **'Please provide at least one value for this rule'**
   String get strategyArrayAttributeNoValues;
 
-  /// Validation: well-known enum attribute rule has invalid value
+  /// Validation: a country, device or platform rule has a value that isn't one of the choices, typed while its key was a custom one
   ///
   /// In en, this message translates to:
-  /// **'Please select a value for this rule'**
+  /// **'This rule has a value that isn\'t in its list. Remove it, and select from the list instead.'**
   String get strategyAttrInvalidWellKnownEnum;
 
   /// Validation: attribute rule is missing a value
@@ -3566,7 +3830,7 @@ abstract class AppLocalizations {
   /// Validation: a regular expression in a rule is invalid, too long, or could take exponential time
   ///
   /// In en, this message translates to:
-  /// **'This regular expression isn\'t valid in the (Java) dialect FeatureHub checks it with, or could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.'**
+  /// **'This regular expression isn\'t valid JavaScript, which is how FeatureHub reads it (so no (?i) or a++), or could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.'**
   String get strategyAttrValUnsafeRegex;
 
   /// Banner in the strategy editor when a saved strategy no longer passes validation
@@ -3728,7 +3992,7 @@ abstract class AppLocalizations {
   /// Badge in the strategy hover card for a strategy defined on the feature value itself
   ///
   /// In en, this message translates to:
-  /// **'Feature Strategy'**
+  /// **'Inline Strategy'**
   String get tooltipFeatureStrategy;
 
   /// Label for the percentage rollout section in the strategy hover card
@@ -3914,7 +4178,7 @@ abstract class AppLocalizations {
   /// Info tooltip explaining the retired feature status
   ///
   /// In en, this message translates to:
-  /// **'When feature flag is not needed any longer in your application, and ready to be removed, you can first \'retire\' this feature in a given environment to test how your application behaves. This means that the feature won\'t be visible by the SDKs, imitating the \'deleted\' state. You can uncheck the box to \'un-retire\' a feature if you change your mind as this operation is reversible. Once you retire feature values across all the environments and test that your application behaves as expected, you can delete your entire feature.'**
+  /// **'When feature flag is not needed any longer in your application, and ready to be removed, you can first \'retire\' this feature in a given environment to test how your application behaves. This means that the feature won\'t be visible by the SDKs, imitating the \'deleted\' state. You can uncheck the box to \'un-retire\' a feature if you change your mind as this operation is reversible. Both need the \'Retire\' permission in the environment. Once you retire feature values across all the environments and test that your application behaves as expected, you can delete your entire feature.'**
   String get retiredStatusInfo;
 
   /// Button to collapse the feature value change history
@@ -4475,6 +4739,870 @@ abstract class AppLocalizations {
   /// **'Page {page} of {pages}'**
   String pageOf(int page, int pages);
 
+  /// Name of the page of the signed-in person's own AI agent (MCP) connections
+  ///
+  /// In en, this message translates to:
+  /// **'AI agents'**
+  String get mcpConnections;
+
+  /// Introduction of the person's own connections page
+  ///
+  /// In en, this message translates to:
+  /// **'AI agents, including assistants such as Claude and ChatGPT and coding tools such as Claude Code and Cursor, can connect to FeatureHub through MCP and act as you, with no more access than you have. Add this address to your agent as a connector; it asks you to sign in and approve it. These are your connections: disconnect any you no longer use.'**
+  String get mcpConnectionsDescription;
+
+  /// Before the MCP address
+  ///
+  /// In en, this message translates to:
+  /// **'Address to connect to:'**
+  String get mcpAddress;
+
+  /// Name of the superuser page listing everyone's live AI agent connections
+  ///
+  /// In en, this message translates to:
+  /// **'AI agent connections'**
+  String get mcpOrganizationConnections;
+
+  /// Introduction of the superuser page
+  ///
+  /// In en, this message translates to:
+  /// **'Every AI agent connected to FeatureHub at the moment, and whose it is. Disconnecting one ends it straight away; the person can connect again if they still may.'**
+  String get mcpOrganizationConnectionsDescription;
+
+  /// Shown instead of an empty table
+  ///
+  /// In en, this message translates to:
+  /// **'No AI agents are connected.'**
+  String get mcpNoConnections;
+
+  /// Column: the agent's name and where it sends its sign-in
+  ///
+  /// In en, this message translates to:
+  /// **'Agent'**
+  String get mcpAgent;
+
+  /// Column: whose connection it is
+  ///
+  /// In en, this message translates to:
+  /// **'Person'**
+  String get mcpPerson;
+
+  /// Column: read only, or read and change
+  ///
+  /// In en, this message translates to:
+  /// **'Access'**
+  String get mcpAccess;
+
+  /// Column: when it connected
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get mcpConnected;
+
+  /// Column: when the person must sign in again, or when it ended
+  ///
+  /// In en, this message translates to:
+  /// **'Ends'**
+  String get mcpEnds;
+
+  /// An agent's name when it is only what the agent calls itself
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (name not verified)'**
+  String mcpNameUnverified(String name);
+
+  /// Under an agent's name when its sign-in doesn't go back to a verified https site
+  ///
+  /// In en, this message translates to:
+  /// **'(site not verified)'**
+  String get mcpUnverified;
+
+  /// An access level
+  ///
+  /// In en, this message translates to:
+  /// **'Read only'**
+  String get mcpReadOnly;
+
+  /// An access level
+  ///
+  /// In en, this message translates to:
+  /// **'Read and change'**
+  String get mcpReadAndChange;
+
+  /// In the ends column
+  ///
+  /// In en, this message translates to:
+  /// **'Ended {time}: {reason}'**
+  String mcpEndedOn(String time, String reason);
+
+  /// Why a connection ended
+  ///
+  /// In en, this message translates to:
+  /// **'disconnected'**
+  String get mcpEndDisconnected;
+
+  /// Why a connection ended
+  ///
+  /// In en, this message translates to:
+  /// **'expired'**
+  String get mcpEndExpired;
+
+  /// Why a connection ended: settings or groups changed
+  ///
+  /// In en, this message translates to:
+  /// **'no longer allowed'**
+  String get mcpEndPolicy;
+
+  /// Why a connection ended
+  ///
+  /// In en, this message translates to:
+  /// **'person deactivated'**
+  String get mcpEndUserDisabled;
+
+  /// Why a connection ended: an old refresh token was used, so it may have been stolen
+  ///
+  /// In en, this message translates to:
+  /// **'token reused'**
+  String get mcpEndRefreshReused;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get mcpDisconnect;
+
+  /// Tooltip of a row's button and title of the confirmation
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect {name}?'**
+  String mcpDisconnectNamed(String name);
+
+  /// Confirmation text
+  ///
+  /// In en, this message translates to:
+  /// **'The agent is refused from its next request, and must be connected again to be used.'**
+  String get mcpDisconnectWarning;
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnected'**
+  String get mcpDisconnected;
+
+  /// System configuration section
+  ///
+  /// In en, this message translates to:
+  /// **'AI agents (MCP)'**
+  String get mcpConfigurationTitle;
+
+  /// System configuration section subtitle
+  ///
+  /// In en, this message translates to:
+  /// **'Who may connect AI agents, which ones, and what they may do'**
+  String get mcpConfigurationSubtitle;
+
+  /// Setting
+  ///
+  /// In en, this message translates to:
+  /// **'Who may connect an AI agent'**
+  String get mcpWhoMayConnect;
+
+  /// A choice of who may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody'**
+  String get mcpAccessNone;
+
+  /// A choice of who may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone'**
+  String get mcpAccessEveryone;
+
+  /// A choice of who may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Members of chosen groups'**
+  String get mcpAccessGroups;
+
+  /// Setting: an ISO-8601 duration
+  ///
+  /// In en, this message translates to:
+  /// **'People sign in again after'**
+  String get mcpSessionLength;
+
+  /// Setting: an ISO-8601 duration
+  ///
+  /// In en, this message translates to:
+  /// **'Each access token lasts'**
+  String get mcpAccessTokenLength;
+
+  /// Setting
+  ///
+  /// In en, this message translates to:
+  /// **'Which AI agents may connect'**
+  String get mcpWhichAgents;
+
+  /// A choice of which agents
+  ///
+  /// In en, this message translates to:
+  /// **'Any'**
+  String get mcpClientsAny;
+
+  /// A choice of which agents
+  ///
+  /// In en, this message translates to:
+  /// **'Only those listed'**
+  String get mcpClientsAllowlist;
+
+  /// Heading of the section on who may connect an AI agent
+  ///
+  /// In en, this message translates to:
+  /// **'Who may connect'**
+  String get mcpWhoMayConnectTitle;
+
+  /// Explains whose access an AI agent has
+  ///
+  /// In en, this message translates to:
+  /// **'An agent acts as the person who connects it, and never with more access than they have.'**
+  String get mcpWhoMayConnectHelp;
+
+  /// Shown while nobody may connect an AI agent
+  ///
+  /// In en, this message translates to:
+  /// **'AI agents can\'t connect. Choose who may connect to set what agents can do. Any choices you made before are kept.'**
+  String get mcpAccessNoneHelp;
+
+  /// Shown while everyone may connect an AI agent
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone who can sign in to FeatureHub may connect an agent.'**
+  String get mcpAccessEveryoneHelp;
+
+  /// Hint of the list that adds a group whose members may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Add a group'**
+  String get mcpAddAGroup;
+
+  /// Heading of the section on what AI agents can do
+  ///
+  /// In en, this message translates to:
+  /// **'What agents can do'**
+  String get mcpWhatTheyCanDo;
+
+  /// Explains what AI agents can do
+  ///
+  /// In en, this message translates to:
+  /// **'The most any agent may do. People still need permission themselves, and each environment\'s policy says whether agents can make changes in it. Changes also apply to agents already connected.'**
+  String get mcpWhatTheyCanDoHelp;
+
+  /// What every connected AI agent can do: read
+  ///
+  /// In en, this message translates to:
+  /// **'Look things up'**
+  String get mcpLookThingsUp;
+
+  /// Help under looking things up
+  ///
+  /// In en, this message translates to:
+  /// **'Every agent can do this, and only sees what the person can see in FeatureHub.'**
+  String get mcpLookThingsUpHelp;
+
+  /// Beside something AI agents can always do
+  ///
+  /// In en, this message translates to:
+  /// **'Always on'**
+  String get mcpAlwaysOn;
+
+  /// Opens the list of what AI agents can read
+  ///
+  /// In en, this message translates to:
+  /// **'What this includes'**
+  String get mcpLookThingsUpIncludes;
+
+  /// One of the things AI agents can read
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolios, applications, environments and features'**
+  String get mcpReadsStructure;
+
+  /// One of the things AI agents can read
+  ///
+  /// In en, this message translates to:
+  /// **'A feature\'s value and strategies in each environment'**
+  String get mcpReadsValues;
+
+  /// One of the things AI agents can read
+  ///
+  /// In en, this message translates to:
+  /// **'Who changed a feature\'s value, and when'**
+  String get mcpReadsHistory;
+
+  /// One of the things AI agents can read
+  ///
+  /// In en, this message translates to:
+  /// **'What the person may do in an application'**
+  String get mcpReadsPermissions;
+
+  /// Turns every kind of change AI agents can make on or off
+  ///
+  /// In en, this message translates to:
+  /// **'Make changes'**
+  String get mcpMakeChanges;
+
+  /// Help under making changes
+  ///
+  /// In en, this message translates to:
+  /// **'Only for people whose agent has read and change access.'**
+  String get mcpMakeChangesHelp;
+
+  /// Every kind of change is on
+  ///
+  /// In en, this message translates to:
+  /// **'All on'**
+  String get mcpAllOn;
+
+  /// No kind of change is on
+  ///
+  /// In en, this message translates to:
+  /// **'All off'**
+  String get mcpAllOff;
+
+  /// How many kinds of change are on
+  ///
+  /// In en, this message translates to:
+  /// **'{on} of {total} on'**
+  String mcpSomeOn(int on, int total);
+
+  /// Shown when every kind of change is off
+  ///
+  /// In en, this message translates to:
+  /// **'Agents can\'t change anything, even with read and change access.'**
+  String get mcpNoChanges;
+
+  /// Heading for skills that change a feature in one environment
+  ///
+  /// In en, this message translates to:
+  /// **'In one environment'**
+  String get mcpSkillsInEnvironment;
+
+  /// Heading for skills that change a feature everywhere in its application
+  ///
+  /// In en, this message translates to:
+  /// **'Across an application'**
+  String get mcpSkillsInApplication;
+
+  /// A skill: setting a feature's value
+  ///
+  /// In en, this message translates to:
+  /// **'Set feature values'**
+  String get mcpSkillFeatureValues;
+
+  /// Help under the feature values skill
+  ///
+  /// In en, this message translates to:
+  /// **'Turn a feature on or off, or change its value. Locked values can\'t be changed.'**
+  String get mcpSkillFeatureValuesHelp;
+
+  /// A skill: retiring a feature
+  ///
+  /// In en, this message translates to:
+  /// **'Retire features and bring them back'**
+  String get mcpSkillRetireFeatures;
+
+  /// Help under the retire features skill
+  ///
+  /// In en, this message translates to:
+  /// **'Only in the chosen environment. The feature\'s value stays as it is.'**
+  String get mcpSkillRetireFeaturesHelp;
+
+  /// A skill: creating a feature
+  ///
+  /// In en, this message translates to:
+  /// **'Create features'**
+  String get mcpSkillCreateFeatures;
+
+  /// Help under the create features skill
+  ///
+  /// In en, this message translates to:
+  /// **'A new feature gets its starting value in every environment, production included.'**
+  String get mcpSkillCreateFeaturesHelp;
+
+  /// A skill: changing a feature's name or description
+  ///
+  /// In en, this message translates to:
+  /// **'Edit feature names and descriptions'**
+  String get mcpSkillFeatureDetails;
+
+  /// Help under the feature details skill
+  ///
+  /// In en, this message translates to:
+  /// **'Keys and types can\'t be changed.'**
+  String get mcpSkillFeatureDetailsHelp;
+
+  /// Heading of the section on which AI agents may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Which agents'**
+  String get mcpWhichAgentsTitle;
+
+  /// Explains which AI agents may connect
+  ///
+  /// In en, this message translates to:
+  /// **'Allow any agent, or only ones you trust.'**
+  String get mcpWhichAgentsHelp;
+
+  /// Heading of the section on how long connections last
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in again'**
+  String get mcpSigningIn;
+
+  /// Explains how long connections last
+  ///
+  /// In en, this message translates to:
+  /// **'A shorter time also applies to agents already connected.'**
+  String get mcpSigningInHelp;
+
+  /// The length of time a connection lasts can't be saved
+  ///
+  /// In en, this message translates to:
+  /// **'Enter from 5 minutes to 30 days'**
+  String get mcpSessionLengthInvalid;
+
+  /// Opens settings few people need
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced'**
+  String get mcpAdvanced;
+
+  /// The length of time an access token lasts can't be saved
+  ///
+  /// In en, this message translates to:
+  /// **'Enter from 5 minutes to 24 hours'**
+  String get mcpAccessTokenLengthInvalid;
+
+  /// Help under how long an access token lasts
+  ///
+  /// In en, this message translates to:
+  /// **'Agents renew it by themselves.'**
+  String get mcpAccessTokenHelp;
+
+  /// A unit of time
+  ///
+  /// In en, this message translates to:
+  /// **'minutes'**
+  String get mcpMinutes;
+
+  /// A unit of time
+  ///
+  /// In en, this message translates to:
+  /// **'hours'**
+  String get mcpHours;
+
+  /// A unit of time
+  ///
+  /// In en, this message translates to:
+  /// **'days'**
+  String get mcpDays;
+
+  /// Undoes changes that haven't been saved
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get mcpDiscard;
+
+  /// Beside the save button
+  ///
+  /// In en, this message translates to:
+  /// **'You have unsaved changes'**
+  String get mcpUnsavedChanges;
+
+  /// Beside the save button
+  ///
+  /// In en, this message translates to:
+  /// **'No unsaved changes'**
+  String get mcpNoUnsavedChanges;
+
+  /// Setting
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed agents'**
+  String get mcpAllowedClients;
+
+  /// Help under the allowed agents
+  ///
+  /// In en, this message translates to:
+  /// **'One per line: the site an agent signs in through (such as claude.ai), or the https address of its metadata document'**
+  String get mcpAllowedClientsHelp;
+
+  /// Setting: a switch shown with the allowed agents
+  ///
+  /// In en, this message translates to:
+  /// **'Also allow agents on people\'s own computers'**
+  String get mcpAllowLocalClients;
+
+  /// Help under the switch
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop and editor agents that receive access at localhost or a loopback address, such as Claude Code. FeatureHub can\'t confirm which program these are, so they can\'t be listed one by one. App links are trusted below.'**
+  String get mcpAllowLocalClientsHelp;
+
+  /// Setting: the app-link schemes (such as cursor) whose links may receive access
+  ///
+  /// In en, this message translates to:
+  /// **'Trusted app links'**
+  String get mcpTrustedAppSchemes;
+
+  /// Help under the trusted app links
+  ///
+  /// In en, this message translates to:
+  /// **'One per line: the scheme of an app link that may receive access, such as cursor. FeatureHub can\'t confirm which app opens a link, and a browser\'s own links (such as x-safari-https or googlechromes) pass access on to a website, so only list apps you trust.'**
+  String get mcpTrustedAppSchemesHelp;
+
+  /// Shown when a trusted app link isn't a scheme
+  ///
+  /// In en, this message translates to:
+  /// **'Each line must be an app link\'s scheme alone, such as cursor: not http or https'**
+  String get mcpTrustedAppSchemesInvalid;
+
+  /// A skill: setting the value a strategy serves
+  ///
+  /// In en, this message translates to:
+  /// **'Set the value a strategy serves'**
+  String get mcpSkillStrategyValues;
+
+  /// Help under the strategy values skill
+  ///
+  /// In en, this message translates to:
+  /// **'Only for strategies the feature already has, and the application and portfolio strategies linked to it. Their rules, order and percentages stay as they are.'**
+  String get mcpSkillStrategyValuesHelp;
+
+  /// Explains the access groups
+  ///
+  /// In en, this message translates to:
+  /// **'Members of these groups may connect AI agents. Someone in several gets the most access any of them gives, and never more than they have themselves.'**
+  String get mcpAccessGroupsDescription;
+
+  /// Shown instead of the list
+  ///
+  /// In en, this message translates to:
+  /// **'No groups are chosen, so nobody can connect.'**
+  String get mcpNoAccessGroups;
+
+  /// Tooltip
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get mcpRemoveGroup;
+
+  /// Under Save groups, when saving failed
+  ///
+  /// In en, this message translates to:
+  /// **'The groups couldn\'t be saved. Try again.'**
+  String get mcpAccessGroupsSaveFailed;
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Groups that may connect AI agents saved'**
+  String get mcpAccessGroupsSaved;
+
+  /// Menu item for the SCIM page
+  ///
+  /// In en, this message translates to:
+  /// **'User provisioning'**
+  String get scimMenu;
+
+  /// Title of the SCIM page
+  ///
+  /// In en, this message translates to:
+  /// **'User provisioning (SCIM)'**
+  String get scimTitle;
+
+  /// Introduction of the SCIM page
+  ///
+  /// In en, this message translates to:
+  /// **'Let your identity provider (such as Okta or Microsoft Entra ID) add, update and deactivate the people who may sign in, and push its groups, which you map to FeatureHub groups.'**
+  String get scimDescription;
+
+  /// Link to the docs
+  ///
+  /// In en, this message translates to:
+  /// **'SCIM documentation'**
+  String get scimDocumentation;
+
+  /// Heading
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get scimSettings;
+
+  /// Switch
+  ///
+  /// In en, this message translates to:
+  /// **'SCIM is on'**
+  String get scimEnabled;
+
+  /// Under the switch
+  ///
+  /// In en, this message translates to:
+  /// **'While off, every SCIM request is refused. Tokens are kept.'**
+  String get scimEnabledHelp;
+
+  /// Field label
+  ///
+  /// In en, this message translates to:
+  /// **'Seat cap'**
+  String get scimSeatCap;
+
+  /// Under the field
+  ///
+  /// In en, this message translates to:
+  /// **'The most active people and admin service accounts SCIM may bring you to. Empty for no cap.'**
+  String get scimSeatCapHelp;
+
+  /// Validation error
+  ///
+  /// In en, this message translates to:
+  /// **'A whole number of at least 1, or empty'**
+  String get scimSeatCapInvalid;
+
+  /// Switch
+  ///
+  /// In en, this message translates to:
+  /// **'Allow mapping to the superuser group'**
+  String get scimAllowSuperuser;
+
+  /// Under the switch
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity provider would decide who is a superuser: anyone who can change its groups could make themselves one.'**
+  String get scimAllowSuperuserHelp;
+
+  /// Switch
+  ///
+  /// In en, this message translates to:
+  /// **'Allow mapping to portfolio administrator groups'**
+  String get scimAllowPortfolioAdmin;
+
+  /// Under the switch
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity provider would decide who administers each portfolio.'**
+  String get scimAllowPortfolioAdminHelp;
+
+  /// Switch: whether SCIM may change a superuser's email address
+  ///
+  /// In en, this message translates to:
+  /// **'Allow changing a superuser\'s email address'**
+  String get scimAllowSuperuserEmail;
+
+  /// Under the switch
+  ///
+  /// In en, this message translates to:
+  /// **'A superuser signs in with their email address, so anyone who can change it in your identity provider could take over their account. While off, the identity provider\'s change is refused.'**
+  String get scimAllowSuperuserEmailHelp;
+
+  /// Error when saving
+  ///
+  /// In en, this message translates to:
+  /// **'Directory groups are still mapped to administrator groups: remove those mappings before turning this off.'**
+  String get scimSwitchStillNeeded;
+
+  /// Error when saving settings another superuser changed meanwhile
+  ///
+  /// In en, this message translates to:
+  /// **'Someone else changed these settings since this page was loaded. Refresh the page and make your change again.'**
+  String get scimSettingsChangedElsewhere;
+
+  /// Heading
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting your identity provider'**
+  String get scimConnection;
+
+  /// Under the heading
+  ///
+  /// In en, this message translates to:
+  /// **'Give your identity provider this address and a token, as a bearer token.'**
+  String get scimConnectionHelp;
+
+  /// Label
+  ///
+  /// In en, this message translates to:
+  /// **'SCIM base URL'**
+  String get scimBaseUrl;
+
+  /// Seat usage
+  ///
+  /// In en, this message translates to:
+  /// **'{active} of {cap, plural, =1{1 seat} other{{cap} seats}} in use'**
+  String scimSeats(int active, int cap);
+
+  /// Seat usage
+  ///
+  /// In en, this message translates to:
+  /// **'{active, plural, =1{1 seat in use, no cap} other{{active} seats in use, no cap}}'**
+  String scimSeatsNoCap(int active);
+
+  /// Heading
+  ///
+  /// In en, this message translates to:
+  /// **'SCIM tokens'**
+  String get scimTokens;
+
+  /// Under the heading
+  ///
+  /// In en, this message translates to:
+  /// **'At most two can be active, so you can replace a token without an outage. A token\'s value is shown once, when it is created.'**
+  String get scimTokensHelp;
+
+  /// Button and dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Create SCIM token'**
+  String get scimCreateToken;
+
+  /// Under the field
+  ///
+  /// In en, this message translates to:
+  /// **'Which identity provider uses it, such as Okta'**
+  String get scimTokenNameHelp;
+
+  /// Empty list
+  ///
+  /// In en, this message translates to:
+  /// **'No SCIM tokens yet.'**
+  String get scimNoTokens;
+
+  /// Column
+  ///
+  /// In en, this message translates to:
+  /// **'Starts with'**
+  String get scimTokenHint;
+
+  /// Column
+  ///
+  /// In en, this message translates to:
+  /// **'Created'**
+  String get scimTokenCreated;
+
+  /// Column
+  ///
+  /// In en, this message translates to:
+  /// **'Last used'**
+  String get scimTokenLastUsed;
+
+  /// Cell
+  ///
+  /// In en, this message translates to:
+  /// **'Never'**
+  String get scimTokenNeverUsed;
+
+  /// Heading
+  ///
+  /// In en, this message translates to:
+  /// **'Directory groups'**
+  String get scimDirectoryGroups;
+
+  /// Under the heading
+  ///
+  /// In en, this message translates to:
+  /// **'The groups your identity provider has pushed. A directory group gives no access until you map it: its members are then in the FeatureHub groups it is mapped to, for as long as they are in it.'**
+  String get scimDirectoryGroupsHelp;
+
+  /// Search field
+  ///
+  /// In en, this message translates to:
+  /// **'Find a directory group'**
+  String get scimDirectoryGroupFilter;
+
+  /// Empty list
+  ///
+  /// In en, this message translates to:
+  /// **'No directory groups. Assign groups to FeatureHub in your identity provider to see them here.'**
+  String get scimNoDirectoryGroups;
+
+  /// Members of a directory group
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 member} other{{count} members}}'**
+  String scimMemberCount(int count);
+
+  /// Under a directory group
+  ///
+  /// In en, this message translates to:
+  /// **'Not mapped: gives no access'**
+  String get scimNotMapped;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Map'**
+  String get scimEditMappings;
+
+  /// Dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Map {name} to FeatureHub groups'**
+  String scimMapTitle(String name);
+
+  /// Dialog text
+  ///
+  /// In en, this message translates to:
+  /// **'Its members join the groups you tick, and leave the ones you untick unless an admin added them or another directory group puts them there.'**
+  String get scimMapHelp;
+
+  /// Search field
+  ///
+  /// In en, this message translates to:
+  /// **'Find a group or portfolio'**
+  String get scimMapFilter;
+
+  /// Under the superuser group
+  ///
+  /// In en, this message translates to:
+  /// **'Members become superusers'**
+  String get scimSuperuserGroupWarning;
+
+  /// Under a portfolio admin group
+  ///
+  /// In en, this message translates to:
+  /// **'Members administer this portfolio'**
+  String get scimPortfolioAdminGroupWarning;
+
+  /// Under a group whose members manage the portfolio's group members
+  ///
+  /// In en, this message translates to:
+  /// **'Members can add anyone to this portfolio\'s admin group'**
+  String get scimMemberManagerGroupWarning;
+
+  /// Under an admin group that can't be ticked
+  ///
+  /// In en, this message translates to:
+  /// **'Needs {setting} to be on'**
+  String scimNeedsSwitch(String setting);
+
+  /// Snackbar
+  ///
+  /// In en, this message translates to:
+  /// **'Mappings for {name} saved'**
+  String scimMappingsSaved(String name);
+
+  /// Error when saving a directory group's mappings another superuser changed meanwhile
+  ///
+  /// In en, this message translates to:
+  /// **'Someone else changed this directory group\'s mappings since you opened it. Close this, refresh the page and make your change again.'**
+  String get scimMappingsChangedElsewhere;
+
+  /// Error
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to load the groups'**
+  String get unableToLoadGroups;
+
   /// Label beside a token moved from before admin service account tokens were personal access tokens
   ///
   /// In en, this message translates to:
@@ -4582,14 +5710,4808 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The token \"{name}\" ({hint}) of Admin Service Account {owner} expires on {date}. Before then, create a new token, switch whatever uses the old one over to it, then revoke the old one.'**
   String notificationServiceAccountTokenExpiring(
-      String owner, String name, String hint, String date);
+    String owner,
+    String name,
+    String hint,
+    String date,
+  );
 
   /// An admin service account's token has expired
   ///
   /// In en, this message translates to:
   /// **'The token \"{name}\" ({hint}) of Admin Service Account {owner} expired on {date}. Create a new token, switch whatever used the old one over to it, then revoke the old one.'**
   String notificationServiceAccountTokenExpired(
-      String owner, String name, String hint, String date);
+    String owner,
+    String name,
+    String hint,
+    String date,
+  );
+
+  /// Shown in the notifications list when View has nothing to go to
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be opened. What it is about may have been deleted, or you may no longer have access to it.'**
+  String get notificationViewFailed;
+
+  /// Shown in the notifications list when what View goes to couldn't be loaded, such as when the server didn't answer
+  ///
+  /// In en, this message translates to:
+  /// **'This couldn\'t be opened just now. Try again.'**
+  String get notificationViewTryAgain;
+
+  /// A scheduled rollout made its first change
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout \"{name}\" in {environment} has started.'**
+  String notificationRolloutStarted(String name, String environment);
+
+  /// A scheduled rollout made its last change
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout \"{name}\" in {environment} has finished.'**
+  String notificationRolloutCompleted(String name, String environment);
+
+  /// The person given a scheduled rollout lacks a permission it needs
+  ///
+  /// In en, this message translates to:
+  /// **'You were given scheduled rollout \"{name}\" in {environment}, but you don\'t have every permission it needs. Open it to see what is missing.'**
+  String notificationRolloutOwnerPermissions(String name, String environment);
+
+  /// The person given a scheduled rollout lacks a permission it needs, and it will pause
+  ///
+  /// In en, this message translates to:
+  /// **'You were given scheduled rollout \"{name}\" in {environment}, but you don\'t have every permission it needs, so it will pause. Open it to see what is missing.'**
+  String notificationRolloutOwnerPermissionsPause(
+    String name,
+    String environment,
+  );
+
+  /// A problem with a scheduled rollout: problem is one of the rollout problem messages
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout \"{name}\" in {environment}: {problem}'**
+  String notificationRolloutProblem(
+    String name,
+    String environment,
+    String problem,
+  );
+
+  /// A problem with a scheduled rollout, said without the strategy's name
+  ///
+  /// In en, this message translates to:
+  /// **'A strategy or feature group it changes is no longer on {feature}, so it isn\'t being changed.'**
+  String notificationRolloutTargetGone(String feature);
+
+  /// Button that copies the address of the page showing a feature value
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get copyLink;
+
+  /// Shown beside the copy link button once the link has been copied
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied'**
+  String get linkCopied;
+
+  /// Button that puts a feature value back to what is saved
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get discardChanges;
+
+  /// Title of the question asked when leaving a page with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Leave without saving?'**
+  String get leaveUnsavedTitle;
+
+  /// Asked when leaving the feature value page with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Your changes to {feature} in {environment} have not been saved.'**
+  String leaveUnsavedMessage(String feature, String environment);
+
+  /// Button that stays on the page with unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get stayOnPage;
+
+  /// Button that leaves the page and loses the unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get leavePage;
+
+  /// Shown when the link to a feature value leads nowhere
+  ///
+  /// In en, this message translates to:
+  /// **'This feature value could not be found. The feature, application or environment may have been removed or renamed, or you may not have access to it.'**
+  String get featureValueNotFound;
+
+  /// Link from the feature value page to the features page
+  ///
+  /// In en, this message translates to:
+  /// **'Back to features'**
+  String get backToFeatures;
+
+  /// Label of the group of buttons that choose which environment a feature value is shown for
+  ///
+  /// In en, this message translates to:
+  /// **'Environment'**
+  String get chooseEnvironment;
+
+  /// Banner on the feature value page when the value is locked
+  ///
+  /// In en, this message translates to:
+  /// **'This value is locked, so it cannot be changed until someone unlocks it.'**
+  String get lockedValueBanner;
+
+  /// Shown in the features table for an environment the person has no access to
+  ///
+  /// In en, this message translates to:
+  /// **'No access'**
+  String get noAccess;
+
+  /// Tag on a retired feature value in the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Retired'**
+  String get featureRetired;
+
+  /// Tooltip of the lock on a locked feature value in the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get featureLocked;
+
+  /// Button in the features table that shows or hides the strategies of a value
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 strategy} other{{count} strategies}}'**
+  String strategyCount(int count);
+
+  /// Label of the legend explaining the letters that mark each kind of strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Strategies'**
+  String get strategiesLegend;
+
+  /// Legend: a strategy of the feature value itself
+  ///
+  /// In en, this message translates to:
+  /// **'Inline'**
+  String get strategyKindCustom;
+
+  /// Legend: a feature group strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Feature group'**
+  String get strategyKindGroup;
+
+  /// Legend: an application strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Application'**
+  String get strategyKindApplication;
+
+  /// Legend: a portfolio strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio'**
+  String get strategyKindPortfolio;
+
+  /// Which of the features the table is showing
+  ///
+  /// In en, this message translates to:
+  /// **'Showing {from}–{to} of {total, plural, =1{1 feature} other{{total} features}}'**
+  String showingFeatures(int from, int to, int total);
+
+  /// Label of the switch between compact and comfortable rows
+  ///
+  /// In en, this message translates to:
+  /// **'Row density'**
+  String get densityLabel;
+
+  /// Rows of the features table that count strategies rather than list them
+  ///
+  /// In en, this message translates to:
+  /// **'Compact'**
+  String get densityCompact;
+
+  /// Rows of the features table that list every strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Comfortable'**
+  String get densityComfortable;
+
+  /// Removable chip for the search the features table is narrowed to
+  ///
+  /// In en, this message translates to:
+  /// **'Search: {term}'**
+  String filterChipSearch(String term);
+
+  /// Removable chip for a feature type the features table is narrowed to
+  ///
+  /// In en, this message translates to:
+  /// **'Type: {type}'**
+  String filterChipType(String type);
+
+  /// Removable chip for a feature filter the features table is narrowed to
+  ///
+  /// In en, this message translates to:
+  /// **'Feature filter: {name}'**
+  String filterChipFilter(String name);
+
+  /// Button on a chip that removes that filter
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String removeFilterNamed(String name);
+
+  /// Button that removes the search and every filter from the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get clearAllFilters;
+
+  /// Button on the header of the feature column
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by key, Z to A'**
+  String get sortFeaturesDescending;
+
+  /// Button on the header of the feature column
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by key, A to Z'**
+  String get sortFeaturesAscending;
+
+  /// Action button to hide an encrypted value that is shown in the table
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get hideAction;
+
+  /// Error on an empty name in a table of names and values
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a name'**
+  String get tableNameRequired;
+
+  /// Error on a name in a table that is the same as another
+  ///
+  /// In en, this message translates to:
+  /// **'This name is already used'**
+  String get tableNameRepeated;
+
+  /// Shown when the link to a feature value is for an environment the feature has no value in
+  ///
+  /// In en, this message translates to:
+  /// **'This feature has no value in this environment.'**
+  String get featureValueNotSet;
+
+  /// Above the environments of a feature value, each of which shows its default value
+  ///
+  /// In en, this message translates to:
+  /// **'Default value in each environment'**
+  String get defaultValuePerEnvironment;
+
+  /// Label of the value a strategy serves, in its hover card
+  ///
+  /// In en, this message translates to:
+  /// **'Value'**
+  String get tooltipValue;
+
+  /// In the feature filter list of the features table, when there are none
+  ///
+  /// In en, this message translates to:
+  /// **'No feature filters are available in this portfolio yet.'**
+  String get noFeatureFiltersYet;
+
+  /// Link to the page where feature filters are created
+  ///
+  /// In en, this message translates to:
+  /// **'Set up feature filters'**
+  String get setUpFeatureFilters;
+
+  /// Shown when there are no feature filters, to someone who can not create them
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a portfolio administrator to set them up.'**
+  String get askForFeatureFilters;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled Rollouts'**
+  String get scheduledRollouts;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Change feature values at set times, one step after another.'**
+  String get rolloutIntro;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'New scheduled rollout'**
+  String get rolloutNew;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Edit scheduled rollout'**
+  String get rolloutEditTitle;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'There are no scheduled rollouts in this environment.'**
+  String get rolloutNone;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Show archived'**
+  String get rolloutShowArchived;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Draft'**
+  String get rolloutStatusDraft;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled'**
+  String get rolloutStatusScheduled;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get rolloutStatusRunning;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get rolloutStatusPaused;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Stepping back'**
+  String get rolloutStatusSteppingBack;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Step back incomplete'**
+  String get rolloutStatusStepBackIncomplete;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get rolloutStatusCompleted;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get rolloutStatusCancelled;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Archived'**
+  String get rolloutStatusArchived;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Next change: {at}'**
+  String rolloutNextAt(String at);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Owner: {name}'**
+  String rolloutOwnedBy(String name);
+
+  /// Button that makes someone the owner of a scheduled rollout whose owner is no longer active
+  ///
+  /// In en, this message translates to:
+  /// **'Take ownership'**
+  String get rolloutTakeOwnership;
+
+  /// What taking ownership of a scheduled rollout does. The owner is a name, or “its owner”
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout becomes yours, as {owner} is no longer active. You choose who else can edit it. You need the permissions to make its changes. Its editors stay as they are.'**
+  String rolloutTakeOwnershipHelp(String owner);
+
+  /// Button that makes a scheduled rollout's changes be made in the name of the person pressing it, instead of whoever enabled it
+  ///
+  /// In en, this message translates to:
+  /// **'Take over'**
+  String get rolloutTakeOver;
+
+  /// What taking over a scheduled rollout from whoever enabled it does. The enabler is a name, or “whoever enabled it”
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout\'s changes can\'t be made in the name of {enabler} any more. They will be made in your name instead, with your permissions. This rollout stays paused until someone resumes it.'**
+  String rolloutTakeOverHelp(String enabler);
+
+  /// Menu entry, title and button that give a scheduled rollout to another person
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer ownership'**
+  String get rolloutTransfer;
+
+  /// What transferring a scheduled rollout does
+  ///
+  /// In en, this message translates to:
+  /// **'The new owner can edit this rollout and choose its editors.'**
+  String get rolloutTransferHelp;
+
+  /// Follows what transferring a scheduled rollout does, when it is enabled
+  ///
+  /// In en, this message translates to:
+  /// **'It stays enabled, and its changes are still made in the name of {enabler}, who enabled it.'**
+  String rolloutTransferStaysEnabled(String enabler);
+
+  /// Shown to the owner of a scheduled rollout who is about to give it away
+  ///
+  /// In en, this message translates to:
+  /// **'You won\'t be able to edit it afterwards, unless the new owner adds you as an editor.'**
+  String get rolloutTransferLosesEdit;
+
+  /// Label of who a scheduled rollout is given to, and of the field that finds them
+  ///
+  /// In en, this message translates to:
+  /// **'New owner'**
+  String get rolloutNewOwner;
+
+  /// What screen readers say for the Change button beside the person chosen as the new owner
+  ///
+  /// In en, this message translates to:
+  /// **'Choose someone else'**
+  String get rolloutChooseAnother;
+
+  /// Button that takes away the person chosen as the new owner, to choose another
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get rolloutChangePerson;
+
+  /// Heading of the editors that a scheduled rollout can be given to, under a field that finds others
+  ///
+  /// In en, this message translates to:
+  /// **'Current editors'**
+  String get rolloutCurrentEditors;
+
+  /// Shown while the server says what the chosen new owner lacks
+  ///
+  /// In en, this message translates to:
+  /// **'Checking {name}\'s permissions…'**
+  String rolloutTransferChecking(String name);
+
+  /// Shown before a scheduled rollout is given to someone
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has every permission this rollout needs in {environment}'**
+  String rolloutTransferReady(String name, String environment);
+
+  /// Title of a warning before a scheduled rollout is given to someone. The permissions follow
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{name} is missing 1 permission in {environment}} other{{name} is missing {count} permissions in {environment}}}'**
+  String rolloutTransferLacks(int count, String name, String environment);
+
+  /// Follows the permissions that the chosen new owner lacks
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{You can still transfer this rollout. Until {name} has it, {name} can\'t enable it, change it while it is enabled, or take it over if it pauses.} other{You can still transfer this rollout. Until {name} has them, {name} can\'t enable it, change it while it is enabled, or take it over if it pauses.}}'**
+  String rolloutTransferLacksHelp(int count, String name);
+
+  /// Title of a warning before a scheduled rollout is given to someone. The reason follows
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout will pause at its next change, whoever owns it'**
+  String get rolloutTransferWillPause;
+
+  /// Why a scheduled rollout is going to pause. The permissions follow
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{enabler} enabled it, and is missing a permission in {environment}:} other{{enabler} enabled it, and is missing {count} permissions in {environment}:}}'**
+  String rolloutTransferEnablerLacks(
+    int count,
+    String enabler,
+    String environment,
+  );
+
+  /// Why a scheduled rollout is going to pause
+  ///
+  /// In en, this message translates to:
+  /// **'{enabler}, who enabled it, is no longer active.'**
+  String rolloutTransferEnablerGone(String enabler);
+
+  /// Title: it is not known what the chosen new owner lacks
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check {name}\'s permissions'**
+  String rolloutTransferUnchecked(String name);
+
+  /// It is not known what the chosen new owner lacks
+  ///
+  /// In en, this message translates to:
+  /// **'You can still transfer this rollout. {name} is told if any are missing.'**
+  String rolloutTransferUncheckedHelp(String name);
+
+  /// Button that checks the permissions of the chosen new owner again
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get rolloutTryAgain;
+
+  /// Title: the reason, in the words of the server, follows
+  ///
+  /// In en, this message translates to:
+  /// **'{name} can\'t be the new owner'**
+  String rolloutTransferCannot(String name);
+
+  /// Title: the reason, in the words of the server, follows
+  ///
+  /// In en, this message translates to:
+  /// **'Ownership wasn\'t transferred'**
+  String get rolloutTransferFailed;
+
+  /// The Transfer ownership button while it is being done
+  ///
+  /// In en, this message translates to:
+  /// **'Transferring…'**
+  String get rolloutTransferring;
+
+  /// A scheduled rollout has been given to someone
+  ///
+  /// In en, this message translates to:
+  /// **'{name} now owns {rollout}'**
+  String rolloutTransferred(String name, String rollout);
+
+  /// Menu entry and title of the people who may edit a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Editors'**
+  String get rolloutEditors;
+
+  /// Explains what an editor of a scheduled rollout can do
+  ///
+  /// In en, this message translates to:
+  /// **'Editors can change, pause and step back this rollout. They need their own permissions in {environment} for its changes.'**
+  String rolloutEditorsHelp(String environment);
+
+  /// Heading of the list of the editors of a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 editor} other{{count} editors}}'**
+  String rolloutEditorsCount(int count);
+
+  /// A scheduled rollout has no editors
+  ///
+  /// In en, this message translates to:
+  /// **'No editors yet'**
+  String get rolloutEditorsNone;
+
+  /// Shown to those who can look at the editors of a scheduled rollout but not change them
+  ///
+  /// In en, this message translates to:
+  /// **'Only {owner}, who owns this rollout, can change its editors.'**
+  String rolloutEditorsOwnerOnly(String owner);
+
+  /// Shown instead of what editors can do
+  ///
+  /// In en, this message translates to:
+  /// **'The editors of an archived rollout can\'t be changed.'**
+  String get rolloutEditorsArchived;
+
+  /// Title: the reason, in the words of the server, follows
+  ///
+  /// In en, this message translates to:
+  /// **'The editors weren\'t saved'**
+  String get rolloutEditorsNotSaved;
+
+  /// Label of the field that finds people to add to a scheduled rollout's editors
+  ///
+  /// In en, this message translates to:
+  /// **'Add an editor'**
+  String get rolloutEditorAdd;
+
+  /// Tooltip of the button that takes someone out of a scheduled rollout's editors
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String rolloutEditorRemove(String name);
+
+  /// The name is a scheduled rollout's
+  ///
+  /// In en, this message translates to:
+  /// **'The editors of {name} have been saved'**
+  String rolloutEditorsSaved(String name);
+
+  /// The editors of a scheduled rollout couldn't be read
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load its editors. Close this and try again.'**
+  String get rolloutEditorsFailed;
+
+  /// Shown in the empty field that finds a person
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name or email'**
+  String get rolloutPersonSearch;
+
+  /// Button at the end of a long list that shows the rest of it
+  ///
+  /// In en, this message translates to:
+  /// **'Show all {count}'**
+  String showAllCount(int count);
+
+  /// A search for a person to give a scheduled rollout to, or to make its editor, found nobody that can be chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody you can choose matches “{text}”'**
+  String rolloutPersonNone(String text);
+
+  /// Shown when a search for a new owner or editor finds nobody, to someone who can search for anyone
+  ///
+  /// In en, this message translates to:
+  /// **'They need access to {environment}.'**
+  String rolloutPersonNeedsAccess(String environment);
+
+  /// Shown when a search for a new owner or editor finds nobody, to someone who can't search for everyone
+  ///
+  /// In en, this message translates to:
+  /// **'You can choose people who share a group with you and have access to {environment}, and portfolio admins.'**
+  String rolloutPersonWho(String environment);
+
+  /// A search for a person failed
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t search for people. Try again.'**
+  String get rolloutPersonSearchFailed;
+
+  /// Tooltip of the button that leaves a scheduled rollout for the list, without saving
+  ///
+  /// In en, this message translates to:
+  /// **'Back to scheduled rollouts'**
+  String get rolloutBack;
+
+  /// Tooltip of the button that opens a scheduled rollout to look at
+  ///
+  /// In en, this message translates to:
+  /// **'View {name}'**
+  String rolloutView(String name);
+
+  /// Label of what the list of scheduled rollouts is sorted by
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by'**
+  String get rolloutSortBy;
+
+  /// Sorts scheduled rollouts by name
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get rolloutSortName;
+
+  /// Sorts scheduled rollouts by status
+  ///
+  /// In en, this message translates to:
+  /// **'Status'**
+  String get rolloutSortStatus;
+
+  /// Sorts scheduled rollouts by when they last changed
+  ///
+  /// In en, this message translates to:
+  /// **'Last updated'**
+  String get rolloutSortUpdated;
+
+  /// Sorts scheduled rollouts by when they next change something
+  ///
+  /// In en, this message translates to:
+  /// **'Next change'**
+  String get rolloutSortNext;
+
+  /// Tooltip of the button that reverses the order
+  ///
+  /// In en, this message translates to:
+  /// **'Sorted first to last. Choose to reverse it'**
+  String get rolloutSortAscending;
+
+  /// Tooltip of the button that reverses the order
+  ///
+  /// In en, this message translates to:
+  /// **'Sorted last to first. Choose to reverse it'**
+  String get rolloutSortDescending;
+
+  /// When a scheduled rollout last changed
+  ///
+  /// In en, this message translates to:
+  /// **'Updated: {at}'**
+  String rolloutUpdatedAt(String at);
+
+  /// The point a scheduled rollout is at
+  ///
+  /// In en, this message translates to:
+  /// **'{point} (now)'**
+  String rolloutPointIsNow(String point);
+
+  /// Button that moves the handle back to where the scheduled rollout is
+  ///
+  /// In en, this message translates to:
+  /// **'Back to now'**
+  String get rolloutBackToNow;
+
+  /// Help above the timeline when viewing a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Drag, or use the arrow keys, to see each point.'**
+  String get rolloutViewDrag;
+
+  /// When what is shown was last checked
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds, plural, =0{Checked with the server just now} other{Checked with the server {seconds} seconds ago}}'**
+  String rolloutChecked(int seconds);
+
+  /// How long ago the rollout was read from the server, from a minute up to an hour
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{Checked with the server a minute ago} other{Checked with the server {minutes} minutes ago}}'**
+  String rolloutCheckedMinutes(int minutes);
+
+  /// How long ago the rollout was read from the server, from an hour
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, =1{Checked with the server an hour ago} other{Checked with the server {hours} hours ago}}'**
+  String rolloutCheckedHours(int hours);
+
+  /// Marks where a scheduled rollout is on its timeline, with the time of day
+  ///
+  /// In en, this message translates to:
+  /// **'Now · {time}'**
+  String rolloutNowIs(String time);
+
+  /// Under the next point, once its time has come
+  ///
+  /// In en, this message translates to:
+  /// **'Due now'**
+  String get rolloutDueNow;
+
+  /// Under the next point
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{In 1 minute} other{In {count} minutes}}'**
+  String rolloutInMinutes(int count);
+
+  /// Under the next point, 2 hours or more away
+  ///
+  /// In en, this message translates to:
+  /// **'In {count} hours'**
+  String rolloutInHours(int count);
+
+  /// Under the next point, 2 days or more away
+  ///
+  /// In en, this message translates to:
+  /// **'In {count} days'**
+  String rolloutInDays(int count);
+
+  /// Title of the table for a point to come
+  ///
+  /// In en, this message translates to:
+  /// **'At {point}, {environment} will serve'**
+  String rolloutWillServe(String point, String environment);
+
+  /// Title of the table for a point that has been applied. It is what was scheduled, which can have been changed or skipped
+  ///
+  /// In en, this message translates to:
+  /// **'At {point}, {environment} was due to serve'**
+  String rolloutWasToServe(String point, String environment);
+
+  /// Title of the table for before the first point
+  ///
+  /// In en, this message translates to:
+  /// **'Before it started, {environment} served'**
+  String rolloutServedBefore(String environment);
+
+  /// Title of the table when nothing has been applied yet
+  ///
+  /// In en, this message translates to:
+  /// **'Now, {environment} serves'**
+  String rolloutServesNow(String environment);
+
+  /// Beside the title of the table
+  ///
+  /// In en, this message translates to:
+  /// **'What differs from now is marked'**
+  String get rolloutDiffersHelp;
+
+  /// What a screen reader says for the mark
+  ///
+  /// In en, this message translates to:
+  /// **'Different from now'**
+  String get rolloutDiffers;
+
+  /// In place of a value that could not be worked out
+  ///
+  /// In en, this message translates to:
+  /// **'Not known'**
+  String get rolloutNotKnown;
+
+  /// Something else has changed what a scheduled rollout set
+  ///
+  /// In en, this message translates to:
+  /// **'{feature}: {what} has been changed since this rollout set it to {value}.'**
+  String rolloutChangedSince(String feature, String what, String value);
+
+  /// Follows rolloutChangedSince
+  ///
+  /// In en, this message translates to:
+  /// **'No later point changes it, so it stays as it is.'**
+  String get rolloutChangedSinceStays;
+
+  /// Follows rolloutChangedSince
+  ///
+  /// In en, this message translates to:
+  /// **'{point} changes it again.'**
+  String rolloutChangedSinceAgain(String point);
+
+  /// Follows rolloutChangedSince, for a paused or cancelled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{point} would change it again if the rollout is resumed.'**
+  String rolloutChangedSinceAgainIfResumed(String point);
+
+  /// Follows rolloutChangedSince, for a rollout that has stopped for good, such as an archived one
+  ///
+  /// In en, this message translates to:
+  /// **'The rollout won\'t change it again, so it stays as it is.'**
+  String get rolloutChangedSinceStopped;
+
+  /// Menu item that starts a new scheduled rollout from this one
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get rolloutCopy;
+
+  /// Beside the button that starts stepping back
+  ///
+  /// In en, this message translates to:
+  /// **'You see what would be undone, and choose, before anything changes.'**
+  String get rolloutViewStepBackHelp;
+
+  /// Beside the button that starts stepping back one that is running
+  ///
+  /// In en, this message translates to:
+  /// **'The rollout is paused first. You then see what would be undone, and choose, before anything is.'**
+  String get rolloutViewStepBackPauses;
+
+  /// Shown when a scheduled rollout being viewed can't be refreshed
+  ///
+  /// In en, this message translates to:
+  /// **'This may be out of date: it couldn\'t be refreshed. Trying again.'**
+  String get rolloutRefreshFailed;
+
+  /// Tooltip of an empty cell of the grid
+  ///
+  /// In en, this message translates to:
+  /// **'Set a change'**
+  String get rolloutSetChange;
+
+  /// Sets a feature's value to null at a point. Not offered for a boolean
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the value (set it to null)'**
+  String get rolloutClearValue;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} is locked, so its change was skipped. Unlock it, then choose Retry now.'**
+  String rolloutProblemLocked(String feature);
+
+  /// A problem with a scheduled rollout: name is a strategy or feature group
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is no longer on {feature}, so it isn\'t being changed.'**
+  String rolloutProblemTargetGone(String name, String feature);
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} has been archived, so it can\'t be changed.'**
+  String rolloutProblemFeatureArchived(String feature);
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Whoever enabled it no longer has a permission it needs.'**
+  String get rolloutProblemNoPermission;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Its owner is no longer active, so it needs a new one.'**
+  String get rolloutProblemOwnerArchived;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Whoever enabled it is no longer active, so it can\'t make its changes.'**
+  String get rolloutProblemEnablerArchived;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'It missed some of its times, so it stopped to be checked.'**
+  String get rolloutProblemMissedTicks;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Its last time went by while it was paused.'**
+  String get rolloutProblemEndedWhilePaused;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'It couldn\'t be stepped back completely.'**
+  String get rolloutProblemStepBackIncomplete;
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} couldn\'t be changed.'**
+  String rolloutProblemChangeFailed(String feature);
+
+  /// A problem with a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} couldn\'t be locked again.'**
+  String rolloutProblemRelockFailed(String feature);
+
+  /// Title of what a scheduled rollout did at each point
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get rolloutHistory;
+
+  /// Button that opens what a scheduled rollout did at each point
+  ///
+  /// In en, this message translates to:
+  /// **'Show history'**
+  String get rolloutHistoryShow;
+
+  /// Button that closes what a scheduled rollout did at each point
+  ///
+  /// In en, this message translates to:
+  /// **'Hide history'**
+  String get rolloutHistoryHide;
+
+  /// A scheduled rollout's history is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has run yet.'**
+  String get rolloutHistoryNone;
+
+  /// Button that shows older entries of a scheduled rollout's history
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get rolloutHistoryMore;
+
+  /// A history entry: overdue points were applied together. The point has its number and time
+  ///
+  /// In en, this message translates to:
+  /// **'Catch up to {point}'**
+  String rolloutHistoryCatchUp(String point);
+
+  /// A history entry: every remaining point was applied at once
+  ///
+  /// In en, this message translates to:
+  /// **'Finish now, to {point}'**
+  String rolloutHistoryFinish(String point);
+
+  /// A history entry: changes that were skipped were tried again
+  ///
+  /// In en, this message translates to:
+  /// **'Retry of {point}'**
+  String rolloutHistoryRetry(String point);
+
+  /// A history entry: it was stepped back to a point
+  ///
+  /// In en, this message translates to:
+  /// **'Step back to {point}'**
+  String rolloutHistoryStepBack(String point);
+
+  /// A history entry: it was stepped back completely
+  ///
+  /// In en, this message translates to:
+  /// **'Step back to before it started'**
+  String get rolloutHistoryStepBackStart;
+
+  /// When a history entry finished
+  ///
+  /// In en, this message translates to:
+  /// **'Finished {at}'**
+  String rolloutHistoryDone(String at);
+
+  /// When a step back in the history ended, having failed or been stopped part of the way
+  ///
+  /// In en, this message translates to:
+  /// **'Ended {at}, but not everything was undone'**
+  String rolloutHistoryIncomplete(String at);
+
+  /// A history entry that is still being done
+  ///
+  /// In en, this message translates to:
+  /// **'Not finished yet'**
+  String get rolloutHistoryNotDone;
+
+  /// Who stepped a scheduled rollout back
+  ///
+  /// In en, this message translates to:
+  /// **'By {name}'**
+  String rolloutHistoryBy(String name);
+
+  /// When a point was undone by stepping back
+  ///
+  /// In en, this message translates to:
+  /// **'Undone {at}'**
+  String rolloutHistoryUndone(String at);
+
+  /// A history entry that finished without changing or skipping anything
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was recorded for it.'**
+  String get rolloutHistoryNoResults;
+
+  /// In place of a feature's key, in a scheduled rollout's history
+  ///
+  /// In en, this message translates to:
+  /// **'A feature it no longer covers'**
+  String get rolloutHistoryFeatureGone;
+
+  /// In place of a strategy's name, in a scheduled rollout's history
+  ///
+  /// In en, this message translates to:
+  /// **'Something it no longer changes'**
+  String get rolloutHistoryTargetGone;
+
+  /// The part of a feature value that was undone. The name is a strategy's
+  ///
+  /// In en, this message translates to:
+  /// **'Percentage of {name}'**
+  String rolloutHistoryPercentageOf(String name);
+
+  /// The part of a feature value that was undone. The name is a strategy's or a feature group's
+  ///
+  /// In en, this message translates to:
+  /// **'Value of {name}'**
+  String rolloutHistoryValueOf(String name);
+
+  /// What happened at a point: the change was made
+  ///
+  /// In en, this message translates to:
+  /// **'Changed'**
+  String get rolloutResultApplied;
+
+  /// What happened at a point, or when stepping back: nothing needed changing
+  ///
+  /// In en, this message translates to:
+  /// **'Already as it should be'**
+  String get rolloutResultNoChange;
+
+  /// What happened at a point
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped, as it was locked'**
+  String get rolloutResultLocked;
+
+  /// What happened at a point, or when stepping back: the strategy or group had gone
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped, as it was no longer there'**
+  String get rolloutResultGone;
+
+  /// What happened at a point. The server's reason can follow
+  ///
+  /// In en, this message translates to:
+  /// **'Not run.'**
+  String get rolloutResultNotRun;
+
+  /// What happened at a point
+  ///
+  /// In en, this message translates to:
+  /// **'Not run, as whoever enabled it was no longer active'**
+  String get rolloutResultEnablerArchived;
+
+  /// What happened at a point. The server says which permission after it
+  ///
+  /// In en, this message translates to:
+  /// **'Not run, as whoever enabled it lacked a permission.'**
+  String get rolloutResultNoPermission;
+
+  /// What happened at a point
+  ///
+  /// In en, this message translates to:
+  /// **'Not run, as the organisation was archived'**
+  String get rolloutResultOrganisationArchived;
+
+  /// What happened at a point, or when stepping back
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped, as the feature was archived'**
+  String get rolloutResultFeatureArchived;
+
+  /// What happened at a point
+  ///
+  /// In en, this message translates to:
+  /// **'Not done, as the rollout was changed while this ran'**
+  String get rolloutResultSuperseded;
+
+  /// What happened at a point, or when stepping back. The server's reason can follow
+  ///
+  /// In en, this message translates to:
+  /// **'Failed.'**
+  String get rolloutResultFailed;
+
+  /// What happened when stepping back
+  ///
+  /// In en, this message translates to:
+  /// **'Undone'**
+  String get rolloutResultUndone;
+
+  /// What happened when stepping back: someone's change was left alone
+  ///
+  /// In en, this message translates to:
+  /// **'Kept, as it had been changed since'**
+  String get rolloutResultKept;
+
+  /// What happened when stepping back
+  ///
+  /// In en, this message translates to:
+  /// **'Undone, overwriting a change made since'**
+  String get rolloutResultOverwritten;
+
+  /// Tooltip of the button that starts a new scheduled rollout from another
+  ///
+  /// In en, this message translates to:
+  /// **'Copy {name}'**
+  String rolloutCopyAction(String name);
+
+  /// The name a copy of a scheduled rollout starts with
+  ///
+  /// In en, this message translates to:
+  /// **'Copy of {name}'**
+  String rolloutCopyName(String name);
+
+  /// Title of the page that copies a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Copy a scheduled rollout'**
+  String get rolloutCopyTitle;
+
+  /// Button that chooses a scheduled rollout in another environment to copy to this one
+  ///
+  /// In en, this message translates to:
+  /// **'Copy from another environment'**
+  String get rolloutCopyFromAnother;
+
+  /// Beside the environment that the scheduled rollout being copied is in
+  ///
+  /// In en, this message translates to:
+  /// **'A second one here'**
+  String get rolloutCopySecond;
+
+  /// The first step of copying a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Match strategies'**
+  String get rolloutCopyMatch;
+
+  /// The last step of copying a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Review and create'**
+  String get rolloutCopyReview;
+
+  /// How many strategies are still to be matched, beside the name of the step
+  ///
+  /// In en, this message translates to:
+  /// **'{count} to choose'**
+  String rolloutCopyToChoose(int count);
+
+  /// Comes before strategies to match
+  ///
+  /// In en, this message translates to:
+  /// **'These strategies are separate in each environment. Say which one in {environment} each should change.'**
+  String rolloutCopyMatchHelp(String environment);
+
+  /// Button that matches every strategy that has the same name and the same rules in the other environment
+  ///
+  /// In en, this message translates to:
+  /// **'Use all that are the same'**
+  String get rolloutCopyUseSame;
+
+  /// Asks which strategy or feature group in another environment is the same one
+  ///
+  /// In en, this message translates to:
+  /// **'Which one is this in {environment}?'**
+  String rolloutCopyWhich(String environment);
+
+  /// A strategy has been matched
+  ///
+  /// In en, this message translates to:
+  /// **'Chosen'**
+  String get rolloutCopyChosen;
+
+  /// A strategy still has to be matched
+  ///
+  /// In en, this message translates to:
+  /// **'Choose one'**
+  String get rolloutCopyChoose;
+
+  /// Beside a strategy that has the same name as the one being matched
+  ///
+  /// In en, this message translates to:
+  /// **'Same name'**
+  String get rolloutCopySameName;
+
+  /// A strategy is for the same people as the one being matched
+  ///
+  /// In en, this message translates to:
+  /// **'The same rules: {rules}'**
+  String rolloutCopySameRules(String rules);
+
+  /// A strategy with the same name isn't for the same people as the one being matched
+  ///
+  /// In en, this message translates to:
+  /// **'Different rules: {rules}'**
+  String rolloutCopyDifferentRules(String rules);
+
+  /// Who the strategy being matched is for
+  ///
+  /// In en, this message translates to:
+  /// **'Rules in {environment}: {rules}'**
+  String rolloutCopyRulesIn(String environment, String rules);
+
+  /// A strategy has no rules
+  ///
+  /// In en, this message translates to:
+  /// **'everyone'**
+  String get rolloutCopyRulesEveryone;
+
+  /// Comes between who each strategy of a feature group is for
+  ///
+  /// In en, this message translates to:
+  /// **', or '**
+  String get rolloutCopyRulesOr;
+
+  /// The choice not to copy a change
+  ///
+  /// In en, this message translates to:
+  /// **'Leave it out'**
+  String get rolloutCopyLeaveOut;
+
+  /// Explains the choice to leave a change out
+  ///
+  /// In en, this message translates to:
+  /// **'This change isn\'t copied'**
+  String get rolloutCopyLeaveOutHelp;
+
+  /// Title above what needs no choice
+  ///
+  /// In en, this message translates to:
+  /// **'Matched for you'**
+  String get rolloutCopyMatched;
+
+  /// Explains what needs no choice
+  ///
+  /// In en, this message translates to:
+  /// **'Default values, and strategies shared by the application or portfolio, are the same in every environment. {count, plural, =1{1 change needs no choice.} other{{count} changes need no choice.}}'**
+  String rolloutCopyMatchedHelp(int count);
+
+  /// Beside the button that is off until every strategy is matched
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 strategy still needs a choice.} other{{count} strategies still need a choice.}}'**
+  String rolloutCopyNeedsChoices(int count);
+
+  /// When the first point of a copy is
+  ///
+  /// In en, this message translates to:
+  /// **'First change'**
+  String get rolloutCopyFirst;
+
+  /// Explains when the first point of a copy is
+  ///
+  /// In en, this message translates to:
+  /// **'In your time zone. The other points stay as far apart as they are.'**
+  String get rolloutCopyFirstHelp;
+
+  /// Title above why nothing can be copied
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing can be copied to {environment}'**
+  String rolloutCopyNothing(String environment);
+
+  /// Title above what a copy will not have
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 change is left out} other{{count} changes are left out}}'**
+  String rolloutCopyLeftOutCount(int count);
+
+  /// Why a change isn't copied, after what it is
+  ///
+  /// In en, this message translates to:
+  /// **'you chose to leave it out.'**
+  String get rolloutCopyLeftChosen;
+
+  /// Why a change isn't copied, after what it is
+  ///
+  /// In en, this message translates to:
+  /// **'the feature is archived.'**
+  String get rolloutCopyLeftArchived;
+
+  /// Why a change isn't copied, after what it is
+  ///
+  /// In en, this message translates to:
+  /// **'the feature has no value in {environment}.'**
+  String rolloutCopyLeftNoValue(String environment);
+
+  /// Why a change to a shared strategy isn't copied, after what it is
+  ///
+  /// In en, this message translates to:
+  /// **'it isn\'t used on {feature} in {environment}. Add it there first if you want it in this rollout.'**
+  String rolloutCopyLeftShared(String feature, String environment);
+
+  /// Why a change isn't copied, after what it is
+  ///
+  /// In en, this message translates to:
+  /// **'it isn\'t there any more.'**
+  String get rolloutCopyLeftGone;
+
+  /// Why a change to a feature group isn't copied, after what it is
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} isn\'t in a feature group in {environment}.'**
+  String rolloutCopyLeftNoGroup(String feature, String environment);
+
+  /// Why a change to a feature's own strategy isn't copied, after what it is
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} has no strategies of its own in {environment}.'**
+  String rolloutCopyLeftNoStrategy(String feature, String environment);
+
+  /// Title above what creating a copy means
+  ///
+  /// In en, this message translates to:
+  /// **'What happens next'**
+  String get rolloutCopyNext;
+
+  /// What creating a copy means
+  ///
+  /// In en, this message translates to:
+  /// **'It is saved as a draft that you own, and nothing changes until someone enables it.'**
+  String get rolloutCopyIsDraft;
+
+  /// Who else can edit a copy: one name, or a list of them
+  ///
+  /// In en, this message translates to:
+  /// **'{people} can edit it too, as they can the original.'**
+  String rolloutCopyEditors(String people);
+
+  /// Features that a copy would change are locked
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{features} is locked in {environment}. Before it is enabled, edit the draft to choose whether to unlock it.} other{{features} are locked in {environment}. Before it is enabled, edit the draft to choose whether to unlock them.}}'**
+  String rolloutCopyLocked(int count, String features, String environment);
+
+  /// Button that makes a copy of a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Create draft'**
+  String get rolloutCopyCreate;
+
+  /// Title of a message shown instead of making a copy
+  ///
+  /// In en, this message translates to:
+  /// **'The original has changed'**
+  String get rolloutCopyChanged;
+
+  /// Explains that a copy was not made as the original has changed
+  ///
+  /// In en, this message translates to:
+  /// **'Someone changed it while you were copying it, so nothing was created. This is how it is now: check it, and create the draft again.'**
+  String get rolloutCopyChangedHelp;
+
+  /// What a scheduled rollout was copied from: an environment, or another in the same environment
+  ///
+  /// In en, this message translates to:
+  /// **'Copied from {name}'**
+  String rolloutCopiedFrom(String name);
+
+  /// A scheduled rollout was copied from an environment that the person can't see
+  ///
+  /// In en, this message translates to:
+  /// **'Copied from another environment'**
+  String get rolloutCopiedFromElsewhere;
+
+  /// Title of the dialog that chooses what to copy
+  ///
+  /// In en, this message translates to:
+  /// **'Copy a scheduled rollout to {environment}'**
+  String rolloutCopyPickTitle(String environment);
+
+  /// Explains the dialog that chooses what to copy
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the one to copy. It becomes a new draft in {environment}, and you own it.'**
+  String rolloutCopyPickHelp(String environment);
+
+  /// Label of the field that searches for one to copy
+  ///
+  /// In en, this message translates to:
+  /// **'Find a scheduled rollout'**
+  String get rolloutCopyPickFind;
+
+  /// Explains what is searched
+  ///
+  /// In en, this message translates to:
+  /// **'Searches names and feature keys, in every other environment of this application you can see'**
+  String get rolloutCopyPickFindHelp;
+
+  /// There is nothing to copy
+  ///
+  /// In en, this message translates to:
+  /// **'There are no scheduled rollouts in the other environments you can see.'**
+  String get rolloutCopyPickNone;
+
+  /// The search for a scheduled rollout found nothing
+  ///
+  /// In en, this message translates to:
+  /// **'None match.'**
+  String get rolloutCopyPickNoMatch;
+
+  /// Not every scheduled rollout found is shown
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more matches. Type more to narrow it down.} other{{count} more match. Type more to narrow it down.}}'**
+  String rolloutCopyPickMore(int count);
+
+  /// Button that starts copying what was chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get rolloutCopyContinue;
+
+  /// What happens after a scheduled rollout is copied
+  ///
+  /// In en, this message translates to:
+  /// **'It stays linked to the one in {environment}. If that changes, this rollout\'s page and the list say so, and you choose whether to pull the changes.'**
+  String rolloutCopyStaysLinked(String environment);
+
+  /// Label of a copy whose original has changed since
+  ///
+  /// In en, this message translates to:
+  /// **'Changes to pull'**
+  String get rolloutPullTag;
+
+  /// Label of a copy whose original has not changed since
+  ///
+  /// In en, this message translates to:
+  /// **'Up to date'**
+  String get rolloutPullUpToDate;
+
+  /// Title on the page of a copy
+  ///
+  /// In en, this message translates to:
+  /// **'The original in {environment} has changed'**
+  String rolloutPullChanged(String environment);
+
+  /// Who last updated the original, and when
+  ///
+  /// In en, this message translates to:
+  /// **'Last updated by {name}, {at}.'**
+  String rolloutPullUpdated(String name, String at);
+
+  /// How the original differs from its copy, such as: 2 percentages and 1 new point
+  ///
+  /// In en, this message translates to:
+  /// **'What differs: {changes}.'**
+  String rolloutPullDiffers(String changes);
+
+  /// On the page of a copy whose original has changed
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing changes here unless you pull it.'**
+  String get rolloutPullNotYet;
+
+  /// On the page of a copy whose original has changed, for someone who can only look
+  ///
+  /// In en, this message translates to:
+  /// **'Someone who can edit this rollout decides whether to pull it.'**
+  String get rolloutPullOnlyEditors;
+
+  /// Button that shows what pulling changes from the original would do
+  ///
+  /// In en, this message translates to:
+  /// **'Review changes'**
+  String get rolloutPullReview;
+
+  /// Button that leaves the changes made to the original
+  ///
+  /// In en, this message translates to:
+  /// **'Skip this change'**
+  String get rolloutPullSkip;
+
+  /// One of the ways an original differs from its copy
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 percentage} other{{count} percentages}}'**
+  String rolloutPullPercentages(int count);
+
+  /// One of the ways an original differs from its copy
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 value} other{{count} values}}'**
+  String rolloutPullValues(int count);
+
+  /// One of the ways an original differs from its copy
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 new point} other{{count} new points}}'**
+  String rolloutPullNewPoints(int count);
+
+  /// One of the ways an original differs from its copy
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 new strategy} other{{count} new strategies}}'**
+  String rolloutPullNewTargets(int count);
+
+  /// One of the ways an original differs from its copy
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 point removed} other{{count} points removed}}'**
+  String rolloutPullFewerPoints(int count);
+
+  /// One of the ways an original differs from its copy
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 strategy removed} other{{count} strategies removed}}'**
+  String rolloutPullFewerTargets(int count);
+
+  /// One of the ways an original differs from its copy
+  ///
+  /// In en, this message translates to:
+  /// **'the times of its points'**
+  String get rolloutPullOtherTimes;
+
+  /// Title of what a scheduled rollout was copied from, and its copies
+  ///
+  /// In en, this message translates to:
+  /// **'Linked rollouts'**
+  String get rolloutLinked;
+
+  /// Comes before the name of the scheduled rollout that one was copied from
+  ///
+  /// In en, this message translates to:
+  /// **'Copied from'**
+  String get rolloutLinkedOriginal;
+
+  /// Explains what a copy was copied from
+  ///
+  /// In en, this message translates to:
+  /// **'A copy can pull changes from the rollout it was copied from.'**
+  String get rolloutLinkedOriginalHelp;
+
+  /// On the page of a copy
+  ///
+  /// In en, this message translates to:
+  /// **'It was copied from a rollout in an environment you can\'t see, so you can\'t pull changes from it.'**
+  String get rolloutLinkedUnseen;
+
+  /// Explains the copies of a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 copy was made from this one. When you change it, the copy\'s editors decide whether to pull the change.} other{{count} copies were made from this one. When you change it, each copy\'s editors decide whether to pull the change.}}'**
+  String rolloutLinkedCopies(int count);
+
+  /// On the page of a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'What this rollout is linked to couldn\'t be loaded.'**
+  String get rolloutLinkedFailed;
+
+  /// Button that ends the link between a copy and its original
+  ///
+  /// In en, this message translates to:
+  /// **'Unlink'**
+  String get rolloutUnlink;
+
+  /// Title of the dialog that ends the link
+  ///
+  /// In en, this message translates to:
+  /// **'Unlink from {environment}?'**
+  String rolloutUnlinkTitle(String environment);
+
+  /// Title of the dialog that ends the link to one they cannot see
+  ///
+  /// In en, this message translates to:
+  /// **'Unlink from the original?'**
+  String get rolloutUnlinkTitleUnseen;
+
+  /// Explains ending the link
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout carries on as it is, but you can\'t pull changes from {name} in {environment} any more.'**
+  String rolloutUnlinkHelp(String name, String environment);
+
+  /// Explains ending the link to one they cannot see
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout carries on as it is, but nobody can pull changes from the original any more.'**
+  String get rolloutUnlinkHelpUnseen;
+
+  /// Explains ending the link
+  ///
+  /// In en, this message translates to:
+  /// **'You can\'t link them again. You would need to make a new copy.'**
+  String get rolloutUnlinkForGood;
+
+  /// Button that closes the dialog without ending the link
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the link'**
+  String get rolloutUnlinkKeep;
+
+  /// Title of a dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Skip this change?'**
+  String get rolloutPullSkipTitle;
+
+  /// Explains skipping the changes made to the original
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} keeps its own version. If the original changes again, you can pull then, and that includes what you skip now.'**
+  String rolloutPullSkipHelp(String environment);
+
+  /// Title of the page that pulls changes
+  ///
+  /// In en, this message translates to:
+  /// **'Pull changes from {environment}'**
+  String rolloutPullTitle(String environment);
+
+  /// Comes before new strategies to match
+  ///
+  /// In en, this message translates to:
+  /// **'This is new in {from}, and strategies are separate in each environment. Say which one in {to} it is.'**
+  String rolloutPullMatchHelp(String from, String to);
+
+  /// Error when two new strategies are matched to the same one
+  ///
+  /// In en, this message translates to:
+  /// **'This one is chosen for {other} as well. Choose a different one, or leave one of them out.'**
+  String rolloutPullChosenTwice(String other);
+
+  /// Explains the choice to leave a change out
+  ///
+  /// In en, this message translates to:
+  /// **'This change isn\'t pulled'**
+  String get rolloutPullLeaveOutHelp;
+
+  /// Title above why changes can not be pulled
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 change can\'t be pulled as it is} other{{count} changes can\'t be pulled as they are}}'**
+  String rolloutPullCant(int count);
+
+  /// Why a change can not be pulled
+  ///
+  /// In en, this message translates to:
+  /// **'{what}: point {number} has already been applied here, with {done}. In {environment} it now has {wanted}. To use that, step back to before point {number}, then pull.'**
+  String rolloutPullApplied(
+    String what,
+    int number,
+    String done,
+    String environment,
+    String wanted,
+  );
+
+  /// Why a change can not be pulled
+  ///
+  /// In en, this message translates to:
+  /// **'{what}: point {number} has already been applied here. In {environment} it now also has {wanted}. To use that, step back to before point {number}, then pull.'**
+  String rolloutPullAppliedWithout(
+    String what,
+    int number,
+    String environment,
+    String wanted,
+  );
+
+  /// Why a change can not be pulled
+  ///
+  /// In en, this message translates to:
+  /// **'{what}: {environment} has {wanted} at a new point, and a later point has already been applied here. To use it, step back to before that point, then pull.'**
+  String rolloutPullTooLate(String what, String environment, String wanted);
+
+  /// Title of the table of what a scheduled rollout does at each point
+  ///
+  /// In en, this message translates to:
+  /// **'After pulling, {environment} will do this'**
+  String rolloutPullAfter(String environment);
+
+  /// Beside the title of the table
+  ///
+  /// In en, this message translates to:
+  /// **'What changes is marked'**
+  String get rolloutPullMarked;
+
+  /// Heads a column
+  ///
+  /// In en, this message translates to:
+  /// **'Point {number}, already applied'**
+  String rolloutPullPointApplied(int number);
+
+  /// Heads a column: a new point has come before it, or one has gone
+  ///
+  /// In en, this message translates to:
+  /// **'Point {number}, was point {was}'**
+  String rolloutPullPointWas(int number, int was);
+
+  /// Heads a column
+  ///
+  /// In en, this message translates to:
+  /// **'Removed, was point {was}'**
+  String rolloutPullPointRemoved(int was);
+
+  /// Label of a point
+  ///
+  /// In en, this message translates to:
+  /// **'New point'**
+  String get rolloutPullNewPoint;
+
+  /// Button that changes when a point is
+  ///
+  /// In en, this message translates to:
+  /// **'Change time'**
+  String get rolloutPullMovePoint;
+
+  /// Title of the dialog that changes when a point is
+  ///
+  /// In en, this message translates to:
+  /// **'Change the time of point {number}'**
+  String rolloutPullMovePointOf(int number);
+
+  /// Error on a point that is at the same time as another
+  ///
+  /// In en, this message translates to:
+  /// **'Another point is at this time'**
+  String get rolloutPullSameTime;
+
+  /// Error on a point whose time is before that of one that has been applied
+  ///
+  /// In en, this message translates to:
+  /// **'This is before a point that has been applied'**
+  String get rolloutPullTooEarly;
+
+  /// Under the time of a point that has not been applied
+  ///
+  /// In en, this message translates to:
+  /// **'This time has gone by'**
+  String get rolloutPullGone;
+
+  /// Under a strategy that the copy does not have yet
+  ///
+  /// In en, this message translates to:
+  /// **'New in this rollout'**
+  String get rolloutPullNewRow;
+
+  /// Under a strategy that the original does not have any more
+  ///
+  /// In en, this message translates to:
+  /// **'No longer changed'**
+  String get rolloutPullRemovedRow;
+
+  /// Read out for something that changes
+  ///
+  /// In en, this message translates to:
+  /// **'{now}, was {was}'**
+  String rolloutPullWasNow(String now, String was);
+
+  /// Read out for something that goes
+  ///
+  /// In en, this message translates to:
+  /// **'Removed, was {was}'**
+  String rolloutPullWas(String was);
+
+  /// Read out for something new
+  ///
+  /// In en, this message translates to:
+  /// **'New: {now}'**
+  String rolloutPullIsNew(String now);
+
+  /// Title above the choice of when points are
+  ///
+  /// In en, this message translates to:
+  /// **'Times'**
+  String get rolloutPullTimes;
+
+  /// A choice of when points are
+  ///
+  /// In en, this message translates to:
+  /// **'Keep {environment}\'s times'**
+  String rolloutPullKeepTimes(String environment);
+
+  /// Explains a choice of when points are
+  ///
+  /// In en, this message translates to:
+  /// **'Only a new point gets a time, spaced as it is in {environment}'**
+  String rolloutPullKeepTimesHelp(String environment);
+
+  /// A choice of when points are
+  ///
+  /// In en, this message translates to:
+  /// **'Space the points as {environment} does'**
+  String rolloutPullSpace(String environment);
+
+  /// Explains a choice of when points are
+  ///
+  /// In en, this message translates to:
+  /// **'The first point still to come stays where it is, and the others move'**
+  String get rolloutPullSpaceHelp;
+
+  /// Title above whether to unlock features
+  ///
+  /// In en, this message translates to:
+  /// **'Locked features'**
+  String get rolloutPullLocked;
+
+  /// Comes before whether to unlock features
+  ///
+  /// In en, this message translates to:
+  /// **'These are locked in {environment}, so this rollout can\'t change them unless it unlocks them.'**
+  String rolloutPullLockedHelp(String environment);
+
+  /// Title when what changed in the original makes no difference to its copy
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing this rollout does would change'**
+  String get rolloutPullNoChange;
+
+  /// What pulling changes leaves alone
+  ///
+  /// In en, this message translates to:
+  /// **'Its name, owner, editors and lock choices stay as they are.'**
+  String get rolloutPullStays;
+
+  /// What pulling changes leaves alone
+  ///
+  /// In en, this message translates to:
+  /// **'It stays paused until someone resumes it.'**
+  String get rolloutPullStaysPaused;
+
+  /// What pulling changes leaves alone
+  ///
+  /// In en, this message translates to:
+  /// **'It stays scheduled.'**
+  String get rolloutPullStaysScheduled;
+
+  /// What pulling changes leaves alone
+  ///
+  /// In en, this message translates to:
+  /// **'It stays a draft.'**
+  String get rolloutPullStaysDraft;
+
+  /// What pulling changes leaves alone
+  ///
+  /// In en, this message translates to:
+  /// **'It stays cancelled.'**
+  String get rolloutPullStaysCancelled;
+
+  /// What pulling changes does to one that is running
+  ///
+  /// In en, this message translates to:
+  /// **'It is running, so it is paused first.'**
+  String get rolloutPullPausesFirst;
+
+  /// Why nothing can be pulled
+  ///
+  /// In en, this message translates to:
+  /// **'It can\'t be changed now, so nothing can be pulled.'**
+  String get rolloutPullNotNow;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Pull changes'**
+  String get rolloutPull;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Pause and pull'**
+  String get rolloutPullPause;
+
+  /// Title of a dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Pause and pull changes?'**
+  String get rolloutPullPauseTitle;
+
+  /// Explains pausing it
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout is running, and its next change is at {at}. It is paused before the changes are pulled.'**
+  String rolloutPullPauseHelp(String at);
+
+  /// Explains pausing it when it has no more changes to make
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout is running. It is paused before the changes are pulled.'**
+  String get rolloutPullPauseHelpNoNext;
+
+  /// Title when nothing was pulled
+  ///
+  /// In en, this message translates to:
+  /// **'Something has changed'**
+  String get rolloutPullMoved;
+
+  /// Explains why nothing was pulled
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout or its original changed while you were looking, so nothing was pulled. This is how it is now: check it, and pull again.'**
+  String get rolloutPullMovedHelp;
+
+  /// Button that saves a scheduled rollout and lets it run
+  ///
+  /// In en, this message translates to:
+  /// **'Save and enable'**
+  String get rolloutSaveEnable;
+
+  /// Explains the buttons that save a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'A draft does nothing until it is enabled. Once enabled, it runs at its times, and its changes are made in your name.'**
+  String get rolloutDraftHelp;
+
+  /// Comes before the reasons
+  ///
+  /// In en, this message translates to:
+  /// **'It was saved as a draft, but it couldn\'t be enabled:'**
+  String get rolloutSavedNotEnabled;
+
+  /// Comes before the reasons, once the scheduled rollout is no longer on screen
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” was saved as a draft, but it couldn\'t be enabled:'**
+  String rolloutNamedNotEnabled(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Now'**
+  String get rolloutNow;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Point {index} of {count}: {at}'**
+  String rolloutPointOf(int index, int count, String at);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get rolloutPlay;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Stop playing'**
+  String get rolloutPausePlaying;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Previous point'**
+  String get rolloutPreviousPoint;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Next point'**
+  String get rolloutNextPoint;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Changed at this point'**
+  String get rolloutChangedHere;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Default value'**
+  String get rolloutDefaultValue;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Not set (null)'**
+  String get rolloutNoValue;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'(empty)'**
+  String get rolloutEmptyText;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Strategy\'s own percentage'**
+  String get rolloutOwnPercentage;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Strategy {name}'**
+  String rolloutTargetStrategy(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Application strategy {name}'**
+  String rolloutTargetApplicationStrategy(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio strategy {name}'**
+  String rolloutTargetPortfolioStrategy(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Feature group {name}'**
+  String rolloutTargetGroup(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (no longer there)'**
+  String rolloutTargetMissing(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get rolloutName;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get rolloutDescription;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Add a feature'**
+  String get rolloutAddFeature;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'No more features to add'**
+  String get rolloutNoMoreFeatures;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String rolloutRemoveFeature(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'What changes'**
+  String get rolloutWhatChanges;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a cell to set what changes at that time. An empty cell leaves things as they are.'**
+  String get rolloutGridHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Add a point'**
+  String get rolloutAddPoint;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Change the time'**
+  String get rolloutMovePoint;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {at}'**
+  String rolloutRemovePoint(String at);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Already applied'**
+  String get rolloutApplied;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Date and time'**
+  String get rolloutTime;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'In your time zone, for example 2027-01-31 09:00'**
+  String get rolloutTimeHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a date and time like 2027-01-31 09:00'**
+  String get rolloutTimeInvalid;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'There is already a point then, or it is before a point that has been applied'**
+  String get rolloutTimeTaken;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Change the percentage'**
+  String get rolloutSetPercentage;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Go back to the strategy\'s own percentage'**
+  String get rolloutRemoveOverride;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Percentage (0 to 100)'**
+  String get rolloutPercentage;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Enter percentages from 0 to 100'**
+  String get rolloutNotAPercentage;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Change the value'**
+  String get rolloutSetValue;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Value'**
+  String get rolloutValue;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a number'**
+  String get rolloutNotANumber;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Enter valid JSON'**
+  String get rolloutNotJson;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Fill in a ramp'**
+  String get rolloutFillRamp;
+
+  /// Button that fills in a ramp's points
+  ///
+  /// In en, this message translates to:
+  /// **'Fill in ramp'**
+  String get rolloutFill;
+
+  /// Button that sets what a scheduled rollout changes at a point
+  ///
+  /// In en, this message translates to:
+  /// **'Set change'**
+  String get rolloutSetChangeConfirm;
+
+  /// Button that moves every point not yet applied
+  ///
+  /// In en, this message translates to:
+  /// **'Move points'**
+  String get rolloutShiftConfirm;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Strategy'**
+  String get rolloutStrategy;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'From (%)'**
+  String get rolloutRampFrom;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'To (%)'**
+  String get rolloutRampTo;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Number of points'**
+  String get rolloutRampCount;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Hours between points'**
+  String get rolloutRampGap;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'A ramp has 1 to 100 points'**
+  String get rolloutRampCountInvalid;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Points have to be at least a minute apart'**
+  String get rolloutRampGapInvalid;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Move all points'**
+  String get rolloutShift;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Hours later'**
+  String get rolloutShiftHours;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Points already applied stay where they are. Use a negative number to move them earlier.'**
+  String get rolloutShiftHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'That would move a point to before one that has been applied'**
+  String get rolloutShiftTooFar;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock {name} when this starts'**
+  String rolloutUnlock(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Lock it again when this ends'**
+  String get rolloutRelock;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get rolloutPreview;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Press play, or drag the slider, to see what each feature will serve after each point.'**
+  String get rolloutPreviewHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'The preview couldn\'t be worked out. Try again later.'**
+  String get rolloutPreviewFailed;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'It couldn\'t be saved. Try again later.'**
+  String get rolloutSaveFailed;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'That didn\'t work. Try again later.'**
+  String get rolloutActionFailed;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Give it a name.'**
+  String get rolloutNeedsName;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Add at least one feature.'**
+  String get rolloutNeedsFeature;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'A feature has nothing to change. Set a change, or remove the feature.'**
+  String get rolloutFeatureUnchanged;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'A point has nothing to change. Set a change, or remove the point.'**
+  String get rolloutPointEmpty;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Save as a draft'**
+  String get rolloutSaveDraft;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get rolloutSave;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Enable'**
+  String get rolloutEnable;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout will run at its times, and its changes will be made in your name.'**
+  String get rolloutEnableHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Disable'**
+  String get rolloutDisable;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout goes back to being a draft. It hasn\'t changed anything yet.'**
+  String get rolloutDisableHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get rolloutPause;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout changes nothing more until someone resumes it. What it has changed stays.'**
+  String get rolloutPauseHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Resume'**
+  String get rolloutResume;
+
+  /// What resuming a scheduled rollout does. The enabler is a name, or “whoever enabled it”
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout carries on at its next point, in the name of {enabler}.'**
+  String rolloutResumeHelp(String enabler);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Points have passed while this rollout was stopped. Resume applies all of them now, then carries on. To run them later instead, edit the rollout and move them first.'**
+  String get rolloutResumeOverdue;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout was stepped back, so its points in the past have to be moved before it can resume. Edit the rollout first.'**
+  String get rolloutResumeSteppedBack;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Retry now'**
+  String get rolloutRetry;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Applies the changes that this rollout skipped.'**
+  String get rolloutRetryHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Finish now'**
+  String get rolloutFinishNow;
+
+  /// What finishing a scheduled rollout now does. The enabler is a name, or “whoever enabled it”
+  ///
+  /// In en, this message translates to:
+  /// **'Applies every remaining point of this rollout at once, in the name of {enabler}.'**
+  String rolloutFinishNowHelp(String enabler);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel rollout'**
+  String get rolloutCancel;
+
+  /// Button that closes the question of whether to cancel a scheduled rollout, without cancelling it
+  ///
+  /// In en, this message translates to:
+  /// **'Keep rollout'**
+  String get rolloutKeep;
+
+  /// Title above the reasons the server gave for refusing to pause, resume or otherwise change a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'This couldn\'t be done'**
+  String get rolloutActionRefused;
+
+  /// In place of the name of whoever enabled a scheduled rollout, if it isn't known. It is part of a sentence
+  ///
+  /// In en, this message translates to:
+  /// **'whoever enabled it'**
+  String get rolloutItsEnabler;
+
+  /// In place of the name of a scheduled rollout's owner, if it isn't known. It is part of a sentence
+  ///
+  /// In en, this message translates to:
+  /// **'its owner'**
+  String get rolloutItsOwner;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout stops for good unless someone resumes it. What it has changed stays.'**
+  String get rolloutCancelHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get rolloutArchive;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout is hidden from the list unless archived ones are shown.'**
+  String get rolloutArchiveHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Unarchive'**
+  String get rolloutUnarchive;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout goes back to how it was, and you become its owner.'**
+  String get rolloutUnarchiveHelp;
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Edit {name}'**
+  String rolloutEditAction(String name);
+
+  /// Scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'Actions for {name}'**
+  String rolloutActionsFor(String name);
+
+  /// Scheduled rollouts: a boolean value
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get rolloutOn;
+
+  /// Scheduled rollouts: a boolean value
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get rolloutOff;
+
+  /// Action that undoes what a scheduled rollout changed after a point
+  ///
+  /// In en, this message translates to:
+  /// **'Step back'**
+  String get rolloutStepBack;
+
+  /// Action for a running scheduled rollout: pause it, then choose where to step back to
+  ///
+  /// In en, this message translates to:
+  /// **'Pause and step back'**
+  String get rolloutPauseStepBack;
+
+  /// Explains Pause and step back
+  ///
+  /// In en, this message translates to:
+  /// **'This rollout is paused as soon as you confirm, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.'**
+  String get rolloutPauseStepBackHelp;
+
+  /// Status of a paused scheduled rollout on the step back screen
+  ///
+  /// In en, this message translates to:
+  /// **'Paused for stepping back'**
+  String get rolloutPausedToStepBack;
+
+  /// Button that leaves the step back screen
+  ///
+  /// In en, this message translates to:
+  /// **'Stop stepping back'**
+  String get rolloutStopSteppingBack;
+
+  /// Beside the button that leaves the step back screen
+  ///
+  /// In en, this message translates to:
+  /// **'If you stop, nothing is undone and it stays paused.'**
+  String get rolloutStopSteppingBackHelp;
+
+  /// Help above the step back timeline
+  ///
+  /// In en, this message translates to:
+  /// **'Drag back to the point to return to, or use the arrow keys.'**
+  String get rolloutStepBackDrag;
+
+  /// The first stop of the timeline
+  ///
+  /// In en, this message translates to:
+  /// **'Before it started'**
+  String get rolloutBeforeStart;
+
+  /// A stop of the timeline
+  ///
+  /// In en, this message translates to:
+  /// **'Point {number}'**
+  String rolloutPointNumber(int number);
+
+  /// Under a stop of the timeline
+  ///
+  /// In en, this message translates to:
+  /// **'Not reached'**
+  String get rolloutNotReached;
+
+  /// Under a stop of the timeline that was caught up on, so was never stopped at
+  ///
+  /// In en, this message translates to:
+  /// **'Passed over'**
+  String get rolloutPassedOver;
+
+  /// Under the handle of the step back timeline
+  ///
+  /// In en, this message translates to:
+  /// **'Step back to here'**
+  String get rolloutStepBackToHere;
+
+  /// Shown when the point being looked at is not one the rollout can be stepped back to
+  ///
+  /// In en, this message translates to:
+  /// **'It can\'t be stepped back to {point}. Choose another point, or before it started.'**
+  String rolloutViewCannotStepBackTo(String point);
+
+  /// What a screen reader says of the handle of the step back timeline
+  ///
+  /// In en, this message translates to:
+  /// **'Step back to {stop}'**
+  String rolloutStepBackHandle(String stop);
+
+  /// Title of the table of what a step back changes
+  ///
+  /// In en, this message translates to:
+  /// **'Stepping back to {point} changes'**
+  String rolloutStepBackChanges(String point);
+
+  /// Title of the table of what a step back to the start changes
+  ///
+  /// In en, this message translates to:
+  /// **'Stepping back to the start changes'**
+  String get rolloutStepBackStartChanges;
+
+  /// Beside the title of the table
+  ///
+  /// In en, this message translates to:
+  /// **'{features, plural, one{1 feature} other{{features} features}} · {values, plural, one{1 value} other{{values} values}}'**
+  String rolloutStepBackSummary(int features, int values);
+
+  /// Follows the summary beside the title of the table
+  ///
+  /// In en, this message translates to:
+  /// **'{count} changed by someone since'**
+  String rolloutStepBackSince(int count);
+
+  /// Table heading
+  ///
+  /// In en, this message translates to:
+  /// **'Feature'**
+  String get rolloutColumnFeature;
+
+  /// Table heading: the part of the feature
+  ///
+  /// In en, this message translates to:
+  /// **'What'**
+  String get rolloutColumnWhat;
+
+  /// Table heading: what it was at a point
+  ///
+  /// In en, this message translates to:
+  /// **'At {point}'**
+  String rolloutColumnAt(String point);
+
+  /// Table heading: what a step back does
+  ///
+  /// In en, this message translates to:
+  /// **'Result'**
+  String get rolloutColumnResult;
+
+  /// What a step back does to a value
+  ///
+  /// In en, this message translates to:
+  /// **'Goes back to {value}'**
+  String rolloutStepBackGoesBack(String value);
+
+  /// What a step back does to a value
+  ///
+  /// In en, this message translates to:
+  /// **'No change'**
+  String get rolloutStepBackNoChange;
+
+  /// What a step back does to a value
+  ///
+  /// In en, this message translates to:
+  /// **'Archived, so it stays as it is'**
+  String get rolloutStepBackIsArchived;
+
+  /// What a step back does to a value
+  ///
+  /// In en, this message translates to:
+  /// **'Not changed, as it is locked'**
+  String get rolloutStepBackIsLocked;
+
+  /// Choice about a value that someone has changed
+  ///
+  /// In en, this message translates to:
+  /// **'Keep {value}'**
+  String rolloutStepBackKeep(String value);
+
+  /// Choice about a value that someone changed before the scheduled rollout last did
+  ///
+  /// In en, this message translates to:
+  /// **'Go back to {value}'**
+  String rolloutStepBackPutBack(String value);
+
+  /// Choice about a value that someone has changed
+  ///
+  /// In en, this message translates to:
+  /// **'Overwrite with {value}'**
+  String rolloutStepBackOverwriteWith(String value);
+
+  /// Name of the choice about one value
+  ///
+  /// In en, this message translates to:
+  /// **'{what} of {feature}'**
+  String rolloutStepBackChoiceOf(String what, String feature);
+
+  /// Under a value that someone changed after the scheduled rollout did
+  ///
+  /// In en, this message translates to:
+  /// **'Changed by {name} at {at}, after this rollout set {value}'**
+  String rolloutStepBackChangedAfter(String name, String at, String value);
+
+  /// Under a value that someone changed between two points
+  ///
+  /// In en, this message translates to:
+  /// **'Changed by {name} at {at}, between two points'**
+  String rolloutStepBackChangedBetween(String name, String at);
+
+  /// Under a value that has been changed, when nothing says by whom
+  ///
+  /// In en, this message translates to:
+  /// **'Changed since this rollout set {value}'**
+  String rolloutStepBackChangedSince(String value);
+
+  /// Under the choice to overwrite a value of a locked feature
+  ///
+  /// In en, this message translates to:
+  /// **'It is locked: overwriting it also needs it unlocked, below'**
+  String get rolloutStepBackNeedsUnlock;
+
+  /// Button that chooses to overwrite everything that was changed
+  ///
+  /// In en, this message translates to:
+  /// **'Overwrite all changes'**
+  String get rolloutStepBackOverwriteAll;
+
+  /// Tick box beside the button that steps back to the start
+  ///
+  /// In en, this message translates to:
+  /// **'Then cancel the rollout'**
+  String get rolloutStepBackThenCancel;
+
+  /// What happens on stepping back to a point
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} serves these values as soon as you step back. The rollout stays paused at {point} until you resume it, and points that have passed have to be moved first.'**
+  String rolloutStepBackFooterPoint(String environment, String point);
+
+  /// What happens on stepping back to the start
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} serves these values as soon as you step back. The rollout stays paused, as it was before it started, until you resume it, and points that have passed have to be moved first.'**
+  String rolloutStepBackFooterStart(String environment);
+
+  /// What happens on stepping back to the start and cancelling
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} serves these values as soon as you step back. The rollout is then cancelled, unless something could not be undone.'**
+  String rolloutStepBackFooterCancels(String environment);
+
+  /// What happens on stepping back a cancelled scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} serves these values as soon as you step back. The rollout stays cancelled.'**
+  String rolloutStepBackFooterCancelled(String environment);
+
+  /// Button that steps back to a point
+  ///
+  /// In en, this message translates to:
+  /// **'Step back to {point} · {count, plural, =0{no changes} one{1 change} other{{count} changes}}'**
+  String rolloutStepBackDo(String point, int count);
+
+  /// Button that steps back to the start
+  ///
+  /// In en, this message translates to:
+  /// **'Step back to the start · {count, plural, =0{no changes} one{1 change} other{{count} changes}}'**
+  String rolloutStepBackDoStart(int count);
+
+  /// The step back preview is empty
+  ///
+  /// In en, this message translates to:
+  /// **'No feature value would change.'**
+  String get rolloutStepBackNothing;
+
+  /// The step back preview failed
+  ///
+  /// In en, this message translates to:
+  /// **'What it would change couldn\'t be worked out. Try again later.'**
+  String get rolloutStepBackCheckFailed;
+
+  /// Button that asks for the step back preview again
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get rolloutStepBackCheckAgain;
+
+  /// A strategy that has been removed
+  ///
+  /// In en, this message translates to:
+  /// **'No longer there, so it can\'t be put back'**
+  String get rolloutStepBackStrategyGone;
+
+  /// A feature that is archived
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is archived, so it stays as it is. If it is restored, step back again to undo it.'**
+  String rolloutStepBackArchived(String name);
+
+  /// Tick box to change a feature that is locked
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock {name} to step it back, and lock it again after'**
+  String rolloutStepBackUnlock(String name);
+
+  /// Explains the tick box to unlock a feature
+  ///
+  /// In en, this message translates to:
+  /// **'If you don\'t unlock it, it isn\'t changed, and the step back is left incomplete.'**
+  String get rolloutStepBackUnlockHelp;
+
+  /// The part of a feature that is its lock
+  ///
+  /// In en, this message translates to:
+  /// **'Lock'**
+  String get rolloutStepBackLock;
+
+  /// A feature is locked
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get rolloutLocked;
+
+  /// A feature is unlocked
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked'**
+  String get rolloutUnlocked;
+
+  /// A step back failed, told to someone who has left its screen. The reasons follow
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” couldn\'t be stepped back:'**
+  String rolloutNotSteppedBack(String name);
+
+  /// The reasons follow
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” was stepped back, but it couldn\'t be cancelled:'**
+  String rolloutSteppedBackNotCancelled(String name);
+
+  /// Title of the question asked before a save that takes something away from scheduled rollouts
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Saving affects 1 scheduled rollout} other{Saving affects {count} scheduled rollouts}}'**
+  String rolloutImpactTitle(int count);
+
+  /// The scheduled rollouts, and what each would no longer change, follow
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{It changes something you are removing. After you save, it will skip that and carry on with the rest.} other{They change something you are removing. After you save, they will skip those changes and carry on with the rest.}}'**
+  String rolloutImpactHelp(int count);
+
+  /// What a scheduled rollout would no longer change, under its name, such as: checkout: Strategy beta
+  ///
+  /// In en, this message translates to:
+  /// **'{feature}: {what}'**
+  String rolloutImpactTarget(String feature, String what);
+
+  /// Title when the server couldn't say whether a scheduled rollout is affected
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t check scheduled rollouts'**
+  String get rolloutImpactUnknownTitle;
+
+  /// The server couldn't say whether a scheduled rollout is affected by a save
+  ///
+  /// In en, this message translates to:
+  /// **'A scheduled rollout may change something you are removing. If one does, it will skip that after you save.'**
+  String get rolloutImpactUnknown;
+
+  /// Button that saves a change that takes something away from a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Save anyway'**
+  String get rolloutImpactSave;
+
+  /// Button that goes back to the changes without saving them
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get rolloutImpactKeepEditing;
+
+  /// Title of a warning before something that scheduled rollouts change is deleted. They follow
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{This affects 1 scheduled rollout} other{This affects {count} scheduled rollouts}}'**
+  String rolloutImpactDeleteTitle(int count);
+
+  /// What happens to scheduled rollouts when a shared strategy is deleted
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{It will skip the changes that use this strategy and carry on with the rest.} other{They will skip the changes that use this strategy and carry on with the rest.}}'**
+  String rolloutImpactDeleteStrategy(int count);
+
+  /// What happens to scheduled rollouts when a feature group is deleted
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{It will skip the changes that use this feature group and carry on with the rest.} other{They will skip the changes that use this feature group and carry on with the rest.}}'**
+  String rolloutImpactDeleteGroup(int count);
+
+  /// Title of the warning before deleting a strategy that only scheduled rollouts in environments they have no access to use
+  ///
+  /// In en, this message translates to:
+  /// **'This affects scheduled rollouts you can\'t see'**
+  String get rolloutImpactDeleteHiddenTitle;
+
+  /// Under the title that says the scheduled rollouts affected can't be seen
+  ///
+  /// In en, this message translates to:
+  /// **'They are in environments you don\'t have access to. They will skip the changes that use this strategy and carry on with the rest.'**
+  String get rolloutImpactDeleteHidden;
+
+  /// After the list of the scheduled rollouts that deleting a strategy affects
+  ///
+  /// In en, this message translates to:
+  /// **'Others, in environments you don\'t have access to, are affected too.'**
+  String get rolloutImpactDeleteHiddenToo;
+
+  /// The server couldn't say whether a scheduled rollout uses the strategy being deleted
+  ///
+  /// In en, this message translates to:
+  /// **'If one uses this strategy, it will skip those changes.'**
+  String get rolloutImpactDeleteStrategyUnknown;
+
+  /// The server couldn't say whether a scheduled rollout uses the feature group being deleted
+  ///
+  /// In en, this message translates to:
+  /// **'If one uses this feature group, it will skip those changes.'**
+  String get rolloutImpactDeleteGroupUnknown;
+
+  /// Menu option and page title for a portfolio's environment policies
+  ///
+  /// In en, this message translates to:
+  /// **'Environment policies'**
+  String get environmentPolicies;
+
+  /// Under the title of the environment policies page
+  ///
+  /// In en, this message translates to:
+  /// **'A policy sets defaults for feature values in an environment and controls whether AI agents can make changes. Environment policies are optional. By default, the \"No policy\" settings apply when you create a new environment.'**
+  String get envPoliciesInfo;
+
+  /// Shown in place of the policies when reading them failed, with a Retry button
+  ///
+  /// In en, this message translates to:
+  /// **'The portfolio\'s environment policies couldn\'t be read.'**
+  String get envPoliciesLoadFailed;
+
+  /// Shown where an environment has no policy, and as the choice that gives it none
+  ///
+  /// In en, this message translates to:
+  /// **'No policy'**
+  String get envPolicyNone;
+
+  /// Title of the group of environments with no policy, on the environment policies page
+  ///
+  /// In en, this message translates to:
+  /// **'No policy (default)'**
+  String get envPolicyNoneDefault;
+
+  /// Tooltip of the mark in the colour of an environment's policy
+  ///
+  /// In en, this message translates to:
+  /// **'Policy: {name}'**
+  String envPolicyNamed(String name);
+
+  /// Button that opens the editor for a new policy, and its heading
+  ///
+  /// In en, this message translates to:
+  /// **'New policy'**
+  String get envPolicyNew;
+
+  /// Heading of the policy editor
+  ///
+  /// In en, this message translates to:
+  /// **'Edit policy'**
+  String get envPolicyEdit;
+
+  /// Read out for the Edit button of a policy
+  ///
+  /// In en, this message translates to:
+  /// **'Edit policy {name}'**
+  String envPolicyEditNamed(String name);
+
+  /// Field
+  ///
+  /// In en, this message translates to:
+  /// **'Policy name'**
+  String get envPolicyName;
+
+  /// Hint in the policy name field
+  ///
+  /// In en, this message translates to:
+  /// **'For example, customer demo'**
+  String get envPolicyNameHint;
+
+  /// Error under the policy editor
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a policy name.'**
+  String get envPolicyNameRequired;
+
+  /// Error under the policy editor
+  ///
+  /// In en, this message translates to:
+  /// **'This portfolio already has a policy called {name}.'**
+  String envPolicyNameTaken(String name);
+
+  /// Heading above the policies an environment can be given
+  ///
+  /// In en, this message translates to:
+  /// **'Policy'**
+  String get envPolicyPicker;
+
+  /// Beside the name of the policy that can't be deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Original production policy'**
+  String get envPolicyOriginal;
+
+  /// Heading above the applications whose environments have a policy
+  ///
+  /// In en, this message translates to:
+  /// **'Application'**
+  String get envPolicyApplication;
+
+  /// Shown for a policy no environment has
+  ///
+  /// In en, this message translates to:
+  /// **'Not used by any environment yet.'**
+  String get envPolicyUnused;
+
+  /// In the policy editor
+  ///
+  /// In en, this message translates to:
+  /// **'Used by {count, plural, =1{1 environment} other{{count} environments}} in this portfolio.'**
+  String envPolicyImpact(int count);
+
+  /// Heading above the colours a policy can have, with the chosen one
+  ///
+  /// In en, this message translates to:
+  /// **'Colour: {colour}'**
+  String envPolicyColourHeading(String colour);
+
+  /// Tooltip of a colour another policy has
+  ///
+  /// In en, this message translates to:
+  /// **'{colour}, used by {name}'**
+  String envPolicyColourUsedBy(String colour, String name);
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Slate'**
+  String get envPolicyColourSlate;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Red'**
+  String get envPolicyColourRed;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Orange'**
+  String get envPolicyColourOrange;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Amber'**
+  String get envPolicyColourAmber;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Green'**
+  String get envPolicyColourGreen;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Teal'**
+  String get envPolicyColourTeal;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Blue'**
+  String get envPolicyColourBlue;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Violet'**
+  String get envPolicyColourViolet;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Pink'**
+  String get envPolicyColourPink;
+
+  /// A policy's colour
+  ///
+  /// In en, this message translates to:
+  /// **'Brown'**
+  String get envPolicyColourBrown;
+
+  /// Heading in the policy editor above the choices a new feature starts with: Unlocked or Locked, and Available or Retired
+  ///
+  /// In en, this message translates to:
+  /// **'Feature defaults'**
+  String get envPolicyDefaultsTitle;
+
+  /// Under the choice of Unlocked or Locked
+  ///
+  /// In en, this message translates to:
+  /// **'Applies when a feature is created.'**
+  String get envPolicyLockHelp;
+
+  /// A choice: a new feature starts unlocked
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked'**
+  String get envPolicyUnlocked;
+
+  /// A choice: a new feature starts locked
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get envPolicyLocked;
+
+  /// Under the choice of Available or Retired
+  ///
+  /// In en, this message translates to:
+  /// **'Available features are sent to your SDKs. Retired ones aren\'t, until someone un-retires them.'**
+  String get envPolicyRetireHelp;
+
+  /// A choice: a new feature starts available, so it is sent to SDKs. The opposite of Retired
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get envPolicyAvailable;
+
+  /// A choice: a new feature starts retired
+  ///
+  /// In en, this message translates to:
+  /// **'Retired'**
+  String get envPolicyRetired;
+
+  /// Heading above the choice of Can make changes or Can't make changes
+  ///
+  /// In en, this message translates to:
+  /// **'AI agents'**
+  String get envPolicyAiTitle;
+
+  /// A choice: AI agents can make changes in the environments
+  ///
+  /// In en, this message translates to:
+  /// **'Can make changes'**
+  String get envPolicyAiYes;
+
+  /// A choice: AI agents can't make changes in the environments
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t make changes'**
+  String get envPolicyAiNo;
+
+  /// Checkbox
+  ///
+  /// In en, this message translates to:
+  /// **'Show delete warning'**
+  String get envPolicyDeleteWarning;
+
+  /// Under the Show delete warning checkbox
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting one of these environments shows the stronger warning.'**
+  String get envPolicyDeleteWarningHelp;
+
+  /// Checkbox
+  ///
+  /// In en, this message translates to:
+  /// **'Set legacy \"production\" field to true'**
+  String get envPolicyLegacyProduction;
+
+  /// Under the checkbox that sets the legacy production field
+  ///
+  /// In en, this message translates to:
+  /// **'The \"production\" field has been deprecated since version 1.12. Only use this setting for scripts or integrations written for FeatureHub 1.11 or earlier that read an environment\'s \"production\" field. It doesn\'t affect features, or the SDKs in your applications.'**
+  String get envPolicyLegacyProductionHelp;
+
+  /// Label before what a policy means for a new feature, such as Locked when created
+  ///
+  /// In en, this message translates to:
+  /// **'Feature defaults:'**
+  String get envPolicyFeatureDefaults;
+
+  /// Label before what a policy means for the environment itself, such as AI agents can make changes
+  ///
+  /// In en, this message translates to:
+  /// **'Environment settings:'**
+  String get envPolicyEnvironmentSettings;
+
+  /// What a policy means for a new feature
+  ///
+  /// In en, this message translates to:
+  /// **'Locked when created'**
+  String get envPolicyFactLocked;
+
+  /// What a policy means for a new feature
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked when created'**
+  String get envPolicyFactUnlocked;
+
+  /// What a policy means for a new feature
+  ///
+  /// In en, this message translates to:
+  /// **'Retired when created'**
+  String get envPolicyFactRetired;
+
+  /// What a policy means for a new feature
+  ///
+  /// In en, this message translates to:
+  /// **'Available (un-retired) when created'**
+  String get envPolicyFactAvailable;
+
+  /// What a policy means for an environment
+  ///
+  /// In en, this message translates to:
+  /// **'AI agents can make changes'**
+  String get envPolicyFactAi;
+
+  /// What a policy means for an environment
+  ///
+  /// In en, this message translates to:
+  /// **'AI agents can\'t make changes'**
+  String get envPolicyFactNoAi;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Save policy'**
+  String get envPolicySave;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Create policy'**
+  String get envPolicyCreate;
+
+  /// Button: creates the policy and chooses it for the environment being edited
+  ///
+  /// In en, this message translates to:
+  /// **'Create and use policy'**
+  String get envPolicyCreateAndUse;
+
+  /// Button that closes the policy editor within an environment's panel
+  ///
+  /// In en, this message translates to:
+  /// **'Back to policies'**
+  String get envPolicyBack;
+
+  /// Notice
+  ///
+  /// In en, this message translates to:
+  /// **'Policy {name} created'**
+  String envPolicyCreated(String name);
+
+  /// Notice
+  ///
+  /// In en, this message translates to:
+  /// **'Policy {name} updated'**
+  String envPolicyUpdated(String name);
+
+  /// Notice
+  ///
+  /// In en, this message translates to:
+  /// **'Policy {name} deleted'**
+  String envPolicyDeleted(String name);
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Delete policy'**
+  String get envPolicyDelete;
+
+  /// Heading of the confirmation in the policy editor
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the policy {name}?'**
+  String envPolicyDeleteTitle(String name);
+
+  /// Label of the choice of another policy for the environments that have the one being deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Move its {count, plural, =1{1 environment} other{{count} environments}} to'**
+  String envPolicyDeleteMove(int count);
+
+  /// Error
+  ///
+  /// In en, this message translates to:
+  /// **'The policy {name} wasn\'t deleted: someone else changed it, or the policy chosen in its place. Check them and try again.'**
+  String envPolicyDeleteConflict(String name);
+
+  /// Button that closes the confirmation of a delete
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it'**
+  String get envPolicyKeep;
+
+  /// Error under the policy editor
+  ///
+  /// In en, this message translates to:
+  /// **'The policy {name} wasn\'t saved: someone else changed or deleted it. Close it and open it again to see it as it is now.'**
+  String envPolicyChangedElsewhere(String name);
+
+  /// Error under the policy editor
+  ///
+  /// In en, this message translates to:
+  /// **'The policy {name} wasn\'t saved: the portfolio already has a policy with this name, or someone else changed it.'**
+  String envPolicyConflict(String name);
+
+  /// Error when something else is opened while a policy has unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Finish or cancel the policy first.'**
+  String get envPolicyFinishFirst;
+
+  /// Hint in the list of policies for an environment that has none
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a policy'**
+  String get envPolicyChoose;
+
+  /// Notice
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} now has the policy {policy}'**
+  String envPolicyAssigned(String environment, String policy);
+
+  /// Error in an environment's panel
+  ///
+  /// In en, this message translates to:
+  /// **'The environment wasn\'t saved: someone deleted the policy {name}. Choose another and save again.'**
+  String envPolicyRemovedMeanwhile(String name);
+
+  /// Error in an environment's panel, which now shows it as it is
+  ///
+  /// In en, this message translates to:
+  /// **'The environment {name} wasn\'t saved: someone else changed it. Check it and save again.'**
+  String envChangedElsewhere(String name);
+
+  /// Above the list of environments
+  ///
+  /// In en, this message translates to:
+  /// **'In promotion order, first to last. Drag to reorder.'**
+  String get envOrderHelp;
+
+  /// Above the list of environments, for someone who can't change them
+  ///
+  /// In en, this message translates to:
+  /// **'In promotion order, first to last.'**
+  String get envOrderHelpReadOnly;
+
+  /// Button that opens the panel for a new environment, and its heading
+  ///
+  /// In en, this message translates to:
+  /// **'New environment'**
+  String get envNew;
+
+  /// Hint in the environment name field
+  ///
+  /// In en, this message translates to:
+  /// **'For example, Staging'**
+  String get envNameHint;
+
+  /// Heading of the panel when no environment is open
+  ///
+  /// In en, this message translates to:
+  /// **'Pick an environment to edit'**
+  String get envPanelIdleTitle;
+
+  /// In the panel when no environment is open
+  ///
+  /// In en, this message translates to:
+  /// **'Its name and policy open here, so you can work down the list without leaving the page.'**
+  String get envPanelIdle;
+
+  /// In place of the list of environments
+  ///
+  /// In en, this message translates to:
+  /// **'This application has no environments yet.'**
+  String get envNone;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Create environment'**
+  String get envCreateButton;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Save environment'**
+  String get envSaveButton;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Delete environment'**
+  String get envDeleteButton;
+
+  /// Heading of the confirmation in the environment's panel
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the environment {name}?'**
+  String envDeleteTitle(String name);
+
+  /// In the confirmation, for an environment whose policy asks for the stronger warning
+  ///
+  /// In en, this message translates to:
+  /// **'Applications using its API keys will stop getting features. This can\'t be undone.'**
+  String get envDeleteStrong;
+
+  /// In the confirmation of deleting an environment
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be undone.'**
+  String get envDeleteOrdinary;
+
+  /// Error when another environment is opened while one has unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Save or cancel your changes to {name} first.'**
+  String envSaveFirst(String name);
+
+  /// Error when another environment is opened while a new one with no name has unsaved changes
+  ///
+  /// In en, this message translates to:
+  /// **'Save or cancel the new environment first.'**
+  String get envSaveFirstUnnamed;
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Move {name} up'**
+  String envMoveUp(String name);
+
+  /// Button
+  ///
+  /// In en, this message translates to:
+  /// **'Move {name} down'**
+  String envMoveDown(String name);
+
+  /// Button that opens what the features table can be narrowed by
+  ///
+  /// In en, this message translates to:
+  /// **'Filters'**
+  String get filtersButton;
+
+  /// Button that opens what the features table can be narrowed by, when some are chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Filters {count}'**
+  String filtersButtonActive(int count);
+
+  /// Button that opens which environments the features table shows
+  ///
+  /// In en, this message translates to:
+  /// **'Environments {shown} of {total}'**
+  String environmentsShownButton(int shown, int total);
+
+  /// Heading in the filters of the features table, above the types a feature can have
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get filterSectionType;
+
+  /// Heading in the filters of the features table, above the portfolio's feature filters
+  ///
+  /// In en, this message translates to:
+  /// **'Feature filters'**
+  String get filterSectionFeatureFilters;
+
+  /// Hint in the field that searches the list of feature filters
+  ///
+  /// In en, this message translates to:
+  /// **'Find a filter'**
+  String get findFeatureFilter;
+
+  /// Shown when searching the list of feature filters finds nothing
+  ///
+  /// In en, this message translates to:
+  /// **'No feature filter has this in its name.'**
+  String get noFeatureFilterMatches;
+
+  /// Heading above the environments the features table can show
+  ///
+  /// In en, this message translates to:
+  /// **'Environments to show'**
+  String get environmentsToShow;
+
+  /// Button that shows every environment in the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Show all'**
+  String get showAllEnvironments;
+
+  /// Removable chip shown while the features table includes archived features
+  ///
+  /// In en, this message translates to:
+  /// **'Including archived'**
+  String get filterChipArchived;
+
+  /// The small label above the current portfolio's name in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio'**
+  String get navPortfolio;
+
+  /// The small label above the current application's name in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Application'**
+  String get navApplication;
+
+  /// The application button when none is chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an application'**
+  String get navChooseApplication;
+
+  /// Tooltip and accessible name of the portfolio button, with the full name
+  ///
+  /// In en, this message translates to:
+  /// **'Switch portfolio: {name}'**
+  String navSwitchPortfolio(String name);
+
+  /// Tooltip and accessible name of the application button, with the full name
+  ///
+  /// In en, this message translates to:
+  /// **'Switch application: {name}'**
+  String navSwitchApplication(String name);
+
+  /// Hint in the portfolio switcher's search field
+  ///
+  /// In en, this message translates to:
+  /// **'Find a portfolio'**
+  String get navFindPortfolio;
+
+  /// Hint in the application switcher's search field
+  ///
+  /// In en, this message translates to:
+  /// **'Find an application'**
+  String get navFindApplication;
+
+  /// How many of the portfolios or applications the switcher shows
+  ///
+  /// In en, this message translates to:
+  /// **'{shown} of {total}'**
+  String navShownOf(String shown, String total);
+
+  /// The switcher's list when the search matches nothing
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches'**
+  String get navNoMatch;
+
+  /// The application switcher when there are none
+  ///
+  /// In en, this message translates to:
+  /// **'This portfolio has no applications you can see.'**
+  String get navNoApplications;
+
+  /// Marks the current portfolio in the switcher
+  ///
+  /// In en, this message translates to:
+  /// **'Current'**
+  String get navCurrent;
+
+  /// Link at the foot of the portfolio switcher
+  ///
+  /// In en, this message translates to:
+  /// **'Manage portfolios'**
+  String get navManagePortfolios;
+
+  /// Link at the foot of the application switcher
+  ///
+  /// In en, this message translates to:
+  /// **'All applications'**
+  String get navAllApplications;
+
+  /// Side menu heading over the current application's pages
+  ///
+  /// In en, this message translates to:
+  /// **'Application'**
+  String get menuApplicationHeading;
+
+  /// Side menu heading over the current portfolio's pages
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio'**
+  String get menuPortfolioHeading;
+
+  /// Side menu heading over the organization's pages
+  ///
+  /// In en, this message translates to:
+  /// **'Organization'**
+  String get menuOrganizationHeading;
+
+  /// The Admin UI's version at the foot of the side menu
+  ///
+  /// In en, this message translates to:
+  /// **'v{version}'**
+  String menuVersion(String version);
+
+  /// At the foot of the side menu, when a newer release of FeatureHub than the one running is out
+  ///
+  /// In en, this message translates to:
+  /// **'New version available v{version}'**
+  String newVersionAvailable(String version);
+
+  /// The search box in the top bar, which opens the search
+  ///
+  /// In en, this message translates to:
+  /// **'Search features, apps, people'**
+  String get searchButton;
+
+  /// Tooltip of the search box in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Search (Ctrl+K)'**
+  String get searchShortcut;
+
+  /// Hint in the search field
+  ///
+  /// In en, this message translates to:
+  /// **'Search features, applications, strategies, groups, rollouts, people and pages'**
+  String get searchHint;
+
+  /// Search scope: only the current portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'This portfolio'**
+  String get searchScopePortfolio;
+
+  /// Search scope: every portfolio you can see
+  ///
+  /// In en, this message translates to:
+  /// **'Everywhere'**
+  String get searchScopeEverywhere;
+
+  /// Heading of the features found
+  ///
+  /// In en, this message translates to:
+  /// **'Features'**
+  String get searchResultsFeatures;
+
+  /// Heading of the applications found
+  ///
+  /// In en, this message translates to:
+  /// **'Applications'**
+  String get searchApplications;
+
+  /// Heading of the people found
+  ///
+  /// In en, this message translates to:
+  /// **'People'**
+  String get searchPeople;
+
+  /// Heading of the Admin UI pages found
+  ///
+  /// In en, this message translates to:
+  /// **'Pages'**
+  String get searchPages;
+
+  /// Under a heading whose results were cut short
+  ///
+  /// In en, this message translates to:
+  /// **'There are more: type more to narrow the search.'**
+  String get searchMore;
+
+  /// Shown before the query is long enough
+  ///
+  /// In en, this message translates to:
+  /// **'Type at least 2 characters to search features, applications and people.'**
+  String get searchTooShort;
+
+  /// Shown when nothing at all was found
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found for “{query}”.'**
+  String searchNothing(String query);
+
+  /// Shown when the search request failed
+  ///
+  /// In en, this message translates to:
+  /// **'The search failed. Try again.'**
+  String get searchFailed;
+
+  /// Where a feature found is
+  ///
+  /// In en, this message translates to:
+  /// **'{application} in {portfolio}'**
+  String searchInPortfolio(String application, String portfolio);
+
+  /// Tooltip of the search panel's close button
+  ///
+  /// In en, this message translates to:
+  /// **'Close search'**
+  String get searchClose;
+
+  /// Keyboard help at the foot of the search panel
+  ///
+  /// In en, this message translates to:
+  /// **'Enter opens the first result, Esc closes'**
+  String get searchKeys;
+
+  /// Tooltip of the help button in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Help and documentation'**
+  String get helpMenu;
+
+  /// Tooltip of the person's menu in the top bar
+  ///
+  /// In en, this message translates to:
+  /// **'Your account: {name}'**
+  String userMenu(String name);
+
+  /// The signed-in person's role, under their name
+  ///
+  /// In en, this message translates to:
+  /// **'Superuser'**
+  String get userRoleSuperuser;
+
+  /// The signed-in person's role in the current portfolio, under their name
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio admin'**
+  String get userRolePortfolioAdmin;
+
+  /// The signed-in person's role when they are neither a superuser nor a portfolio admin
+  ///
+  /// In en, this message translates to:
+  /// **'Member'**
+  String get userRoleMember;
+
+  /// The language choice in the person's menu
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get userLanguage;
+
+  /// Heading of the service accounts found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Service accounts'**
+  String get searchResultsServiceAccounts;
+
+  /// Heading of the application strategies found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Application strategies'**
+  String get searchApplicationStrategies;
+
+  /// Heading of the portfolio strategies found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio strategies'**
+  String get searchPortfolioStrategies;
+
+  /// Heading of the feature groups found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Feature groups'**
+  String get searchFeatureGroups;
+
+  /// Heading of the scheduled rollouts found by the search
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollouts'**
+  String get searchScheduledRollouts;
+
+  /// Where a feature group or scheduled rollout found by the search is
+  ///
+  /// In en, this message translates to:
+  /// **'{application} · {environment}'**
+  String searchInEnvironment(String application, String environment);
+
+  /// Title of the error shown when a search result's portfolio can't be switched to
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t open that result'**
+  String get searchCannotOpenTitle;
+
+  /// Shown when a search result's portfolio can't be switched to
+  ///
+  /// In en, this message translates to:
+  /// **'Its portfolio can\'t be opened: it may have been deleted, or you may no longer have access to it. Search again to see what you can open now.'**
+  String get searchCannotOpen;
+
+  /// Shown when a search result's application doesn't load in time, so its environment can't be chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Its application didn\'t open: it may have been deleted, or it is slow to load. Try the result again, or search again to see what you can open now.'**
+  String get searchCannotOpenApplication;
+
+  /// Title of the page that copies strategies between environments, and its menu item
+  ///
+  /// In en, this message translates to:
+  /// **'Copy strategies'**
+  String get copyStrategies;
+
+  /// Under the page's title
+  ///
+  /// In en, this message translates to:
+  /// **'Copy strategies from one environment to others. Who each strategy is for is copied exactly as it is, and you choose what it gives people in each environment.'**
+  String get copyIntro;
+
+  /// What a copy is called when there is another of the same name
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (from {environment})'**
+  String copyNameOfCopy(String name, String environment);
+
+  /// The end of a list: first is all but the last, already joined
+  ///
+  /// In en, this message translates to:
+  /// **'{first} and {last}'**
+  String copyListAnd(String first, String last);
+
+  /// Between the items of a list, but not the last two
+  ///
+  /// In en, this message translates to:
+  /// **', '**
+  String get copyListSeparator;
+
+  /// A value and the percentage who get it
+  ///
+  /// In en, this message translates to:
+  /// **'{value} at {percentage}'**
+  String copyValueAt(String value, String percentage);
+
+  /// Label on a feature group's strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Group'**
+  String get copyKindGroup;
+
+  /// What an inline strategy is
+  ///
+  /// In en, this message translates to:
+  /// **'Set on one feature. Each environment gets its own copy.'**
+  String get copyAboutFeatureStrategy;
+
+  /// What an application strategy is
+  ///
+  /// In en, this message translates to:
+  /// **'Shared by the features of this application.'**
+  String get copyAboutApplicationStrategy;
+
+  /// What a portfolio strategy is
+  ///
+  /// In en, this message translates to:
+  /// **'Shared by the applications of this portfolio.'**
+  String get copyAboutPortfolioStrategy;
+
+  /// What a group strategy is
+  ///
+  /// In en, this message translates to:
+  /// **'Shared by the features in a feature group. Copied with its group.'**
+  String get copyAboutGroupStrategy;
+
+  /// Label of the environment to copy from
+  ///
+  /// In en, this message translates to:
+  /// **'Copy from'**
+  String get copyFrom;
+
+  /// Label of the environments to copy to
+  ///
+  /// In en, this message translates to:
+  /// **'Copy to'**
+  String get copyTo;
+
+  /// Under an environment whose values this person can't change: policy is its policy
+  ///
+  /// In en, this message translates to:
+  /// **'{policy}, view only'**
+  String copyViewOnly(String policy);
+
+  /// Shown instead of the steps
+  ///
+  /// In en, this message translates to:
+  /// **'There is nowhere to copy to: you can see only one environment of this application.'**
+  String get copyNeedsTwoEnvironments;
+
+  /// The first step
+  ///
+  /// In en, this message translates to:
+  /// **'Choose features'**
+  String get copyStepChoose;
+
+  /// The second step, and the button that goes to it
+  ///
+  /// In en, this message translates to:
+  /// **'Set values'**
+  String get copyStepValues;
+
+  /// The last step
+  ///
+  /// In en, this message translates to:
+  /// **'Review and copy'**
+  String get copyStepReview;
+
+  /// A step with how it is going
+  ///
+  /// In en, this message translates to:
+  /// **'{step} ({note})'**
+  String copyStepNote(String step, String note);
+
+  /// How many features are chosen, in a step's name
+  ///
+  /// In en, this message translates to:
+  /// **'{count} chosen'**
+  String copyChosenCount(int count);
+
+  /// How many things need fixing or an answer, in a step's name
+  ///
+  /// In en, this message translates to:
+  /// **'{count} to sort out'**
+  String copyToDo(int count);
+
+  /// Goes to the step before
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get copyBack;
+
+  /// Goes to the last step
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get copyReview;
+
+  /// The button that copies
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Copy to 1 environment} other{Copy to {count} environments}}'**
+  String copyDo(int count);
+
+  /// The button that copies, while it does
+  ///
+  /// In en, this message translates to:
+  /// **'Copying...'**
+  String get copyCopying;
+
+  /// Label of the search
+  ///
+  /// In en, this message translates to:
+  /// **'Add features or feature groups from {environment}'**
+  String copyFind(String environment);
+
+  /// Under the search
+  ///
+  /// In en, this message translates to:
+  /// **'Searches names, keys, strategies and feature groups'**
+  String get copyFindHelp;
+
+  /// Heading of the features found
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 feature} other{{count} features}}'**
+  String copyFeaturesFound(int count);
+
+  /// When the search finds nothing
+  ///
+  /// In en, this message translates to:
+  /// **'No features match.'**
+  String get copyNoFeatures;
+
+  /// Adds every feature found that isn't added yet
+  ///
+  /// In en, this message translates to:
+  /// **'Add all {count}'**
+  String copyAddAll(int count);
+
+  /// Adds a feature found
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get copyAdd;
+
+  /// The button that adds a feature, for screen readers
+  ///
+  /// In en, this message translates to:
+  /// **'Add {feature}'**
+  String copyAddFeature(String feature);
+
+  /// On a feature found that is added: pressing it removes it again
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get copyAdded;
+
+  /// The button that removes a feature found, for screen readers
+  ///
+  /// In en, this message translates to:
+  /// **'{feature} is added. Remove it'**
+  String copyAddedFeature(String feature);
+
+  /// Removes everything chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Remove all'**
+  String get copyRemoveAll;
+
+  /// About features that match the search but can't be added
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more has no strategies in {environment}, so there is nothing to copy.} other{{count} more have no strategies in {environment}, so there is nothing to copy.}}'**
+  String copyNothingFrom(int count, String environment);
+
+  /// Tooltip: closes what the search found
+  ///
+  /// In en, this message translates to:
+  /// **'Close the results'**
+  String get copyCloseFound;
+
+  /// Shows more of the features found: count is how many aren't shown
+  ///
+  /// In en, this message translates to:
+  /// **'Show {count} more'**
+  String copyShowMore(int count);
+
+  /// What a group's strategy gives a feature
+  ///
+  /// In en, this message translates to:
+  /// **'{feature}: {value}'**
+  String copyGivesFeature(String feature, String value);
+
+  /// Chooses every feature of a group
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add its feature} other{Add all {count} features}}'**
+  String copyGroupAddAll(int count);
+
+  /// Chooses the features of a group that aren't chosen yet
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add the last one} other{Add the other {count}}}'**
+  String copyGroupAddRest(int count);
+
+  /// When nothing can be chosen
+  ///
+  /// In en, this message translates to:
+  /// **'There are no strategies in {environment} to copy.'**
+  String copyNoStrategies(String environment);
+
+  /// Tooltip of a strategy's info button
+  ///
+  /// In en, this message translates to:
+  /// **'Show details of {strategy}'**
+  String copyShowDetails(String strategy);
+
+  /// Tooltip of a strategy's info button when it is open
+  ///
+  /// In en, this message translates to:
+  /// **'Hide details of {strategy}'**
+  String copyHideDetails(String strategy);
+
+  /// A strategy and its feature
+  ///
+  /// In en, this message translates to:
+  /// **'{strategy} on {feature}'**
+  String copyStrategyOn(String strategy, String feature);
+
+  /// What no strategy gives
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone else in {environment} gets {value}'**
+  String copyEveryoneElse(String environment, String value);
+
+  /// A strategy an environment has, and what it gives there
+  ///
+  /// In en, this message translates to:
+  /// **'Already in {environment}: {value}'**
+  String copyThereAlready(String environment, String value);
+
+  /// A strategy whose name is used
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} has another of the same name, with different rules'**
+  String copyThereDifferent(String environment);
+
+  /// A strategy an environment doesn't have
+  ///
+  /// In en, this message translates to:
+  /// **'Not in {environment} yet'**
+  String copyNotThere(String environment);
+
+  /// Beside a lock
+  ///
+  /// In en, this message translates to:
+  /// **'Locked in {environment}'**
+  String copyLockedIn(String environment);
+
+  /// Beside a lock, about a group's features
+  ///
+  /// In en, this message translates to:
+  /// **'{locked} of {count} locked in {environment}'**
+  String copySomeLockedIn(int locked, int count, String environment);
+
+  /// Beside an open lock
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked in {environment} for this copy, then locked again'**
+  String copyUnlockedIn(String environment);
+
+  /// Heading of what is chosen
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Nothing chosen yet} =1{1 feature to copy} other{{count} features to copy}}'**
+  String copyChosen(int count);
+
+  /// When nothing is chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Search above to add the features that work together. You can come back and change them at any step.'**
+  String get copyChosenHelp;
+
+  /// Tooltip: takes a feature out of what is chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {feature}'**
+  String copyRemove(String feature);
+
+  /// About a group with only some of its features chosen
+  ///
+  /// In en, this message translates to:
+  /// **'A feature group is copied whole, so its strategy is left out unless you add {features}.'**
+  String copyGroupIncomplete(String features);
+
+  /// Asks whether to create a group
+  ///
+  /// In en, this message translates to:
+  /// **'You have all of its features. Create this group in the other environments too?'**
+  String get copyGroupAsk;
+
+  /// Answers whether to create a group
+  ///
+  /// In en, this message translates to:
+  /// **'Create the group'**
+  String get copyGroupCreate;
+
+  /// Answers whether to create a group
+  ///
+  /// In en, this message translates to:
+  /// **'Leave its strategy out'**
+  String get copyGroupLeave;
+
+  /// Ticks an environment to create a group in
+  ///
+  /// In en, this message translates to:
+  /// **'in {environment}'**
+  String copyGroupIn(String environment);
+
+  /// About a group being created
+  ///
+  /// In en, this message translates to:
+  /// **'Some of its features are locked in {environments}. You can unlock them for this copy in Set values.'**
+  String copyGroupLockedIn(String environments);
+
+  /// Under a group's name in Set values
+  ///
+  /// In en, this message translates to:
+  /// **'Feature group, copied with all of its features'**
+  String get copyGroupWhole;
+
+  /// At the top of Set values
+  ///
+  /// In en, this message translates to:
+  /// **'Set what each strategy gives people in each environment. Who each is for is copied exactly as it is.'**
+  String get copyValuesIntro;
+
+  /// After Fill new strategies with is changed
+  ///
+  /// In en, this message translates to:
+  /// **'New strategies in {environment} filled in again.'**
+  String copyRefilled(String environment);
+
+  /// Undoes the last fill, or an unlock
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get copyUndo;
+
+  /// Label of the choice of what new strategies start with
+  ///
+  /// In en, this message translates to:
+  /// **'Fill new strategies with'**
+  String get copyFillWith;
+
+  /// A new strategy starts with the default value
+  ///
+  /// In en, this message translates to:
+  /// **'What everyone gets now, 0%'**
+  String get copyFillEveryoneGets;
+
+  /// A new strategy starts with no value
+  ///
+  /// In en, this message translates to:
+  /// **'Off or empty, 0%'**
+  String get copyFillEmpty;
+
+  /// A new strategy starts with what it gives where it is copied from
+  ///
+  /// In en, this message translates to:
+  /// **'Same as {environment}'**
+  String copyFillSame(String environment);
+
+  /// About an environment
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 feature is locked, so it\'s left out.} other{{count} features are locked, so they\'re left out.}}'**
+  String copyLockedCount(int count);
+
+  /// About an environment
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 feature is locked, and you don\'t have permission to unlock it, so it\'s left out.} other{{count} features are locked, and you don\'t have permission to unlock them, so they\'re left out.}}'**
+  String copyLockedNoPermission(int count);
+
+  /// About an environment
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 is unlocked for this copy, then locked again.} other{{count} are unlocked for this copy, then locked again.}}'**
+  String copyUnlockedCount(int count);
+
+  /// Unlocks an environment's locked features
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Unlock it for this copy} other{Unlock {count} for this copy}}'**
+  String copyUnlockCount(int count);
+
+  /// Undoes unlocking an environment's features
+  ///
+  /// In en, this message translates to:
+  /// **'Keep locked and leave out'**
+  String get copyKeepLocked;
+
+  /// Unlocks a feature, or a group's features
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock in {environment} for this copy'**
+  String copyUnlock(String environment);
+
+  /// What a strategy gives in the environment copied from
+  ///
+  /// In en, this message translates to:
+  /// **'{environment}: {value}'**
+  String copyInSource(String environment, String value);
+
+  /// Asks what to do about a name that is used
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} has another strategy called {name}, with different rules.'**
+  String copyClashStrategy(String environment, String name);
+
+  /// Asks what to do about a name that is used
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} has another feature group called {name}.'**
+  String copyClashGroup(String environment, String name);
+
+  /// About a group that is there already
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} already has a feature group called {name}, with the same rules and features.'**
+  String copyClashGroupAlike(String environment, String name);
+
+  /// Answers what to do about a name that is used
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the one there'**
+  String get copyClashKeep;
+
+  /// Answers what to do about a name that is used
+  ///
+  /// In en, this message translates to:
+  /// **'Add the one from {environment} as well'**
+  String copyClashAdd(String environment);
+
+  /// Leaves a strategy out of one environment
+  ///
+  /// In en, this message translates to:
+  /// **'Leave out'**
+  String get copySkip;
+
+  /// Undoes leaving a strategy out
+  ///
+  /// In en, this message translates to:
+  /// **'Copy it after all'**
+  String get copyUnskip;
+
+  /// Label of a value
+  ///
+  /// In en, this message translates to:
+  /// **'Value'**
+  String get copyValue;
+
+  /// What a field is about, for screen readers
+  ///
+  /// In en, this message translates to:
+  /// **'{feature}, {strategy}, {environment}'**
+  String copyCellOf(String feature, String strategy, String environment);
+
+  /// A field's name, for screen readers
+  ///
+  /// In en, this message translates to:
+  /// **'Value for {what}'**
+  String copyValueFor(String what);
+
+  /// A field's name, for screen readers
+  ///
+  /// In en, this message translates to:
+  /// **'Percentage for {what}'**
+  String copyPercentageFor(String what);
+
+  /// A problem with a percentage
+  ///
+  /// In en, this message translates to:
+  /// **'The percentages of this feature\'s strategies add up to more than 100% here.'**
+  String get copyOver100;
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'Already in {environment}. Nothing changes unless you edit it.'**
+  String copyNoteUnchanged(String environment);
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'The feature is retired in {environment}, so nobody sees this.'**
+  String copyNoteRetired(String environment);
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'Already there. Changes from {value}.'**
+  String copyNoteWas(String value);
+
+  /// Under a value at 0%
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody gets this yet.'**
+  String get copyNoteNobody;
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'Same as everyone else gets, so nothing changes.'**
+  String get copyNoteSame;
+
+  /// Under a value that is the same as everyone else gets, when a strategy that gives something else is checked after it
+  ///
+  /// In en, this message translates to:
+  /// **'Checked before {strategy}, so anyone who matches both gets {value} instead.'**
+  String copyNoteCheckedBefore(String strategy, String value);
+
+  /// Under a value at 0% whose strategy has rules
+  ///
+  /// In en, this message translates to:
+  /// **'0% means no limit here, so everyone who matches gets {value}. To hold it back, set the value to {default_}.'**
+  String copyNoteNoLimit(String value, String default_);
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'{percentage} of people who match get {value}.'**
+  String copyNoteSomeMatching(String percentage, String value);
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone who matches gets {value}.'**
+  String copyNoteMatching(String value);
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'{percentage} of everyone gets {value}.'**
+  String copyNoteSome(String percentage, String value);
+
+  /// Under a value
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone gets {value}.'**
+  String copyNoteEveryone(String value);
+
+  /// Why something isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'Locked in {environment}, so it\'s left out.'**
+  String copyLeftLocked(String environment);
+
+  /// Why something isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'{environment} has another of the same name. Choose what to do in Set values.'**
+  String copyLeftClash(String environment);
+
+  /// Why something isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'You kept the one of the same name in {environment}.'**
+  String copyLeftKept(String environment);
+
+  /// Why something isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'You left it out.'**
+  String get copyLeftSkipped;
+
+  /// Why something isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'Already in {environment}, and unchanged.'**
+  String copyLeftUnchanged(String environment);
+
+  /// Why something isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'The feature has no value in {environment} to add it to.'**
+  String copyLeftNoValue(String environment);
+
+  /// Why a group isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'Not all of its features are chosen.'**
+  String get copyLeftGroupIncomplete;
+
+  /// Why a group isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'You left it out.'**
+  String get copyLeftGroupLeft;
+
+  /// Why a group isn't copied
+  ///
+  /// In en, this message translates to:
+  /// **'Not created, as some of its features are locked in {environment}.'**
+  String copyLeftGroupLocked(String environment);
+
+  /// In the review
+  ///
+  /// In en, this message translates to:
+  /// **'{value}, to nobody yet (0%)'**
+  String copyToNobody(String value);
+
+  /// In the review
+  ///
+  /// In en, this message translates to:
+  /// **'{value}, to all who match (0% is no limit)'**
+  String copyToAllMatching(String value);
+
+  /// In the review
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone else gets {value}'**
+  String copyEveryoneElseGets(String value);
+
+  /// Heading in the review
+  ///
+  /// In en, this message translates to:
+  /// **'Not copied'**
+  String get copyNotCopied;
+
+  /// In the review of an environment
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to copy'**
+  String get copyNothing;
+
+  /// In the review of an environment
+  ///
+  /// In en, this message translates to:
+  /// **'Everything chosen is locked, left out or already there.'**
+  String get copyNothingWhy;
+
+  /// In the review of an environment
+  ///
+  /// In en, this message translates to:
+  /// **'People will see a change'**
+  String get copyPeopleSee;
+
+  /// In the review of an environment
+  ///
+  /// In en, this message translates to:
+  /// **'{values, plural, =1{1 value is copied.} other{{values} values are copied.}} {features, plural, =1{What people get changes for 1 feature, shown in bold.} other{What people get changes for {features} features, shown in bold.}}'**
+  String copyPeopleSeeDetail(int values, int features);
+
+  /// In the review of an environment
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody will see a change'**
+  String get copyNobodySees;
+
+  /// In the review of an environment
+  ///
+  /// In en, this message translates to:
+  /// **'{values, plural, =1{1 value is copied, ready for you to turn on later.} other{{values} values are copied, ready for you to turn on later.}}'**
+  String copyNobodySeesDetail(int values);
+
+  /// What is in the way of going on
+  ///
+  /// In en, this message translates to:
+  /// **'Choose at least one environment to copy to.'**
+  String get copyNeedsTarget;
+
+  /// What is in the way of going on
+  ///
+  /// In en, this message translates to:
+  /// **'Choose at least one feature.'**
+  String get copyNeedsFeature;
+
+  /// What is in the way of going on
+  ///
+  /// In en, this message translates to:
+  /// **'Decide whether to create the {group} group.'**
+  String copyNeedsGroupChoice(String group);
+
+  /// What is in the way of copying
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 name is there already: choose what to do about it in Set values.} other{{count} names are there already: choose what to do about them in Set values.}}'**
+  String copyNeedsAnswers(int count);
+
+  /// What is in the way of copying
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 value needs fixing in Set values.} other{{count} values need fixing in Set values.}}'**
+  String copyNeedsFixing(int count);
+
+  /// What is in the way of copying
+  ///
+  /// In en, this message translates to:
+  /// **'There is nothing to copy.'**
+  String get copyNeedsSomething;
+
+  /// Beside the button that copies
+  ///
+  /// In en, this message translates to:
+  /// **'Each environment is copied to completely, or not at all.'**
+  String get copyAllOrNothing;
+
+  /// Worth knowing before going on
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 feature group is left out, as not all of its features are chosen.} other{{count} feature groups are left out, as not all of their features are chosen.}}'**
+  String copyIncompleteGroups(int count);
+
+  /// When an environment wasn't copied to
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was copied'**
+  String get copyFailed;
+
+  /// When the server's answer about an environment never came
+  ///
+  /// In en, this message translates to:
+  /// **'This may have been copied'**
+  String get copyUncertain;
+
+  /// Why it isn't known whether an environment was copied to
+  ///
+  /// In en, this message translates to:
+  /// **'The server didn\'t say whether it was copied. Review it again to see what is there now.'**
+  String get copyUncertainWhy;
+
+  /// About an environment, once it is done
+  ///
+  /// In en, this message translates to:
+  /// **'There was nothing to copy'**
+  String get copyNothingWas;
+
+  /// About an environment, once it is done
+  ///
+  /// In en, this message translates to:
+  /// **'Copied, and people now see a change'**
+  String get copyDoneSeen;
+
+  /// About an environment, once it is done
+  ///
+  /// In en, this message translates to:
+  /// **'Copied, and nobody sees a change'**
+  String get copyDoneUnseen;
+
+  /// About an environment, once it is done
+  ///
+  /// In en, this message translates to:
+  /// **'Feature groups created: {groups}'**
+  String copyGroupsCreated(String groups);
+
+  /// About an environment, once it is done
+  ///
+  /// In en, this message translates to:
+  /// **'Features you unlocked for the copy are locked again.'**
+  String get copyRelocked;
+
+  /// About an environment, once it is done
+  ///
+  /// In en, this message translates to:
+  /// **'To raise the percentages over time, start a scheduled rollout with these features.'**
+  String get copyRolloutHint;
+
+  /// Starts a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Create scheduled rollout'**
+  String get copyRollout;
+
+  /// Goes back with only the environments that failed
+  ///
+  /// In en, this message translates to:
+  /// **'Review those not copied'**
+  String get copyTryAgain;
+
+  /// Starts again with the same environments
+  ///
+  /// In en, this message translates to:
+  /// **'Start another copy'**
+  String get copyAnother;
+
+  /// Why an environment wasn't copied to
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Check that the server can be reached and that you can still change values there, then review it again.'**
+  String get copyFailedUnknown;
+
+  /// Why an environment wasn't copied to
+  ///
+  /// In en, this message translates to:
+  /// **'{name} was changed by someone else.'**
+  String copyFailedChanged(String name);
+
+  /// Why an environment wasn't copied to
+  ///
+  /// In en, this message translates to:
+  /// **'Someone else was changing one of the features.'**
+  String get copyFailedChangedSomething;
+
+  /// Why an environment wasn't copied to
+  ///
+  /// In en, this message translates to:
+  /// **'{name} was locked by someone else.'**
+  String copyFailedLocked(String name);
+
+  /// Why an environment wasn't copied to
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, or one of its strategies, is no longer there.'**
+  String copyFailedMissing(String name);
+
+  /// What a scheduled rollout sets at a point: what is a strategy or the default value
+  ///
+  /// In en, this message translates to:
+  /// **'{what} to {value}'**
+  String rolloutChangeTo(String what, String value);
+
+  /// Title of the banner on a feature value's page
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout \"{name}\" changes this value'**
+  String featureRolloutTitle(String name);
+
+  /// Who a scheduled rollout makes its changes as
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled by {name}'**
+  String featureRolloutEnabledBy(String name);
+
+  /// What a scheduled rollout does next to the feature value on the page
+  ///
+  /// In en, this message translates to:
+  /// **'Next change, {at}: {changes}'**
+  String featureRolloutNext(String at, String changes);
+
+  /// What a stopped scheduled rollout does next to the feature value on the page
+  ///
+  /// In en, this message translates to:
+  /// **'Its next change, once it is resumed, is the one for {at}: {changes}'**
+  String featureRolloutNextStopped(String at, String changes);
+
+  /// Shown when a scheduled rollout has no more changes for the feature value on the page
+  ///
+  /// In en, this message translates to:
+  /// **'It has nothing left to change here.'**
+  String get featureRolloutNothingLeft;
+
+  /// Warning on the banner on a feature value's page
+  ///
+  /// In en, this message translates to:
+  /// **'If you change what it sets, its next change replaces yours.'**
+  String get featureRolloutOverwrites;
+
+  /// Shown beside a Reload button, when the page has changes that aren't saved
+  ///
+  /// In en, this message translates to:
+  /// **'A scheduled rollout has changed this value since you opened it. Reloading shows it as it is now, without any changes you haven\'t saved.'**
+  String get featureRolloutChangedSince;
+
+  /// Button that shows the feature value as a scheduled rollout left it
+  ///
+  /// In en, this message translates to:
+  /// **'Reload the value'**
+  String get featureRolloutReload;
+
+  /// Button that opens the scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'View scheduled rollout'**
+  String get featureRolloutOpen;
+
+  /// Badge on a cell of the features table: when a scheduled rollout next changes it
+  ///
+  /// In en, this message translates to:
+  /// **'Changes {at}'**
+  String featureRolloutBadgeNext(String at);
+
+  /// Badge on a cell of the features table, when there is no more to say
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout'**
+  String get featureRolloutBadge;
+
+  /// Badge on a cell of the features table: something is wrong with its scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'Rollout needs attention'**
+  String get featureRolloutBadgeProblem;
+
+  /// Badge on a cell of the features table
+  ///
+  /// In en, this message translates to:
+  /// **'Rollout paused'**
+  String get featureRolloutBadgePaused;
 }
 
 class _AppLocalizationsDelegate

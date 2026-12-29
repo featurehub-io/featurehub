@@ -53,7 +53,8 @@ open class PersonSqlApi @Inject constructor(
   }
 
   override fun noUsersExist(): Boolean {
-    return !QDbPerson().exists()
+    // one of the database migrations adds a person of its own, so there is always that one
+    return !QDbPerson(database).id.ne(nilUUID).exists()
   }
 
 
@@ -91,8 +92,12 @@ open class PersonSqlApi @Inject constructor(
     }
 
     if (updatingRecord.personType != PersonType.SERVICEACCOUNT) {
+      // the admin app sends the address back on every save: one that is the same but for its capitals is left as it is,
+      // as setting it would lower-case it, and someone whose address clashes with another's could then never be saved
       email?.let {
-        updatingRecord.email = it
+        if (!it.trim().equals(updatingRecord.email, ignoreCase = true)) {
+          updatingRecord.email = it
+        }
       }
     }
 
@@ -330,7 +335,7 @@ open class PersonSqlApi @Inject constructor(
 
   override fun get(email: String, opts: Opts): Person? {
     if (email.contains("@")) {
-      var search = QDbPerson().email.eq(email.lowercase(Locale.getDefault()))
+      var search = QDbPerson().email.eq(email.trim().lowercase(Locale.ROOT))
       if (!opts.contains(FillOpts.Archived)) {
         search = search.whenArchived.isNull
       }
@@ -370,11 +375,11 @@ open class PersonSqlApi @Inject constructor(
       return null
     }
     val personToken: PersonApi.PersonToken
-    val onePerson = QDbPerson().email.eq(email.lowercase(Locale.getDefault())).findOne()
+    val onePerson = QDbPerson().email.eq(email.trim().lowercase(Locale.ROOT)).findOne()
     if (onePerson == null) {
       val token = UUID.randomUUID().toString()
       val builder = DbPerson.Builder()
-        .email(email.lowercase(Locale.getDefault()))
+        .email(email.trim().lowercase(Locale.ROOT))
         .name(name)
         .token(token)
         .tokenExpiry(now.plusDays(7))
@@ -403,6 +408,10 @@ open class PersonSqlApi @Inject constructor(
   @Transactional(type = TxType.REQUIRES_NEW)
   override fun createServicePerson(name: String, createdBy: UUID?): CreatedServicePerson? {
     val tokens = tokens()
+    // the organisation's row first, as its token's create takes it before the people it touches: saving the account
+    // takes a key lock on the admin making it, and that admin's own token create, taking the organisation and then
+    // them, would otherwise wait on this as this waits on it
+    QDbOrganization().select(QDbOrganization.Alias.id).id.eq(convertUtils.organizationId()).forUpdate().findOne()
 
     val created = if (createdBy == null) null else convertUtils.byPerson(createdBy)
     if (createdBy != null && created == null) {
@@ -429,6 +438,9 @@ open class PersonSqlApi @Inject constructor(
   @Transactional(type = TxType.REQUIRES_NEW)
   override fun resetServicePersonToken(serviceAccountId: UUID): CreatedServicePerson? {
     val tokens = tokens()
+    // the organisation's row first, as the new token's create takes it before the account's: locking the account here
+    // first would take the two the other way round
+    QDbOrganization().select(QDbOrganization.Alias.id).id.eq(convertUtils.organizationId()).forUpdate().findOne()
     // locked before its tokens are touched, as archiving and moving its old tokens lock it: so a reset waits for a
     // move of its old tokens in progress, and then revokes what was moved, and the locks are always taken in one order
     val search = QDbPerson().id.eq(serviceAccountId)
@@ -466,9 +478,9 @@ open class PersonSqlApi @Inject constructor(
     if (createdById != null && created == null) {
       return null
     }
-    return if (!QDbPerson().email.eq(email.lowercase(Locale.getDefault())).exists()) {
+    return if (!QDbPerson().email.eq(email.trim().lowercase(Locale.ROOT)).exists()) {
       val builder = DbPerson.Builder()
-        .email(email.lowercase(Locale.getDefault()))
+        .email(email.trim().lowercase(Locale.ROOT))
         .name(name)
       if (created != null) {
         builder.whoCreated(created)
@@ -495,13 +507,17 @@ open class PersonSqlApi @Inject constructor(
     if (groupChangeCollection != null) {
       if (groupChangeCollection.groupsToRemove.isNotEmpty()) {
         // the lock a SCIM recompute of them takes, before any of their memberships
-        ScimMembership.lockForHandRemoval(listOf(p.id), convertUtils.organizationId())
+        ScimMembership.lockForHandChange(listOf(p.id), convertUtils.organizationId())
         QDbGroupMember().person.id.eq(p.id).group.id.`in`(groupChangeCollection.groupsToRemove).delete()
         // a directory group may still put them in some of these through SCIM: removing by hand clears only that part
         ScimMembership.reapply(listOf(p.id), convertUtils.organizationId(), internalGroupSqlApi)
       }
 
       if (groupChangeCollection.groupsToAdd.isNotEmpty()) {
+        // the lock a SCIM recompute of them takes, in this transaction and before their memberships are read: otherwise
+        // a directory group letting them go could delete a membership this is about to make manual, or add one this is
+        // about to add, and the admin's addition would be lost
+        ScimMembership.lockForHandChange(listOf(p.id), convertUtils.organizationId())
         groupChangeCollection.groupsToAdd.forEach { g ->
           val existing = QDbGroupMember().person.id.eq(p.id).group.id.eq(g).findOne()
           if (existing == null) {
@@ -528,7 +544,7 @@ open class PersonSqlApi @Inject constructor(
   }
 
   override fun delete(email: String, deleteGroups: Boolean): Boolean {
-    return QDbPerson().email.eq(email.lowercase(Locale.getDefault())).findOne()?.let { p ->
+    return QDbPerson().email.eq(email.trim().lowercase(Locale.ROOT)).findOne()?.let { p ->
       if (p.personType == PersonType.SDKSERVICEACCOUNT) {
         false  // can't delete sdk service accounts even if you know their email!
       } else {

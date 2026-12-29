@@ -33,9 +33,6 @@ class WebhookEnvironmentBloc extends Bloc {
 
   late final StreamSubscription<List<WebhookTypeDetail>?> _webhookTypesSubscription;
 
-  final _viewWebookSource = BehaviorSubject<WebhookDetail?>();
-  Stream<WebhookDetail?> get viewWebhookStream => _viewWebookSource.stream;
-
   WebhookEnvironmentBloc(this.mrBloc, this.environments, this.appId) {
     if (environments.isNotEmpty) {
       _environmentSource = BehaviorSubject<EnvironmentAndWebhookType>.seeded(EnvironmentAndWebhookType(mrBloc.streamValley.firstWebhookType, environments[0]));
@@ -82,31 +79,23 @@ class WebhookEnvironmentBloc extends Bloc {
     _environmentSource.add(_currentSource.fromType(type));
   }
 
-  set viewItem(String? viewItemId) {
-    if (viewItemId == null && current != null) {
-      _viewWebookSource.add(null);
-    } else {
-      mrBloc.webhookServiceApi.getWebhookDetails(current!.id, viewItemId!)
-          .then((webhook) => _viewWebookSource.add(webhook));
-    }
+  /// everything about a webhook that was sent from the current environment
+  Future<WebhookDetail> webhookDetails(String id) =>
+      mrBloc.webhookServiceApi.getWebhookDetails(current!.id, id);
+
+  /// Saves [settings] over what [env] has now, whatever version the page read.
+  ///
+  /// The server adds what it is sent to what it has stored, for this and for [updateWebhookSettings]. So [settings] has
+  /// only what the panel saving them edits: anything else would put back what the page read of another integration.
+  Future<void> updateLatestWebhookSettings(Environment env, Map<String, String> settings) async {
+    final latest = await mrBloc.environmentServiceApi.getEnvironment(env.id, includeDetails: true);
+    await updateWebhookSettings(latest, settings);
   }
 
-  Future<void> updateEnvironmentWithWebhookData(Environment env, Map<String,String> updatedData, String prefix) async {
-    final envData = await mrBloc.environmentServiceApi.getEnvironment(env.id, includeDetails: true);
-
-    final envWebEnvData = (envData.webhookEnvironmentInfo ?? {})
-      ..removeWhere((key, value) => key.startsWith(prefix))
-      ..addAll(updatedData);
-
-    final newEnvData = await mrBloc.environmentServiceApi.updateEnvironmentOnApplication(appId,
-        UpdateEnvironmentV2(version: env.version, id: env.id, webhookEnvironmentInfo: envWebEnvData), includeDetails: true);
-
-    _environmentSource.add(_currentSource.fromEnv(newEnvData));
-  }
-
-  Future<void> updateEnvironment(Environment env) async {
+  /// As [updateLatestWebhookSettings], but refused if the environment has changed since [env] was read.
+  Future<void> updateWebhookSettings(Environment env, Map<String, String> settings) async {
     final envData = await mrBloc.environmentServiceApi.updateEnvironmentOnApplication(appId,
-        UpdateEnvironmentV2(version: env.version, id: env.id, webhookEnvironmentInfo: env.webhookEnvironmentInfo), includeDetails: true);
+        UpdateEnvironmentV2(version: env.version, id: env.id, webhookEnvironmentInfo: settings), includeDetails: true);
 
     _environmentSource.add(_currentSource.fromEnv(envData));
   }

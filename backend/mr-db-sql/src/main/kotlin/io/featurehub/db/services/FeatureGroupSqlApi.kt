@@ -1,11 +1,12 @@
 package io.featurehub.db.services
 
+import io.ebean.DuplicateKeyException
+import io.ebean.PersistenceContextScope
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
 import io.featurehub.db.api.FeatureGroupApi
 import io.featurehub.db.api.FeatureMessagingOperation
 import io.featurehub.db.api.MultiFeatureValueUpdate
-import io.featurehub.db.api.RolloutStrategyUpdate
 import io.featurehub.db.api.RolloutStrategyValidator
 import io.featurehub.db.api.SingleFeatureValueUpdate
 import io.featurehub.db.api.SingleNullableFeatureValueUpdate
@@ -98,12 +99,16 @@ class FeatureGroupSqlApi @Inject constructor(
         .environmentId.eq(env.id).findSingleAttribute() ?: 0) + 10
 
     // we have to create it without the features as we don't know the ID yet
-    val fg = createFeatureGroup(env, person, mappedFeatures, highest, featureGroup)
+    val made = mutableListOf<DbFeatureValue>()
+    val fg = createFeatureGroup(env, person, mappedFeatures, highest, featureGroup, made)
     fg.refresh()
 
     if (mappedFeatures.isNotEmpty() && featureGroup.strategies?.isNotEmpty() == true) {
       // the group didn't exist before, so there is nothing to diff against - every feature is gaining a strategy
       republishFeatureValues(fg.environment, featureGroup.features.map { it.id }, person, emptyMap())
+    } else {
+      // nothing else publishes them, and a value made may start otherwise than Edge served a missing one (locked)
+      made.forEach { cacheSource.publishFeatureChange(it) }
     }
 
     return toFeatureGroup(fg)
@@ -140,12 +145,13 @@ class FeatureGroupSqlApi @Inject constructor(
    * before vs after the group change, and publish it if it differs.
    */
   private fun publishFeatureGroupStrategyMessage(fv: DbFeatureValue, before: List<RolloutStrategy>, after: List<RolloutStrategy>) {
-    val diff = diffFeatureGroupStrategies(before, after)
+    val diff = FeatureGroupStrategies.diff(before, after)
 
     if (!diff.hasChanged) {
       return
     }
 
+    // only the group's strategies changed: the value's lock and default value are as they were
     val noChange = SingleFeatureValueUpdate(hasChanged = false, updated = false, previous = false)
 
     try {
@@ -168,39 +174,14 @@ class FeatureGroupSqlApi @Inject constructor(
     }
   }
 
-  private fun diffFeatureGroupStrategies(
-    before: List<RolloutStrategy>,
-    after: List<RolloutStrategy>
-  ): MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy> {
-    val updates = mutableListOf<RolloutStrategyUpdate>()
-    val beforeById = before.associateBy { it.id }
-    val afterById = after.associateBy { it.id }
-
-    afterById.forEach { (id, newStrategy) ->
-      val oldStrategy = beforeById[id]
-      if (oldStrategy == null) {
-        updates.add(RolloutStrategyUpdate(type = "added", new = newStrategy))
-      } else if (!Objects.deepEquals(oldStrategy, newStrategy)) {
-        updates.add(RolloutStrategyUpdate(type = "changed", old = oldStrategy, new = newStrategy))
-      }
-    }
-
-    beforeById.forEach { (id, oldStrategy) ->
-      if (!afterById.containsKey(id)) {
-        updates.add(RolloutStrategyUpdate(type = "deleted", old = oldStrategy))
-      }
-    }
-
-    return MultiFeatureValueUpdate(updates.isNotEmpty(), updates, mutableListOf(), listOf())
-  }
-
   @Transactional
   private fun createFeatureGroup(
     env: DbEnvironment,
     person: DbPerson,
     mappedFeatures: List<DbApplicationFeature>,
     highest: Int,
-    featureGroup: FeatureGroupCreate
+    featureGroup: FeatureGroupCreate,
+    made: MutableList<DbFeatureValue>,
   ): DbFeatureGroup {
     val fg = with(DbFeatureGroup(featureGroup.name, env)) {
       order = highest
@@ -231,57 +212,50 @@ class FeatureGroupSqlApi @Inject constructor(
         save()
       }
 
-      ensureFeatureValueExists(feat, env, person)
+      made.addAll(ensureFeatureValueExists(feat, env, person))
     }
 
     return fg
   }
 
-  private fun ensureFeatureValueExists(feat: DbApplicationFeature, env: DbEnvironment, person: DbPerson) {
-    val valueExists = QDbFeatureValue().feature.id.eq(feat.id).environment.id.eq(env.id).exists()
-    if (!valueExists) {
-      val fv = DbFeatureValue(person, false, feat, env, null)
-      internalFeatureApi.saveFeatureValue(fv)
-      publishFeatureValueCreatedMessage(fv)
-    }
+  // a value is made with a feature, and with an environment, so these only find one missing in data from before that.
+  // They return the values made, which the caller publishes to Edge
+  private fun ensureFeatureValueExists(feat: DbApplicationFeature, env: DbEnvironment, person: DbPerson): List<DbFeatureValue> {
+    return ensureFeatureValuesExist(listOf(feat), env, person)
   }
 
-  private fun ensureFeatureValuesExist(features: List<DbApplicationFeature>, env: DbEnvironment, person: DbPerson) {
-    val values = QDbFeatureValue().select(QDbFeatureValue.Alias.id, QDbFeatureValue.Alias.feature.id)
-      .feature.id.`in`(features.map { it.id }).environment.id.eq(env.id).findList().map { it.feature.id }
-
-    features.forEach { feat ->
-      if (!values.contains(feat.id)) {
-        val fv = DbFeatureValue(person, false, feat, env, null)
-        internalFeatureApi.saveFeatureValue(fv)
-        publishFeatureValueCreatedMessage(fv)
-      }
-    }
+  private fun ensureFeatureValuesExist(features: List<DbApplicationFeature>, env: DbEnvironment, person: DbPerson): List<DbFeatureValue> {
+    return internalFeatureApi.createMissingFeatureValues(features, env, person).onEach { publishFeatureValueCreatedMessage(it) }
   }
 
   /**
-   * ensureFeatureValueExists/ensureFeatureValuesExist create a brand new, blank feature value for a feature
-   * that just joined a feature group and never had a value in this environment before. That's never gone
+   * ensureFeatureValueExists/ensureFeatureValuesExist make the value a feature starts with in an environment, as it
+   * would have had, for a feature that joined a feature group and had no value in this environment. That's never gone
    * through the normal feature-value create/update path, so it never fired a "created" webhook - fix that here.
+   *
+   * It is only sent once the value is committed: the save it is made in can still be refused after this.
    */
   private fun publishFeatureValueCreatedMessage(fv: DbFeatureValue) {
-    val noChange = SingleFeatureValueUpdate(hasChanged = false, updated = false, previous = false)
+    val created = FeatureMessagingParameter(
+      fv, SingleFeatureValueUpdate(hasChanged = fv.isLocked, updated = fv.isLocked, previous = false),
+      SingleNullableFeatureValueUpdate(fv.defaultValue != null, fv.defaultValue, null),
+      // a label can say the value starts retired
+      SingleFeatureValueUpdate(hasChanged = fv.retired, updated = fv.retired, previous = false),
+      MultiFeatureValueUpdate(), MultiFeatureValueUpdate(), MultiFeatureValueUpdate(),
+      SingleNullableFeatureValueUpdate(true, fv.version, null),
+      operation = FeatureMessagingOperation.CREATE
+    )
+    val organizationId = conversions.organizationId()
 
-    try {
-      featureMessagePublisher.publish(
-        FeatureMessagingParameter(
-          fv, noChange,
-          SingleNullableFeatureValueUpdate(false, null, null), noChange,
-          MultiFeatureValueUpdate(), MultiFeatureValueUpdate(), MultiFeatureValueUpdate(),
-          SingleNullableFeatureValueUpdate(true, fv.version, null),
-          operation = FeatureMessagingOperation.CREATE
-        ), conversions.organizationId()
-      )
-    } catch (e: Exception) {
-      log.error(
-        "failed to publish feature-value-created messaging update for feature {} (id {} in app {})",
-        fv.feature.key, fv.feature.id, fv.feature.parentApplication.id, e
-      )
+    AfterCommit.run {
+      try {
+        featureMessagePublisher.publish(created, organizationId)
+      } catch (e: Exception) {
+        log.error(
+          "failed to publish feature-value-created messaging update for feature {} (id {} in app {})",
+          fv.feature.key, fv.feature.id, fv.feature.parentApplication.id, e
+        )
+      }
     }
   }
 
@@ -355,6 +329,9 @@ class FeatureGroupSqlApi @Inject constructor(
       republishFeatureValues(group.environment, featureIds, person, beforeStrategies)
     }
 
+    // last, as the changes above are made in transactions of their own
+    ScheduledRolloutHooks.featureGroupChanged(group.id, person)
+
     return true
   }
 
@@ -382,6 +359,19 @@ class FeatureGroupSqlApi @Inject constructor(
       .findOne()?.let { toFeatureGroup(it) }
   }
 
+  /**
+   * Leaves out the groups whose features are all archived (one with no features at all stays in). It uses subqueries, as
+   * asking for `features.feature.whenArchived.isNull` in the query itself makes it a `select distinct`, which Oracle
+   * refuses for a query that reads a CLOB (the strategies).
+   */
+  private fun QDbFeatureGroup.withoutOnlyArchivedFeatures(): QDbFeatureGroup =
+    or()
+      .features.isEmpty
+      .id.`in`(
+        QDbFeatureGroupFeature().select(QDbFeatureGroupFeature.Alias.key.group).feature.whenArchived.isNull.query()
+      )
+      .endOr()
+
   override fun listGroups(
     appId: UUID,
     maxPerPage: Int,
@@ -406,7 +396,7 @@ class FeatureGroupSqlApi @Inject constructor(
       .whenArchived.isNull
       .setMaxRows(max)
       .setFirstRow(max * pageNum)
-      .features.feature.whenArchived.isNull
+      .withoutOnlyArchivedFeatures()
       .features.fetch() // grab the features
       .features.feature.fetch() // grab the app-features
 
@@ -449,8 +439,8 @@ class FeatureGroupSqlApi @Inject constructor(
     val group = QDbFeatureGroup()
       .id.eq(update.id)
       .environment.parentApplication.id.eq(appId)
+      .withoutOnlyArchivedFeatures()
       .features.fetch()
-      .features.feature.whenArchived.isNull
       .findOne() ?: return null
 
     if (group.version != update.version) {
@@ -542,7 +532,7 @@ class FeatureGroupSqlApi @Inject constructor(
           val newVal =
             found.value?.toString() ?: (if (feat.feature.valueType == FeatureValueType.BOOLEAN) "false" else null)
 
-          if (feat.value != newVal) {
+          if (!sameValue(feat.value, newVal, feat.feature.valueType)) {
             feat.value = newVal
             updates.updatedFeatures.add(feat)
           }
@@ -569,7 +559,12 @@ class FeatureGroupSqlApi @Inject constructor(
 
     if (nameChanged || orderChanged || strategyChanged || descChanged || updates.updatedFeatures.isNotEmpty() || updates.deletedFeatures.isNotEmpty() || updates.addedFeatures.isNotEmpty()) {
       log.trace("Updating group {} with updates {}", group, updates)
-      updateGroup(group, updates, person)
+      try {
+        updateGroup(group, updates, person)
+      } catch (_: DuplicateKeyException) {
+        // a value the save made for a feature without one was made by someone else first: they changed it first
+        throw FeatureGroupApi.OptimisticLockingException()
+      }
 
       group.refresh()
       log.trace("Group refreshed is now {}", group)
@@ -590,8 +585,41 @@ class FeatureGroupSqlApi @Inject constructor(
           republishFeatureValues(group.environment, updates.addedFeatures.map { it.key.feature }, person, beforeStrategies)
         }
       }
+
+      if (updates.deletedFeatures.isNotEmpty()) {
+        // last, as the changes above are made in transactions of their own
+        ScheduledRolloutHooks.featureGroupChanged(group.id, person)
+      }
     }
     return toFeatureGroup(group)
+  }
+
+  /** a number can come back written another way than it was saved, such as 2.0 for 2 */
+  private fun sameValue(saved: String?, sent: String?, type: FeatureValueType): Boolean {
+    if (saved == sent) return true
+    if (saved == null || sent == null || type != FeatureValueType.NUMBER) return false
+    val was = saved.toBigDecimalOrNull() ?: return false
+    return sent.toBigDecimalOrNull()?.compareTo(was) == 0
+  }
+
+  /**
+   * What a locked feature serves to those the group's strategy matches is as locked as the rest of its value. The group
+   * itself (its strategy, name, order and which features are in it) isn't any one feature's, so it isn't.
+   *
+   * It is called in the transaction that saves the group, and holds the features' values until that ends: one being
+   * locked at the same time is waited for, and none can be locked before the group is saved.
+   *
+   * The values the save itself has [made] are left out: one can start locked (a boolean does), but nobody locked it, and
+   * the group showed the feature as not locked.
+   */
+  private fun refuseLocked(
+    environment: DbEnvironment, changed: List<DbFeatureGroupFeature>, made: List<DbFeatureValue>
+  ) {
+    if (changed.isEmpty()) return
+    val locked = QDbFeatureValue().environment.id.eq(environment.id).feature.id.`in`(changed.map { it.key.feature })
+      .orderBy().id.asc().setPersistenceContextScope(PersistenceContextScope.QUERY).forUpdate().findList()
+      .filter { value -> value.isLocked && made.none { it.id == value.id } }.map { it.feature.key }.sorted()
+    if (locked.isNotEmpty()) throw FeatureGroupApi.LockedFeatures(locked)
   }
 
   /**
@@ -663,7 +691,22 @@ class FeatureGroupSqlApi @Inject constructor(
 
   @Transactional
   private fun updateGroup(group: DbFeatureGroup, features: FeatureUpdates, person: DbPerson) {
+    // someone else may have changed it, or a feature's value in it, since its version was checked
+    val current = QDbFeatureGroup().select(QDbFeatureGroup.Alias.version).id.eq(group.id)
+      .setPersistenceContextScope(PersistenceContextScope.QUERY).forUpdate().findOne()
+    if (current?.version != group.version) {
+      log.debug("Group {} was changed by someone else before it was saved", group.id)
+      throw FeatureGroupApi.OptimisticLockingException()
+    }
+
     group.save()
+    // a feature already in the group may have no value in this environment (one from before every feature had one), so
+    // nothing to hold: its value is made here, in this transaction, so one made locked at the same time either waits
+    // for this one or is refused as already there. It is only published once that is committed
+    val made = internalFeatureApi.createMissingFeatureValues(
+      applicationFeatures(group.environment, features.updatedFeatures), group.environment, person)
+    refuseLocked(group.environment, features.updatedFeatures, made)
+    made.forEach { publishFeatureValueCreatedMessage(it) }
 
     features.deletedFeatures.forEach { it.delete() }
     features.updatedFeatures.forEach { it.update() }
@@ -671,14 +714,20 @@ class FeatureGroupSqlApi @Inject constructor(
       features.addedFeatures.forEach { it.save() }
 
       log.trace("update added features ")
-      val parentApp =
-        QDbApplication().select(QDbApplication.Alias.id).environments.id.eq(group.environment.id).findOne()
-      val feats = features.addedFeatures.mapNotNull {
-        QDbApplicationFeature().select(QDbApplicationFeature.Alias.id).id.eq(it.key.feature).parentApplication.eq(
-          parentApp
-        ).findOne()
-      }
-      ensureFeatureValuesExist(feats, group.environment, person)
+      ensureFeatureValuesExist(applicationFeatures(group.environment, features.addedFeatures), group.environment, person)
+    }
+  }
+
+  /** the features of [groupFeatures], as features of the application [environment] is in */
+  private fun applicationFeatures(
+    environment: DbEnvironment, groupFeatures: List<DbFeatureGroupFeature>
+  ): List<DbApplicationFeature> {
+    if (groupFeatures.isEmpty()) return listOf()
+    val parentApp = QDbApplication().select(QDbApplication.Alias.id).environments.id.eq(environment.id).findOne()
+    return groupFeatures.mapNotNull {
+      QDbApplicationFeature().select(QDbApplicationFeature.Alias.id).id.eq(it.key.feature).parentApplication.eq(
+        parentApp
+      ).findOne()
     }
   }
 }

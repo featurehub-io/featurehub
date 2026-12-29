@@ -19,6 +19,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
 import 'manage_service_accounts_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class ServiceAccountsListWidget extends StatelessWidget {
   const ServiceAccountsListWidget({super.key});
@@ -241,7 +242,7 @@ class _ServiceAccountDescription extends StatelessWidget {
           Text(serviceAccount.name,
               style: Theme.of(context).textTheme.titleMedium!.copyWith(
                   color: light
-                      ? Theme.of(context).primaryColor
+                      ? Theme.of(context).colorScheme.primary
                       : Theme.of(context).colorScheme.secondary)),
           Text(
             serviceAccount.description ?? '',
@@ -333,7 +334,8 @@ class ServiceAccountUpdateDialogWidget extends StatefulWidget {
 }
 
 class _ServiceAccountUpdateDialogWidgetState
-    extends State<ServiceAccountUpdateDialogWidget> {
+    extends State<ServiceAccountUpdateDialogWidget>
+    with SubmitsOnce {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _name = TextEditingController();
   final TextEditingController _description = TextEditingController();
@@ -373,6 +375,39 @@ class _ServiceAccountUpdateDialogWidgetState
     );
   }
 
+  Future<void> _save(AppLocalizations l10n) => submitOnce(() async {
+        if (_formKey.currentState!.validate()) {
+          try {
+            final filterIds =
+                _selectedFilters.map((f) => f.id).toList();
+            if (isUpdate) {
+              await widget.bloc.updateServiceAccount(
+                  widget.serviceAccount!, _name.text, _description.text,
+                  featureFilterIds: filterIds);
+              // only this dialog: it may have been closed, and another opened, while it saved
+              if (mounted) widget.bloc.mrClient.removeOverlay();
+              widget.bloc.mrClient
+                  .addSnackbar(Text(l10n.saUpdated(_name.text)));
+            } else {
+              await widget.bloc.createServiceAccount(
+                  _name.text, _description.text,
+                  featureFilterIds: filterIds);
+              // only this dialog: it may have been closed, and another opened, while it saved
+              if (mounted) widget.bloc.mrClient.removeOverlay();
+              widget.bloc.mrClient
+                  .addSnackbar(Text(l10n.saCreated(_name.text)));
+            }
+          } catch (e, s) {
+            if (e is ApiException && e.code == 409 && context.mounted) {
+              widget.bloc.mrClient.customError(
+                  messageTitle: l10n.saAlreadyExists(_name.text));
+            } else {
+              await widget.bloc.mrClient.dialogError(e, s);
+            }
+          }
+        }
+      });
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -391,6 +426,7 @@ class _ServiceAccountUpdateDialogWidgetState
               children: <Widget>[
                 TextFormField(
                     controller: _name,
+                    onEditingComplete: () => _save(l10n),
                     autofocus: true,
                     decoration: InputDecoration(labelText: l10n.saNameLabel),
                     validator: ((v) {
@@ -402,8 +438,10 @@ class _ServiceAccountUpdateDialogWidgetState
                       }
                       return null;
                     })),
+                const SizedBox(height: FHSpace.medium),
                 TextFormField(
                     controller: _description,
+                    onEditingComplete: () => _save(l10n),
                     decoration:
                         InputDecoration(labelText: l10n.saDescriptionLabel),
                     validator: ((v) {
@@ -433,36 +471,7 @@ class _ServiceAccountUpdateDialogWidgetState
           ),
           FHFlatButton(
               title: isUpdate ? l10n.update : l10n.create,
-              onPressed: (() async {
-                if (_formKey.currentState!.validate()) {
-                  try {
-                    final filterIds =
-                        _selectedFilters.map((f) => f.id).toList();
-                    if (isUpdate) {
-                      await widget.bloc.updateServiceAccount(
-                          widget.serviceAccount!, _name.text, _description.text,
-                          featureFilterIds: filterIds);
-                      widget.bloc.mrClient.removeOverlay();
-                      widget.bloc.mrClient
-                          .addSnackbar(Text(l10n.saUpdated(_name.text)));
-                    } else {
-                      await widget.bloc.createServiceAccount(
-                          _name.text, _description.text,
-                          featureFilterIds: filterIds);
-                      widget.bloc.mrClient.removeOverlay();
-                      widget.bloc.mrClient
-                          .addSnackbar(Text(l10n.saCreated(_name.text)));
-                    }
-                  } catch (e, s) {
-                    if (e is ApiException && e.code == 409 && context.mounted) {
-                      widget.bloc.mrClient.customError(
-                          messageTitle: l10n.saAlreadyExists(_name.text));
-                    } else {
-                      await widget.bloc.mrClient.dialogError(e, s);
-                    }
-                  }
-                }
-              }))
+              onPressed: () => _save(l10n))
         ],
       ),
     );
@@ -571,9 +580,9 @@ class _ResetApiKeyWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FHIconButton(
-      icon: const Icon(
+      icon: Icon(
         Icons.refresh,
-        color: Colors.red,
+        color: Theme.of(context).colorScheme.error,
       ),
       tooltip: isClientKey
           ? AppLocalizations.of(context)!.resetClientApiKeys
@@ -585,8 +594,6 @@ class _ResetApiKeyWidget extends StatelessWidget {
           isClientKey: isClientKey,
         );
       }),
-      // child: Text(text),
-      // style: TextButton.styleFrom(primary: Colors.red),
     );
   }
 }

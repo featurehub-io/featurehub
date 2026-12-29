@@ -57,11 +57,14 @@ class AppsBloc implements Bloc {
 
   Future<void> updateApplication(Application application, String updatedAppName,
       String updateDescription) async {
-    application.name = updatedAppName;
-    application.description = updateDescription;
+    // a copy, as the one given is in the list on the page, and the server may refuse the change
     return _applicationServiceApi
-        .updateApplicationOnPortfolio(application.portfolioId!, application)
+        .updateApplicationOnPortfolio(application.portfolioId!,
+            application.copyWith(name: updatedAppName, description: updateDescription))
         .then((onSuccess) async {
+      // accepted, so the list has it even if reading it again fails
+      application.name = updatedAppName;
+      application.description = updateDescription;
       await _refreshApplications();
     });
   }

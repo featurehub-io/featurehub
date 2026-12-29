@@ -6,7 +6,6 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/ga_id.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/widget_creator.dart';
-import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/copy_to_clipboard_html.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
@@ -74,48 +73,27 @@ class _ApiKeysRouteState extends State<ApiKeysRoute> {
                       ]),
                 ],
               ),
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 16.0, horizontal: 8.0),
-                child: Row(
-                  children: [
-                    StreamBuilder<List<Application>>(
-                        stream: bloc.mrClient.streamValley
-                            .currentPortfolioApplicationsStream,
-                        builder: (context, snapshot) {
-                          if (snapshot.hasData && snapshot.data!.isNotEmpty) {
-                            return ApplicationDropDown(
-                                applications: snapshot.data!, bloc: bloc);
-                          } else {
-                            return const SizedBox.shrink();
-                          }
-                        }),
-                    StreamBuilder<ReleasedPortfolio?>(
-                        stream:
-                            bloc.mrClient.streamValley.currentPortfolioStream,
-                        builder: (context, snapshot) {
-                          if (snapshot.data != null &&
-                              (snapshot.data!.currentPortfolioOrSuperAdmin ==
-                                  true)) {
-                            return Padding(
-                              padding: const EdgeInsets.only(left: 8.0),
-                              child: FHUnderlineButton(
-                                  title: AppLocalizations.of(context)!
-                                      .goToServiceAccountsSettings,
-                                  onPressed: () => {
-                                        ManagementRepositoryClientBloc.router
-                                            .navigateTo(
-                                          '/service-accounts',
-                                        )
-                                      }),
-                            );
-                          } else {
-                            return const SizedBox.shrink();
-                          }
-                        }),
-                  ],
-                ),
-              ),
+              StreamBuilder<ReleasedPortfolio?>(
+                  stream: bloc.mrClient.streamValley.currentPortfolioStream,
+                  builder: (context, snapshot) {
+                    if (snapshot.data?.currentPortfolioOrSuperAdmin == true) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 16.0, horizontal: 8.0),
+                        child: FHUnderlineButton(
+                            title: AppLocalizations.of(context)!
+                                .goToServiceAccountsSettings,
+                            onPressed: () => {
+                                  ManagementRepositoryClientBloc.router
+                                      .navigateTo(
+                                    '/service-accounts',
+                                  )
+                                }),
+                      );
+                    } else {
+                      return const SizedBox.shrink();
+                    }
+                  }),
               const SizedBox(
                 height: 8.0,
               ),
@@ -476,19 +454,19 @@ class _ServiceAccountCopyWidget extends StatelessWidget {
             if (saPermission.sdkUrlClientEval == null)
               Tooltip(
                 message: AppLocalizations.of(context)!.apiKeyUnavailable,
-                child: const Icon(
+                child: Icon(
                   Icons.error_outline,
                   size: 24.0,
-                  color: Colors.red,
+                  color: Theme.of(context).colorScheme.error,
                 ),
               ),
             if (saPermission.sdkUrlServerEval == null)
               Tooltip(
                 message: AppLocalizations.of(context)!.apiKeyUnavailable,
-                child: const Icon(
+                child: Icon(
                   Icons.error_outline,
                   size: 24.0,
-                  color: Colors.red,
+                  color: Theme.of(context).colorScheme.error,
                 ),
               )
           ]),

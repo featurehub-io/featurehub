@@ -25,9 +25,20 @@ class EditingRolloutStrategyAttribute {
   /* the value(s) associated with this rule */
   List<dynamic> values = [];
 
+  /// what is in the field for typing values, until [addTypedValues]
+  String typedValues = '';
+
   RolloutStrategyFieldType? type;
   /* A temporary id used only when validating. Saving strips these out as they are not otherwise necessary */
   String id;
+
+  /// the well-known rule this is, null for a custom one. It is what the rule was made or saved as: a custom rule whose
+  /// key has become a well-known name (they may still be typing it) is a custom one until [settleKey].
+  StrategyAttributeWellKnownNames? get wellKnown => _wellKnown;
+  StrategyAttributeWellKnownNames? _wellKnown;
+
+  /// whether it was a custom rule until [settleKey], so its values were typed for that
+  bool _wasCustom = false;
 
   @override
   String toString() {
@@ -39,7 +50,93 @@ class EditingRolloutStrategyAttribute {
       this.fieldName,
       required this.values,
       this.type,
-      required this.id});
+      required this.id})
+      : _wellKnown = wellKnownRule(fieldName);
+
+  /// Makes a custom rule whose key is a well-known name that well-known rule, as its button would have, and answers
+  /// whether it did. Call it once they have finished typing the key.
+  ///
+  /// It gets the rule's type. It keeps its condition if the rule offers it, else they have to choose one. It keeps all
+  /// of its values, as text: they can see any the rule can't have, and [violations] has them removed before it is saved.
+  bool settleKey() {
+    final settled = wellKnownRule(fieldName);
+    if (_wellKnown != null || settled == null) return false;
+
+    _wellKnown = settled;
+    _wasCustom = true;
+    type = wellKnownFieldType(settled);
+    // the field they are in goes, so they become values too. Before the condition does, which says how they are split
+    if (wellKnownValuesAreListed(settled)) addTypedValues();
+    _fitValues();
+    if (!defineMatchers(type, settled).contains(conditional)) {
+      conditional = null;
+    }
+    return true;
+  }
+
+  /// Makes this a rule for values of another type, whose condition they have to choose. It keeps all of its values, as
+  /// [settleKey] does: those that fit the type become it, and the others stay as they are, for them to see and remove.
+  void changeType(RolloutStrategyFieldType changed) {
+    type = changed;
+    // a boolean is chosen, so the field for typing values goes
+    if (changed == RolloutStrategyFieldType.BOOLEAN) addTypedValues();
+    _fitValues();
+    conditional = null;
+  }
+
+  /// Makes each value one of the [type], or the text of it if it can't be.
+  void _fitValues() {
+    values = values.map((v) => _fits(v.toString()) ?? v.toString()).toSet().toList();
+  }
+
+  /// [text] as a value of the [type], null if it can't be one. Only the server knows which text is a date, a semantic
+  /// version or an address, and refuses what isn't.
+  dynamic _fits(String text) {
+    switch (type) {
+      case RolloutStrategyFieldType.NUMBER:
+        final number = double.tryParse(text);
+        return number != null && number.isFinite ? number : null;
+      case RolloutStrategyFieldType.BOOLEAN:
+        final boolean = text.toLowerCase();
+        return boolean == 'true' || boolean == 'false' ? boolean : null;
+      default:
+        return text;
+    }
+  }
+
+  /// Which of the [values] is the one chosen, in a rule for booleans: -1 if none is. Any others have to be shown too.
+  int get chosenBoolean => values.indexWhere((v) => _fits(v.toString()) != null);
+
+  /// Chooses [value] in a rule for booleans, in place of the one chosen before.
+  void chooseBoolean(String value) {
+    final chosen = chosenBoolean;
+    values = [value, for (var i = 0; i < values.length; i++) if (i != chosen && values[i] != value) values[i]];
+  }
+
+  /// Adds what they typed to the values, and answers whether it did. It is one or more values with commas between them,
+  /// but with the regex condition one pattern, which can have commas of its own: those are added one at a time. What
+  /// isn't a number, in a rule for numbers, stays typed for them to correct, and is one of the [violations].
+  bool addTypedValues() {
+    if (type == null) return false;
+
+    final separated =
+        conditional == RolloutStrategyAttributeConditional.REGEX ? [typedValues] : typedValues.split(',');
+    final typed = separated.map((v) => v.trim()).where((v) => v.isNotEmpty);
+    final refused = <String>[];
+    for (final text in typed.toList()) {
+      final value = type == RolloutStrategyFieldType.NUMBER ? _fits(text) : text;
+      if (value == null) {
+        refused.add(text);
+      } else if (!values.contains(value)) {
+        values.add(value);
+      }
+    }
+
+    final left = refused.join(', ');
+    final changed = left != typedValues;
+    typedValues = left;
+    return changed;
+  }
 
   RolloutStrategyAttribute? toRolloutStrategyAttribute() {
     if (conditional == null || fieldName == null || type == null) return null;
@@ -57,7 +154,10 @@ class EditingRolloutStrategyAttribute {
         fieldName: fieldName,
         values: values.toList(),
         type: type,
-        id: id);
+        id: id)
+      ..typedValues = typedValues
+      .._wellKnown = _wellKnown
+      .._wasCustom = _wasCustom;
   }
 
   List<RolloutStrategyViolation> violations() {
@@ -78,9 +178,21 @@ class EditingRolloutStrategyAttribute {
           violation: RolloutStrategyViolationType.attrMissingFieldType,
           id: id));
     }
-    if (values.isEmpty) {
+    if (type == RolloutStrategyFieldType.NUMBER &&
+        (typedValues.trim().isNotEmpty || values.any((v) => v is! num))) {
+      violations.add(RolloutStrategyViolation(
+          violation: RolloutStrategyViolationType.attrValNotNumber, id: id));
+    } else if (values.isEmpty) {
       violations.add(RolloutStrategyViolation(
           violation: RolloutStrategyViolationType.attrMissingValue, id: id));
+    }
+    // a well-known rule saved with such a value through the API is left alone: it does match people sent with it. A
+    // boolean isn't, as the server would make it false
+    if ((_wasCustom && values.any((v) => !wellKnownValueIsListed(_wellKnown, v))) ||
+        (type == RolloutStrategyFieldType.BOOLEAN && values.any((v) => _fits(v.toString()) == null))) {
+      violations.add(RolloutStrategyViolation(
+          violation: RolloutStrategyViolationType.attrInvalidWellKnownEnum,
+          id: id));
     }
     if (conditionalNeverMatches(type, conditional)) {
       violations.add(RolloutStrategyViolation(

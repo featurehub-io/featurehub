@@ -60,9 +60,11 @@ class SetupBloc implements Bloc {
 
     var s = SetupSiteAdmin(
         organizationName: orgName!,
-        name: name!,
-        emailAddress: email!,
-        password: pw1!,
+        // all three are left out when setting up with an external provider: the first person to sign in with it is
+        // the administrator
+        name: name,
+        emailAddress: email,
+        password: pw1,
         portfolio: portfolio!,
         authProvider: provider);
 

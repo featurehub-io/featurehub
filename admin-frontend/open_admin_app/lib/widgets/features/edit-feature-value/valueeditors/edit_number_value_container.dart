@@ -26,16 +26,21 @@ class EditNumberValueContainerState
   TextEditingController tec = TextEditingController();
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void initState() {
+    super.initState();
     final v = resolveValue(widget.strBloc.currentFeatureValue.valueNumber);
     tec.text = (v ?? '').toString();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final debouncer = Debouncer(milliseconds: 1000);
+  void dispose() {
+    widget.strBloc.setEditorValid(this, true);
+    tec.dispose();
+    super.dispose();
+  }
 
+  @override
+  Widget build(BuildContext context) {
     return SizedBox(
         height: 36,
         child: FHTestId('feature-value-number', child: TextField(
@@ -43,17 +48,8 @@ class EditNumberValueContainerState
           enabled: widget.canEdit && widget.unlocked,
           controller: tec,
           decoration: InputDecoration(
-            border: const OutlineInputBorder(),
             contentPadding:
                 const EdgeInsets.only(left: 4.0, top: 4.0, bottom: 8.0),
-            enabledBorder: OutlineInputBorder(
-                borderSide: BorderSide(
-              color: Theme.of(context).colorScheme.primary,
-            )),
-            disabledBorder: const OutlineInputBorder(
-                borderSide: BorderSide(
-              color: Colors.grey,
-            )),
             hintText: widget.groupRolloutStrategy == null
                 ? (widget.canEdit
                     ? (widget.unlocked ? 'Enter number value' : 'Unlock to edit')
@@ -64,11 +60,14 @@ class EditNumberValueContainerState
                 validateNumber(tec.text) != null ? 'Not a valid number' : null,
           ),
           onChanged: (value) {
-            debouncer.run(() {
-              updateValue(value.trim().isEmpty
-                  ? null
-                  : double.parse(tec.text.trim()));
-            });
+            final number = double.tryParse(value.trim());
+            final valid = number != null || value.trim().isEmpty;
+            widget.strBloc.setEditorValid(this, valid);
+            if (valid) {
+              updateValue(number);
+            } else {
+              setState(() {}); // shows that it isn't a number
+            }
           },
           inputFormatters: [
             DecimalTextInputFormatter(

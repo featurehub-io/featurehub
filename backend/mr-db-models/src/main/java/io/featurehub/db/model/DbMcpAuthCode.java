@@ -26,7 +26,7 @@ public class DbMcpAuthCode extends Model {
   @Column(name = "code_hash", length = 64)
   private String codeHash;
 
-  /** the person the AI assistant acts as */
+  /** the person the AI agent acts as */
   @ManyToOne(optional = false)
   @JoinColumn(name = "fk_person")
   @Column(name = "fk_person", nullable = false)
@@ -66,7 +66,7 @@ public class DbMcpAuthCode extends Model {
   private String codeChallenge;
 
   /** the resource (RFC 8707) the client asked for */
-  @Column(name = "resource", length = 2000)
+  @Column(name = "resource_uri", length = 2000)
   private String resource;
 
   /** granted scopes (read, full), separated by spaces. Each call caps them again by the person's groups */

@@ -3,6 +3,7 @@ import 'package:collection/collection.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.dart';
+import 'package:open_admin_app/widgets/strategyeditor/matchers.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_editor_provider.dart';
 import 'package:rxdart/rxdart.dart';
 
@@ -35,24 +36,9 @@ class StrategyEditorBloc extends Bloc {
     final rs = EditingRolloutStrategyAttribute(
       id: makeStrategyId(),
       fieldName: type?.name,
+      type: type == null ? null : wellKnownFieldType(type),
       values: []
     );
-
-    if (type != null) {
-      switch (type) {
-        case StrategyAttributeWellKnownNames.device:
-        case StrategyAttributeWellKnownNames.country:
-        case StrategyAttributeWellKnownNames.platform:
-        case StrategyAttributeWellKnownNames.userkey:
-        case StrategyAttributeWellKnownNames
-              .session: //session is not used in the UI
-          rs.type = RolloutStrategyFieldType.STRING;
-          break;
-        case StrategyAttributeWellKnownNames.version:
-          rs.type = RolloutStrategyFieldType.SEMANTIC_VERSION;
-          break;
-      }
-    }
 
     addAttribute(rs);
   }
@@ -67,8 +53,21 @@ class StrategyEditorBloc extends Bloc {
     _rolloutStrategyAttributeSource.add(rolloutStrategy.attributes);
   }
 
-  void updateStrategy(EditingRolloutStrategyAttribute rs) {
-    _rolloutStrategyAttributeSource.add(rolloutStrategy.attributes);
+  /// Makes each custom rule whose key is a well-known name that well-known rule: call it when they leave the key's field.
+  void settleKeys() => _change((rs) => rs.settleKey());
+
+  /// Takes in what is still being typed, as they can save while in any of the fields: the keys, as [settleKeys], and the
+  /// values they haven't added. Call it before saving.
+  void settle() {
+    settleKeys();
+    _change((rs) => rs.addTypedValues());
+  }
+
+  /// Makes a [change] to every rule, which answers whether it changed that one.
+  void _change(bool Function(EditingRolloutStrategyAttribute) change) {
+    if (rolloutStrategy.attributes.where(change).toList().isNotEmpty) {
+      _rolloutStrategyAttributeSource.add(rolloutStrategy.attributes);
+    }
   }
 
   @override

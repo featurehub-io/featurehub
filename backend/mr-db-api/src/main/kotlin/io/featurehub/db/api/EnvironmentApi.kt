@@ -18,8 +18,8 @@ interface EnvironmentApi {
     DuplicateEnvironmentException::class,
     InvalidEnvironmentChangeException::class
   )
-  fun update(envId: UUID, env: Environment, opts: Opts): Environment?
-  fun update(application: UUID, env: UpdateEnvironmentV2, opts: Opts): Environment?
+  fun update(envId: UUID, env: Environment, opts: Opts, updatedBy: Person?): Environment?
+  fun update(application: UUID, env: UpdateEnvironmentV2, opts: Opts, updatedBy: Person?): Environment?
 
   @Throws(DuplicateEnvironmentException::class, InvalidEnvironmentChangeException::class)
   fun create(env: CreateEnvironment, appId: UUID, whoCreated: Person): Environment?
@@ -33,7 +33,7 @@ interface EnvironmentApi {
 
   fun findPortfolio(envId: UUID?): Portfolio?
   fun unpublishEnvironments(appId: UUID, environments: List<UUID>?): Int
-  fun updateEnvironment(eid: UUID, env: UpdateEnvironment, opts: Opts): Environment?
+  fun updateEnvironment(eid: UUID, env: UpdateEnvironment, opts: Opts, updatedBy: Person?): Environment?
 
   /**
    * If null, then no app exists or there are no environments

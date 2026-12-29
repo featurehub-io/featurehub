@@ -1,6 +1,7 @@
 package io.featurehub.db.services
 
 
+import io.ebean.test.LoggedSql
 import io.featurehub.db.api.EnvironmentApi
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.Opts
@@ -61,6 +62,33 @@ class Environment2Spec extends Base2Spec {
     }
   }
 
+  def "a member reads their portfolio's environments without a select distinct, which Oracle refuses for the infos"() {
+    given: "someone in two groups of the first portfolio, and in none of the second's"
+      def person = new DbPerson.Builder().email("ormkorn-${RandomStringUtils.randomAlphabetic(8)}@featurehub.io").name("Orm").build()
+      db.save(person)
+      def orm = convertUtils.toPerson(person)
+      ["isaan", "kohn kaen"].each {
+        def group = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name(it), superPerson)
+        groupSqlApi.addPersonsToGroup(group.id, [orm.id.id], superuser, Opts.empty())
+      }
+      def mine = envApi.create(new CreateEnvironment().name("always wonder").description("x"), app1.id, superPerson)
+      def notMine = envApi.create(new CreateEnvironment().name("keep silent").description("x"), app2.id, superPerson)
+    when:
+      LoggedSql.start()
+      def got = envApi.get(mine.id, Opts.empty(), orm)
+      def found = envApi.search(app1.id, "always", EnvironmentSortOrder.ASC, Opts.empty(), orm)
+      def notGot = envApi.get(notMine.id, Opts.empty(), orm)
+      def notFound = envApi.search(app2.id, "keep", EnvironmentSortOrder.ASC, Opts.empty(), orm)
+      def sql = LoggedSql.stop()
+    then:
+      got.id == mine.id
+      found*.id == [mine.id]
+      notGot == null
+      notFound == []
+      sql.any { it.contains("t0.m_env_inf") }
+      sql.findAll { it.contains("t0.m_env_inf") && it.split(" from ")[0].contains("distinct") } == []
+  }
+
   def "i can create, find and then update an existing environment"() {
     when: "i create a new environment"
       Environment e = envApi.create(new CreateEnvironment().name("env-1-app1").description("desc app 1 env 1"), app1.id, superPerson)
@@ -72,7 +100,7 @@ class Environment2Spec extends Base2Spec {
       createSearch[0].name == e.name
     when:
       def originalEnv = envApi.get(e.id, Opts.empty(), superPerson)
-      Environment u = envApi.update(e.id, originalEnv.name("env-1-app-1 update").description("new desc"), Opts.empty())
+      Environment u = envApi.update(e.id, originalEnv.name("env-1-app-1 update").description("new desc"), Opts.empty(), superPerson)
       List<Environment> updateSearch = envApi.search(app1.id, u.name, EnvironmentSortOrder.ASC, Opts.empty(), superPerson)
       Environment uGet = envApi.get(e.id, Opts.empty(), superPerson)
     then:
@@ -86,11 +114,11 @@ class Environment2Spec extends Base2Spec {
       uGet.name == u.name
       uGet.description == u.description
     when:
-      def newUpdate = envApi.update(app1.id, new UpdateEnvironmentV2().id(uGet.id).version(uGet.version).environmentInfo(["hello": "there"]), Opts.opts(FillOpts.Details))
+      def newUpdate = envApi.update(app1.id, new UpdateEnvironmentV2().id(uGet.id).version(uGet.version).environmentInfo(["hello": "there"]), Opts.opts(FillOpts.Details), superPerson)
     then:
       newUpdate.environmentInfo["hello"] == "there"
     when:
-      def notValidUpdate = envApi.update(UUID.randomUUID(), new UpdateEnvironmentV2().id(uGet.id).version(uGet.version), Opts.empty())
+      def notValidUpdate = envApi.update(UUID.randomUUID(), new UpdateEnvironmentV2().id(uGet.id).version(uGet.version), Opts.empty(), superPerson)
     then:
       notValidUpdate == null
     when:
@@ -156,7 +184,7 @@ class Environment2Spec extends Base2Spec {
       Environment e2 = envApi.create(new CreateEnvironment().name("env-1-app1-dupe2").description("desc app 1 env 1"), app1.id, superPerson)
     and: "then update it to be the same name"
       e2.name("env-1-app1-dupe1")
-      envApi.update(e2.id, e2, Opts.empty())
+      envApi.update(e2.id, e2, Opts.empty(), superPerson)
     then:
       thrown EnvironmentApi.DuplicateEnvironmentException
   }
@@ -172,7 +200,7 @@ class Environment2Spec extends Base2Spec {
     and:
       def myApp = appApi.getApplication(appTreeEnvs.id, Opts.opts(FillOpts.Environments))
     when: "i change the order around"
-      envs[3] = envApi.update(envs[3].id, envs[3].priorEnvironmentId(envs[4].id), Opts.empty())
+      envs[3] = envApi.update(envs[3].id, envs[3].priorEnvironmentId(envs[4].id), Opts.empty(), superPerson)
       envs[4] = envApi.get(envs[4].id, Opts.empty(), superPerson)
     and:
       def myApp2 = appApi.getApplication(appTreeEnvs.id, Opts.opts(FillOpts.Environments))
@@ -190,17 +218,17 @@ class Environment2Spec extends Base2Spec {
       def isaan = envApi.create(new CreateEnvironment().name("isaan-${suffix}").description("i").priorEnvironmentId(production.id), app.id, superPerson)
       def lanna = envApi.create(new CreateEnvironment().name("lanna-${suffix}").description("l").priorEnvironmentId(isaan.id), app.id, superPerson)
     when: "isaan is renamed without saying where it goes, as the admin app does"
-      def renamed = envApi.update(app.id, new UpdateEnvironmentV2().id(isaan.id).version(isaan.version).name("khon kaen-${suffix}"), Opts.empty())
+      def renamed = envApi.update(app.id, new UpdateEnvironmentV2().id(isaan.id).version(isaan.version).name("khon kaen-${suffix}"), Opts.empty(), superPerson)
     and: "lanna's settings are changed the older way, also without saying where it goes"
       def changed = envApi.updateEnvironment(lanna.id, new UpdateEnvironment().version(lanna.version)
-        .environmentInfo(["pollInterval": "60"]), Opts.empty())
+        .environmentInfo(["pollInterval": "60"]), Opts.empty(), superPerson)
     then:
       renamed.name == "khon kaen-${suffix}"
       renamed.priorEnvironmentId == production.id
       changed.priorEnvironmentId == isaan.id
       envApi.get(production.id, Opts.empty(), superPerson).priorEnvironmentId == null
     when: "an update does say where it goes"
-      def moved = envApi.update(app.id, new UpdateEnvironmentV2().id(lanna.id).version(changed.version).priorEnvironmentId(production.id), Opts.empty())
+      def moved = envApi.update(app.id, new UpdateEnvironmentV2().id(lanna.id).version(changed.version).priorEnvironmentId(production.id), Opts.empty(), superPerson)
     then: "it moves"
       moved.priorEnvironmentId == production.id
   }
@@ -220,12 +248,12 @@ class Environment2Spec extends Base2Spec {
       def priors = [isaan.id, chago.id, juad.id, UUID.randomUUID()]
       priors.each { prior ->
         try {
-          envApi.update(appTreeEnvs.id, new UpdateEnvironmentV2().id(isaan.id).version(isaan.version).priorEnvironmentId(prior), Opts.empty())
+          envApi.update(appTreeEnvs.id, new UpdateEnvironmentV2().id(isaan.id).version(isaan.version).priorEnvironmentId(prior), Opts.empty(), superPerson)
         } catch (EnvironmentApi.InvalidEnvironmentChangeException ignored) {
           refusedV2 << prior
         }
         try {
-          envApi.updateEnvironment(isaan.id, new UpdateEnvironment().version(isaan.version).priorEnvironmentId(prior), Opts.empty())
+          envApi.updateEnvironment(isaan.id, new UpdateEnvironment().version(isaan.version).priorEnvironmentId(prior), Opts.empty(), superPerson)
         } catch (EnvironmentApi.InvalidEnvironmentChangeException ignored) {
           refusedV1 << prior
         }
@@ -249,7 +277,7 @@ class Environment2Spec extends Base2Spec {
       db.save(stored)
     when: "omu is updated as it was read, with only its description changed"
       def read = envApi.get(omu.id, Opts.empty(), superPerson)
-      def updated = envApi.update(omu.id, read.description("always wonder"), Opts.empty())
+      def updated = envApi.update(omu.id, read.description("always wonder"), Opts.empty(), superPerson)
     then: "the update is accepted, and omu still comes after kohn kaen"
       updated.priorEnvironmentId == kohnKaen.id
       db.find(DbEnvironment, omu.id).description == "always wonder"
@@ -465,13 +493,13 @@ class Environment2Spec extends Base2Spec {
       def env = envApi.create(new CreateEnvironment().name("env-update2").description("1")
         .environmentInfo(envInfoExtra), appTreeEnvs.id, superPerson)
     when: "i update it"
-      def upd1 = envApi.updateEnvironment(env.id, new UpdateEnvironment().version(env.version).description("2"), Opts.opts(FillOpts.Details))
+      def upd1 = envApi.updateEnvironment(env.id, new UpdateEnvironment().version(env.version).description("2"), Opts.opts(FillOpts.Details), superPerson)
     and: "i set the env vars"
       def upd2EnvInfo = ['info': 'i-want']
-      def upd2 = envApi.updateEnvironment(env.id, new UpdateEnvironment().version(upd1.version).environmentInfo(upd2EnvInfo), Opts.opts(FillOpts.Details))
+      def upd2 = envApi.updateEnvironment(env.id, new UpdateEnvironment().version(upd1.version).environmentInfo(upd2EnvInfo), Opts.opts(FillOpts.Details), superPerson)
     and: "i include management env info"
       def upd3EnvInfo = ['mgmt.server.derver': '1', 'cacheControl': 'nostore']
-      def upd3 = envApi.updateEnvironment(env.id, new UpdateEnvironment().version(upd2.version).environmentInfo(upd3EnvInfo), Opts.opts(FillOpts.Details))
+      def upd3 = envApi.updateEnvironment(env.id, new UpdateEnvironment().version(upd2.version).environmentInfo(upd3EnvInfo), Opts.opts(FillOpts.Details), superPerson)
     then:
       env.name == 'env-update2'
       upd1.description == '2'

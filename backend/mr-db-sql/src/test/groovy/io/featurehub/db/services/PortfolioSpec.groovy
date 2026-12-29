@@ -15,6 +15,7 @@ import io.featurehub.mr.model.PersonId
 import io.featurehub.mr.model.Portfolio
 import io.featurehub.mr.model.SortOrder
 import spock.lang.Shared
+import spock.lang.Unroll
 
 import java.time.LocalDateTime
 
@@ -40,6 +41,27 @@ class PortfolioSpec extends BaseSpec {
       created != null
       portfolioApi.getPortfolio(created.getId(), Opts.empty(), superuser).name == created.name
       portfolioApi.findPortfolios(created.name, SortOrder.ASC, Opts.empty(), superuser).size() == 1
+  }
+
+  def "a description longer than its column is cut to fit when a portfolio is created"() {
+    when: "it isn't checked by the API, as when setup uses the portfolio's name as its description"
+      def created = portfolioApi.createPortfolio(new CreatePortfolio().name("kwong pastry").description("k" * 300), Opts.empty(), superuser)
+    then:
+      portfolioApi.getPortfolio(created.id, Opts.empty(), superuser).description == "k" * 255
+  }
+
+  @Unroll
+  def "a name and description cut to fit don't end with half an emoji: #description"() {
+    when:
+      def created = portfolioApi.createPortfolio(new CreatePortfolio().name(name).description(text), Opts.empty(), superuser)
+      def saved = portfolioApi.getPortfolio(created.id, Opts.empty(), superuser)
+    then:
+      saved.name == savedName
+      saved.description == savedText
+    where:
+      description                  | name                  | text                 || savedName        | savedText
+      "one across each limit"      | "o" * 199 + "🧁uni"   | "k" * 254 + "🧁uni"  || "o" * 199        | "k" * 254
+      "one that just fits in each" | "m" * 198 + "🧁uni"   | "k" * 253 + "🧁uni"  || "m" * 198 + "🧁" | "k" * 253 + "🧁"
   }
 
   def "a normal person cannot see the portfolio group created by the admin"() {

@@ -9,5 +9,8 @@ interface OAuth2ProviderDiscovery : SSOProviderCollection {
   /**
    * The provider's authorization URL carrying [state], or null if there is no such provider.
    */
-  fun authorizationUrl(provider: String, state: String): String?
+  fun authorizationUrl(provider: String, state: String): String? = authorizationUrl(provider, state, false)
+
+  /** with [freshLogin], the provider is asked to authenticate the person again (prompt=login, max_age=0) */
+  fun authorizationUrl(provider: String, state: String, freshLogin: Boolean): String?
 }

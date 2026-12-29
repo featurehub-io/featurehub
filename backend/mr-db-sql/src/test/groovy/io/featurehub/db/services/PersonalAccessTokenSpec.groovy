@@ -48,6 +48,16 @@ class PersonalAccessTokenSpec extends Base2Spec {
     return new QDbPersonalAccessToken().id.eq(id).findOne()
   }
 
+  /** every page of the organisation's list, as a caller pages through it: other specs' people share the database */
+  List everyone(Integer expiresWithinDays) {
+    def people = []
+    for (int page = 0; ; page++) {
+      def result = api.listOrganisation(expiresWithinDays, page, 20)
+      people.addAll(result.people)
+      if ((page + 1) * 20 >= result.pagination.total) return people
+    }
+  }
+
   DbPerson personInNoGroup(PersonType type = PersonType.PERSON) {
     def person = new DbPerson.Builder()
       .email("kornaphat-${ranName()}@omuandco.example".toLowerCase())
@@ -107,6 +117,22 @@ class PersonalAccessTokenSpec extends Base2Spec {
       }
     then:
       sql.any { it.contains('revocation_epoch') && it.contains('from fh_organization') && it.contains('for update') }
+  }
+
+  def "a new token locks the organisation, then its owner: the order SCIM's directory group changes take them in"() {
+    when:
+      List<String> sql
+      LoggedSql.start()
+      try {
+        api.create(superuser, "juad", ['read'], null)
+      } finally {
+        sql = LoggedSql.stop()
+      }
+    then:
+      def organisation = sql.findIndexOf { it.contains('from fh_organization') && it.contains('for update') }
+      def person = sql.findIndexOf { it.contains('from fh_person') && it.contains('for update') }
+      organisation >= 0
+      person > organisation
   }
 
   def "the expiry is checked against the time once the organisation's lock is held too, as that wait may be long"() {
@@ -576,15 +602,23 @@ class PersonalAccessTokenSpec extends Base2Spec {
   }
 
   def "the organisation's tokens are grouped by person"() {
-    given:
+    given: "more people than fit on a page, whose emails sort before everyone else's"
+      (1..21).each {
+        def person = new DbPerson.Builder().email("aaa-ling-${ranName()}@kwongpastry.example".toLowerCase())
+          .name("Lingling Kwong").personType(PersonType.PERSON).build()
+        db.save(person)
+        tokenValue(person, "juad")
+      }
+    and:
       api.create(superuser, "pastry", ['read'], now.plus(Duration.ofDays(3)))
       api.create(superuser, "sirilak", ['read'], now.plus(Duration.ofDays(90)))
     when:
-      def result = api.listOrganisation(7, 0, 20)
-      def owner = result.people.find { it.person.id == superuser }
-    then:
+      def first = api.listOrganisation(7, 0, 20)
+      def owner = everyone(7).find { it.person.id == superuser }
+    then: "the superuser is on a later page, with only the token that expires within the 7 days"
+      first.people.size() == 20
+      first.pagination.total >= 22
       owner.tokens*.name == ["pastry"]
-      result.pagination.total >= 1
   }
 
   def "each listed token says how many whole days it has left, and an ended one says nothing"() {
@@ -597,7 +631,7 @@ class PersonalAccessTokenSpec extends Base2Spec {
       api.create(superuser, names[3], ['read'], now.plus(Duration.ofDays(2)))
     when: "a day later, once the second token has expired"
       api.clock = Clock.fixed(now.plus(Duration.ofDays(1)), ZoneOffset.UTC)
-      def soon = api.listOrganisation(14, 0, 100).people.find { it.person.id == superuser }.tokens
+      def soon = everyone(14).find { it.person.id == superuser }.tokens
         .findAll { it.name in names }
       def all = api.list(superuser, null, true).findAll { it.name in names }
     then:

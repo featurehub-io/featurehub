@@ -9,7 +9,8 @@ Feature: We have a grouping of environmental behaviour around features
     And I create a service account and full permissions based on the application environments
     And I connect to the feature server
     And There is a new feature flag
-    Then the feature flag is locked and off
+    # the new environment has no policy, so a new value starts unlocked whatever its type
+    Then the feature flag is unlocked and off
     And I delete the environment
     Then the edge connection is no longer available
 
@@ -21,7 +22,7 @@ Feature: We have a grouping of environmental behaviour around features
     And I create a service account and read permissions based on the application environments
     And I connect to the feature server
     And There is a new feature flag
-    Then the feature flag is locked and off
+    Then the feature flag is unlocked and off
     Then there are 1 features
 #    And I sleep for 30 seconds
     And I delete the feature
@@ -36,10 +37,10 @@ Feature: We have a grouping of environmental behaviour around features
     And I set the number feature value to 15
     Then there are 1 features
     And There is a new feature flag
-    Then the feature flag is locked and off
+    Then the feature flag is unlocked and off
     Then there are 2 features
     And There is a new feature flag
-    Then the feature flag is locked and off
+    Then the feature flag is unlocked and off
     Then there are 3 features
     And I delete the feature
     Then there are 2 features

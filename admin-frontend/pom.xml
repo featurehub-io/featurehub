@@ -107,6 +107,22 @@
               <classifier>admin-ui</classifier>
             </configuration>
           </execution>
+          <!-- the version for networks without internet access, for the -internal images: classifier "internal",
+               which is the id in its descriptor -->
+          <execution>
+            <id>post-build-admin-ui-internal</id>
+            <goals>
+              <goal>single</goal>
+            </goals>
+            <phase>package</phase>
+            <configuration>
+              <appendAssemblyId>true</appendAssemblyId>
+              <descriptors>
+                <descriptor>${project.basedir}/src/main/resources/post-build-internal-assembly.xml</descriptor>
+              </descriptors>
+              <attach>true</attach>
+            </configuration>
+          </execution>
         </executions>
       </plugin>
 

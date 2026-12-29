@@ -1,5 +1,7 @@
 package io.featurehub.db.services
 
+import io.ebean.DuplicateKeyException
+import io.ebean.PersistenceContextScope
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
 import io.featurehub.db.api.FeatureApi
@@ -14,8 +16,10 @@ import io.featurehub.db.api.SingleFeatureValueUpdate
 import io.featurehub.db.api.SingleNullableFeatureValueUpdate
 import io.featurehub.db.messaging.FeatureMessagingParameter
 import io.featurehub.db.messaging.FeatureMessagingPublisher
+import io.featurehub.db.messaging.FeatureValueChangeSource
 import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbApplicationRolloutStrategy
+import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbFeatureValue
 import io.featurehub.db.model.DbFeatureValueVersion
 import io.featurehub.db.model.DbPerson
@@ -25,22 +29,50 @@ import io.featurehub.db.model.DbStrategyForFeatureValue
 import io.featurehub.db.model.SharedRolloutStrategyVersion
 import io.featurehub.db.model.query.QDbApplicationFeature
 import io.featurehub.db.model.query.QDbApplicationRolloutStrategy
+import io.featurehub.db.model.query.QDbEnvironment
+import io.featurehub.db.model.query.QDbFeatureGroup
+import io.featurehub.db.model.query.QDbFeatureGroupFeature
+import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.model.query.QDbFeatureValueVersion
 import io.featurehub.db.model.query.QDbPortfolioRolloutStrategy
+import io.featurehub.db.publish.CacheSourceFeatureGroupApi
+import io.featurehub.db.publish.CacheSourceFeatureGroupSqlApi
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.FeatureValue
 import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.RolloutStrategy
 import io.featurehub.mr.model.RolloutStrategyInstance
 import jakarta.inject.Inject
+import jakarta.persistence.OptimisticLockException
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.util.*
 
+/**
+ * The value to give a feature in a feature group: [value] is what the group's strategy serves for that feature.
+ */
+data class FeatureGroupValueUpdate(val featureGroupId: UUID, val value: Any?)
+
 interface UpdateFeatureApi {
-  fun onlyCreateFeatureValueForEnvironment(
+  /**
+   * Applies [featureValue] to feature [key] in environment [eid] when it has no value there. A feature has a value in
+   * every environment, so one is missing only in data written before that was so (or by a server from before it,
+   * during an upgrade). The missing value is first made as it would have been (see [FeatureValueDefaults]), which
+   * needs no permission of the person's, and [featureValue] is then applied to it as an update, checked as any update
+   * is. The caller can't have read a version of a value that wasn't there, so whatever id and version it sent stand
+   * for the value just made. With [keepRetired], from a caller that doesn't send retired (the test SDK), the value
+   * stays retired or not as it was made, whatever [featureValue] says.
+   *
+   * @return the value, or null if the environment or the feature isn't there (or is archived), or the person isn't
+   * found
+   */
+  @Throws(OptimisticLockingException::class, FeatureApi.NoAppropriateRole::class)
+  fun updateMissingFeatureValueForEnvironment(
     eid: UUID, key: String, featureValue: FeatureValue,
-    person: PersonFeaturePermission
+    person: PersonFeaturePermission,
+    changingDefaultValue: Boolean = true,
+    updatingLock: Boolean = true,
+    keepRetired: Boolean = false,
   ): FeatureValue?
 
   @Throws(OptimisticLockingException::class, FeatureApi.NoAppropriateRole::class)
@@ -52,11 +84,53 @@ interface UpdateFeatureApi {
     updatingLock: Boolean,
   ): FeatureValue?
 
+  /**
+   * As [onlyUpdateFeatureValueForEnvironment], but as part of the caller's transaction, which must be open: the value,
+   * its history, its publish and its webhook happen if that commits, and none of them do if it rolls back. (Every other
+   * update commits on its own, whatever transaction its caller is in.) The caller must have read [existing] in that
+   * transaction, and must not change it, or use it again if this throws.
+   *
+   * [groupValues] also sets what this feature serves in feature groups of the same environment. That is saved with the
+   * rest as one version and sent in the one webhook, rather than each having its own as a change to the group does.
+   * The other features in the groups don't change. The groups get a new version, so someone who loaded one before this
+   * can't save it and put the old value back. They are locked here, but a caller that locks the feature value must have
+   * locked them before it, which is the order everything takes them in. The caller
+   * must check the person may change the groups, but a locked value's group values can't be changed, as with the rest of it.
+   * [featureValue]'s version says what the group values were changed from too. They aren't merged with a later change as
+   * the rest is: one that differs from what is there now can only be set from the latest version.
+   *
+   * [source] is kept in the history and sent in the webhook, as what made the change. With [throughLock], a locked value
+   * is changed and stays locked, as if it were unlocked, changed and locked again, so the person needs both roles. It
+   * makes no difference to one that isn't locked.
+   *
+   * [groupStrategyChanges] is for a caller that has itself changed the strategies the feature gets from its groups, in
+   * this transaction: what changed in them. It gives the value a new version, and is sent in its webhook.
+   *
+   * @throws OptimisticLockingException the value has been changed since the one [featureValue] was made from, or a group
+   * has since the caller read it
+   * @throws FeatureApi.LockedException the value is locked, and this doesn't unlock it
+   * @throws IllegalArgumentException a group isn't in the feature value's environment, is archived or doesn't have the
+   * feature
+   */
+  @Throws(OptimisticLockingException::class, FeatureApi.NoAppropriateRole::class)
+  fun updateFeatureValueInCallersTransaction(
+    featureValue: FeatureValue,
+    person: PersonFeaturePermission,
+    existing: DbFeatureValue,
+    groupValues: List<FeatureGroupValueUpdate> = listOf(),
+    source: FeatureValueChangeSource? = null,
+    throughLock: Boolean = false,
+    groupStrategyChanges: MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy>? = null,
+  ): FeatureValue?
+
   fun rationaliseStrategyIdsAndAttributeIds(strategies: List<RolloutStrategy>): Boolean
 
   /**
    * delegates to internalFeatureApi in a new transaction
+   *
+   * @throws OptimisticLockingException someone else saved the value since it was read
    */
+  @Throws(OptimisticLockingException::class)
   fun save(featureValue: DbFeatureValue, forceUpdate: Boolean = false)
 }
 
@@ -67,6 +141,7 @@ class UpdateFeatureApiImpl@Inject constructor(
 ) : UpdateFeatureApi {
   private val internalFeatureApi: InternalFeatureApi =
     InternalFeatureSqlApi(convertUtils, cacheSource, featureMessagePublisher)
+  private val featureGroupApi: CacheSourceFeatureGroupApi = CacheSourceFeatureGroupSqlApi()
 
   @Throws(OptimisticLockingException::class, FeatureApi.NoAppropriateRole::class)
   override fun onlyUpdateFeatureValueForEnvironment(
@@ -75,9 +150,52 @@ class UpdateFeatureApiImpl@Inject constructor(
     existing: DbFeatureValue,
     changingDefaultValue: Boolean,
     updatingLock: Boolean,
+  ): FeatureValue? = update(featureValue, person, existing, changingDefaultValue, updatingLock, null)
+
+  @Transactional(type = TxType.MANDATORY)
+  @Throws(OptimisticLockingException::class, FeatureApi.NoAppropriateRole::class)
+  override fun updateFeatureValueInCallersTransaction(
+    featureValue: FeatureValue,
+    person: PersonFeaturePermission,
+    existing: DbFeatureValue,
+    groupValues: List<FeatureGroupValueUpdate>,
+    source: FeatureValueChangeSource?,
+    throughLock: Boolean,
+    groupStrategyChanges: MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy>?,
+  ): FeatureValue? {
+    if (throughLock && existing.isLocked && !(person.hasUnlockRole() && person.hasLockRole())) {
+      log.debug("changing a locked value and leaving it locked needs both the unlock and lock roles")
+      throw FeatureApi.NoAppropriateRole()
+    }
+
+    return update(featureValue, person, existing, changingDefaultValue = true, updatingLock = true,
+      JoinedUpdate(groupValues, source, throughLock, groupStrategyChanges?.takeIf { it.hasChanged }))
+  }
+
+  /** what is particular to an update that is part of the caller's transaction */
+  private class JoinedUpdate(
+    val groupValues: List<FeatureGroupValueUpdate>, val source: FeatureValueChangeSource?, val throughLock: Boolean,
+    val groupStrategyChanges: MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy>?
+  )
+
+  /**
+   * @param joined set when this is part of the caller's transaction, or null when it is saved in one of its own
+   */
+  private fun update(
+    featureValue: FeatureValue,
+    person: PersonFeaturePermission,
+    existing: DbFeatureValue,
+    changingDefaultValue: Boolean,
+    updatingLock: Boolean,
+    joined: JoinedUpdate?,
   ): FeatureValue? {
 
     val dbPerson = convertUtils.byPerson(person.person) ?: return null
+
+    takeAsFirstValue(featureValue, existing)
+
+    // saving changes the version, and by then it is too late to tell
+    val fromLatest = existing.version == featureValue.version
 
     val historical = QDbFeatureValueVersion().id.id.eq(featureValue.id).id.version.eq(featureValue.version).findOne()
     if (historical == null && existing.version != featureValue.version) {
@@ -87,30 +205,122 @@ class UpdateFeatureApiImpl@Inject constructor(
 
     if (historical == null) {
       log.trace("historical is null, updating old way")
+      val wasLocked = existing.isLocked
+      val wasRetired = existing.retired
       updateFeatureValue(featureValue, person, existing, existing.feature.valueType, dbPerson,
-        changingDefaultValue, updatingLock)
+        changingDefaultValue, updatingLock, joined?.throughLock == true)
+      val groupUpdates = updateGroupValues(existing, joined?.groupValues, wasLocked && existing.isLocked && joined?.throughLock != true,
+        fromLatest) ?: joined?.groupStrategyChanges
 
-      save(existing, true)
-      publish(existing)
-      publishFirstRecord(existing, featureValue)
+      if (joined == null) saveAndPublish(existing) else saveAndPublishInCurrentTransaction(existing, joined.source)
+      publishFirstRecord(existing, featureValue, wasRetired, groupUpdates ?: MultiFeatureValueUpdate(), joined)
     } else {
       // saving is done inside here as it detects it
-      updateSelectively(featureValue, person, existing, dbPerson, historical, changingDefaultValue, updatingLock)
+      updateSelectively(featureValue, person, existing, dbPerson, historical, changingDefaultValue, updatingLock,
+        joined, fromLatest)
     }
 
     return convertUtils.toFeatureValue(existing, Opts.opts(FillOpts.RolloutStrategies))
   }
 
 
+  /**
+   * Sets what the feature serves in each group, and gives the group a new version, which is all that stops a save of the
+   * group as it was before. The caller saves the feature value next, whose history then has the group strategies as they
+   * are after this.
+   *
+   * @return what changed in the strategies the feature gets from its groups, for the message about it, or null if no
+   * value was changed. A group with no strategy serves nothing yet, so a change to its value alone has nothing to tell.
+   */
+  private fun updateGroupValues(
+    existing: DbFeatureValue, groupValues: List<FeatureGroupValueUpdate>?, staysLocked: Boolean, fromLatest: Boolean
+  ): MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy>? {
+    if (groupValues.isNullOrEmpty()) return null
+
+    val environmentId = existing.environment.id
+    val feature = existing.feature
+
+    // locked before what they serve is changed, as saving a group does, so that neither can be waiting for the other
+    val versions = groupValues.map { it.featureGroupId }.distinct().sorted().associateWith { groupId ->
+      QDbFeatureGroup().select(QDbFeatureGroup.Alias.version).id.eq(groupId)
+        .setPersistenceContextScope(PersistenceContextScope.QUERY).forUpdate().findOne()?.version
+    }
+
+    val changing = groupValues.map { update ->
+      val member = QDbFeatureGroupFeature()
+        .key.group.eq(update.featureGroupId)
+        .key.feature.eq(feature.id)
+        .group.environment.id.eq(environmentId)
+        .group.whenArchived.isNull
+        .group.fetch()
+        .findOne()
+      requireNotNull(member) { "feature ${feature.key} is not in feature group ${update.featureGroupId}" }
+      Pair(member, update.value?.toString() ?: if (feature.valueType == FeatureValueType.BOOLEAN) "false" else null)
+    }.filter { (member, value) -> comparable(member.value, feature.valueType) != comparable(value, feature.valueType) }
+
+    if (changing.isEmpty()) return null
+
+    if (!fromLatest) {
+      // someone may have changed it since, and history doesn't have the value of a group with no strategy to tell by
+      log.debug("feature value has a later version, its values in feature groups cannot be changed from an earlier one")
+      throw OptimisticLockingException()
+    }
+
+    if (changing.any { (member, _) -> member.group.version != versions[member.group.id] }) {
+      // the caller read it before it was locked here
+      log.debug("a feature group was changed by someone else since it was read")
+      throw OptimisticLockingException()
+    }
+
+    if (staysLocked) {
+      log.debug("feature value is locked, its values in feature groups cannot be changed")
+      throw FeatureApi.LockedException()
+    }
+
+    val before = featureGroupApi.collectStrategiesFromGroupsForEnvironmentFeature(environmentId, feature.id)
+    changing.forEach { (member, value) ->
+      member.value = value
+      member.update()
+      member.group.markAsDirty()
+      member.group.save()
+    }
+    val after = featureGroupApi.collectStrategiesFromGroupsForEnvironmentFeature(environmentId, feature.id)
+
+    return FeatureGroupStrategies.diff(before, after)
+  }
+
+  /**
+   * A string, number or JSON feature had no value until someone first saved one, so a client may still send a first
+   * value with no version (or one below 1), as it would to make the value. Every feature has a value in every
+   * environment now, so that is taken as a change to the value the feature started with, as long as no one has changed
+   * it since it was made: it is still as a value starts ([FeatureValueDefaults.isAsItStarted]), and so is every entry of
+   * its history. (It can have several, as
+   * a change to the feature's key or type, or to a feature group it is in, gives the value a new version without
+   * changing it. Before every feature had a value, someone's first save made the value with what they saved, as its
+   * only history entry.) Otherwise the client hasn't seen the change, and its version is left to be refused.
+   */
+  private fun takeAsFirstValue(featureValue: FeatureValue, existing: DbFeatureValue) {
+    val version = featureValue.version
+    if (version != null && version > 0) return
+    if (!FeatureValueDefaults.isAsItStarted(existing)) return
+
+    val history = QDbFeatureValueVersion().id.id.eq(existing.id).findList()
+    if (history.any { it.id.version == existing.version } && history.all { FeatureValueDefaults.isUnchanged(existing, it) }) {
+      featureValue.id(existing.id).version(existing.version)
+    }
+  }
+
   @Throws(OptimisticLockingException::class, FeatureApi.NoAppropriateRole::class)
-  internal fun updateSelectively(
+  private fun updateSelectively(
     featureValue: FeatureValue,
     person: PersonFeaturePermission,
     existing: DbFeatureValue,
     dbPerson: DbPerson,
     historical: DbFeatureValueVersion,
     changingDefaultValue: Boolean,
-    isFeatureValueChangeUpdatingLockValue: Boolean // this can be false when the update is coming from Edge
+    isFeatureValueChangeUpdatingLockValue: Boolean, // this can be false when the update is coming from Edge
+    joined: JoinedUpdate? = null, // see [update]
+    fromLatest: Boolean = false // the update was made from the latest version
   ) {
     val feature = existing.feature
 
@@ -118,7 +328,8 @@ class UpdateFeatureApiImpl@Inject constructor(
       if (isFeatureValueChangeUpdatingLockValue) updateSelectivelyLocked(featureValue, historical, existing, person)
       else SingleFeatureValueUpdate(hasChanged = false, updated = false, previous = false)
 
-    val lockChanged = lockUpdate.hasChanged
+    // whether a locked value can be changed: its lock is changing, or it is being changed through its lock
+    val lockChanged = lockUpdate.hasChanged || joined?.throughLock == true
 
     log.trace("before-update-default: {}, {}", existing.defaultValue, changingDefaultValue)
     // allow them to change the value and lock it at the same time
@@ -139,18 +350,26 @@ class UpdateFeatureApiImpl@Inject constructor(
       throw OptimisticLockingException()
     }
 
-    if (lockChanged || defaultValueUpdate.hasChanged || strategyUpdates.hasChanged || retiredUpdate.hasChanged || applicationStrategyUpdates.hasChanged || portfolioStrategyUpdates.hasChanged) {
+    val groupUpdates = updateGroupValues(existing, joined?.groupValues, existing.isLocked && !lockChanged, fromLatest)
+      ?: joined?.groupStrategyChanges
+
+    val featureValueChanged = lockUpdate.hasChanged || defaultValueUpdate.hasChanged || strategyUpdates.hasChanged || retiredUpdate.hasChanged || applicationStrategyUpdates.hasChanged || portfolioStrategyUpdates.hasChanged
+
+    if (featureValueChanged || groupUpdates != null) {
       existing.whoUpdated = dbPerson
       val versionBeforeSave = existing.version
-      save(existing, true)
-      publish(existing)
+      if (joined == null) saveAndPublish(existing) else saveAndPublishInCurrentTransaction(existing, joined.source)
+      if (!featureValueChanged && groupUpdates?.hasChanged != true) return
+
       publishChangesForMessaging(
         existing, lockUpdate, defaultValueUpdate, retiredUpdate, strategyUpdates,
         applicationStrategyUpdates,
         portfolioStrategyUpdates,
         // the version this save made, and the one it replaced
         SingleNullableFeatureValueUpdate(true, existing.version, versionBeforeSave),
-        FeatureMessagingOperation.UPDATE
+        FeatureMessagingOperation.UPDATE,
+        groupUpdates ?: MultiFeatureValueUpdate(),
+        joined
       )
     } else {
       log.trace("update created no changes, not saving or publishing")
@@ -167,13 +386,16 @@ class UpdateFeatureApiImpl@Inject constructor(
     val retiredFeatureValueUpdate = SingleFeatureValueUpdate(updated = false, previous = false)
     val existingRetired = existing.retired // it can be null, which is also false
 
+    // leaving it out keeps it as it is
+    val updated = featureValue.retired ?: return retiredFeatureValueUpdate
+
     // is it different from what it is now? if not, exit
-    if (featureValue.retired == existingRetired) {
+    if (updated == existingRetired) {
       return retiredFeatureValueUpdate
     }
 
     // did they actually change it? if not, exit
-    if (featureValue.retired == historical.isRetired) {
+    if (updated == historical.isRetired) {
       return retiredFeatureValueUpdate
     }
 
@@ -183,14 +405,13 @@ class UpdateFeatureApiImpl@Inject constructor(
         throw FeatureApi.LockedException() // not really? its just locked so you can't change it
       }
 
-      if (!person.hasChangeValueRole()) {
+      if (!person.hasRetireRole()) {
         log.debug("trying to change retired and no permission")
         throw FeatureApi.NoAppropriateRole()
       }
 
-      existing.retired = convertUtils.safeConvert(featureValue.retired)
+      existing.retired = updated
 
-      val updated = featureValue.retired
       updateSingleFeatureValueUpdate(retiredFeatureValueUpdate, updated, historical.isRetired)
 
       return retiredFeatureValueUpdate
@@ -646,14 +867,14 @@ class UpdateFeatureApiImpl@Inject constructor(
    * if it came last. They were inserted at the client's index, but that is out once the client's deletions are made,
    * or when someone else attached a strategy since the client loaded its copy.
    */
-  private fun <T> placeAddedStrategies(
+  private fun <T, ID> placeAddedStrategies(
     current: List<T>,
-    incomingOrderedIds: List<UUID>,
-    historicalIds: Set<UUID>,
-    strategyId: (T) -> UUID
+    incomingOrderedIds: List<ID>,
+    historicalIds: Set<ID>,
+    strategyId: (T) -> ID
   ): MutableList<T> {
     val result = current.toMutableList()
-    fun positionOf(id: UUID) = result.indexOfFirst { strategyId(it) == id }.takeIf { it >= 0 }
+    fun positionOf(id: ID) = result.indexOfFirst { strategyId(it) == id }.takeIf { it >= 0 }
 
     // from the last, so a strategy that follows an added one is already where it belongs
     for (i in incomingOrderedIds.indices.reversed()) {
@@ -814,21 +1035,34 @@ class UpdateFeatureApiImpl@Inject constructor(
           }
       }
 
-      // ok, now just honour the order of the incoming strategies and keep track if they actually changed
-      val newlyOrderedList =
-        (featureValue.rolloutStrategies?.mapNotNull { newStrategy -> existingStrategies.find { it.id == newStrategy.id } }
-          ?: listOf()).toMutableList()
+      // did the client change the order of the strategies it loaded? if not, the order there now stands (someone else
+      // may have reordered them since the client loaded its copy)
+      val incomingOrderedIds = strategies.map { it.id }
+      val historicalOrderedIds = historicalStrategies.map { it.id }
+      val clientReordered = incomingOrderedIds.filter { historicalOrderedIds.contains(it) } !=
+        historicalOrderedIds.filter { incomingOrderedIds.contains(it) }
+
+      val newlyOrderedList = if (clientReordered) {
+        strategies.mapNotNull { newStrategy -> existingStrategies.find { it.id == newStrategy.id } }.toMutableList()
+      } else {
+        placeAddedStrategies(existingStrategies, incomingOrderedIds, historicalOrderedIds.toSet()) { it.id }
+      }
       val newlyOrderedListIds = newlyOrderedList.map { it.id }
       newlyOrderedList.addAll(existingStrategies.filter { !newlyOrderedListIds.contains(it.id) })
       val reorderedList = newlyOrderedList.map { it.id }
 
+      // compared with what is there now (not the client's historical copy), so any change of order this save would make
+      // needs permission to change values, whatever version it says it was made from
       if (existingStrategies.map { it.id } != reorderedList) {
         if (!personCanChangeValues) {
           log.debug("trying to reorder strategies and no change value permission")
           throw FeatureApi.NoAppropriateRole()
         }
-        addToStrategyReorders(strategyUpdates, newlyOrderedList, historicalStrategies)
-        changed = true
+        // otherwise it is only where a strategy the client added went, which is reported as added
+        if (clientReordered) {
+          addToStrategyReorders(strategyUpdates, newlyOrderedList, historicalStrategies)
+          changed = true
+        }
       }
 
       existing.rolloutStrategies = newlyOrderedList
@@ -971,9 +1205,10 @@ class UpdateFeatureApiImpl@Inject constructor(
    * The update for a value with no history to compare against (one saved before history was kept). The admin UI
    * sends the whole value and changes both, so for it this is the original logic. The test SDK changes only the value
    * or only the lock, and sends nothing else: so the value changes only when [changingDefaultValue], the lock only
-   * when [updatingLock], and strategies only when they are sent. Retired is sent as it is stored, unless it is being
-   * changed: as with a value that has history, changing it on a locked value (one not unlocked in the same update)
-   * is refused. So is changing its value or strategies, or changing any of them without the role for it.
+   * when [updatingLock], and strategies only when they are sent. Retired stays as it is when it isn't sent, and is
+   * otherwise sent as it is stored, unless it is being changed: as with a value that has history, changing it on a
+   * locked value (one not unlocked in the same update) is refused. So is changing its value or strategies, or changing
+   * any of them without the role for it.
    */
   @Throws(FeatureApi.NoAppropriateRole::class, FeatureApi.LockedException::class)
   private fun updateFeatureValue(
@@ -983,16 +1218,20 @@ class UpdateFeatureApiImpl@Inject constructor(
     valueType: FeatureValueType,
     dbPerson: DbPerson,
     changingDefaultValue: Boolean,
-    updatingLock: Boolean
+    updatingLock: Boolean,
+    throughLock: Boolean
   ) {
-    // a locked value can only be changed by someone unlocking it in the same update
-    val unlocking = updatingLock && java.lang.Boolean.FALSE == featureValue.locked && person.hasUnlockRole()
+    // a locked value can only be changed by someone unlocking it in the same update, or through its lock, which the
+    // person has been checked for
+    val unlocking = throughLock ||
+      (updatingLock && java.lang.Boolean.FALSE == featureValue.locked && person.hasUnlockRole())
     val canChangeValue = changingDefaultValue && person.hasChangeValueRole() &&
       (!dbFeatureValue.isLocked || unlocking)
 
-    val retired = convertUtils.safeConvert(featureValue.retired)
-    if (retired != dbFeatureValue.retired ||
-      (changingDefaultValue && valueOrStrategiesDiffer(featureValue, dbFeatureValue, valueType))) {
+    val retired = featureValue.retired ?: dbFeatureValue.retired
+    val changingRetired = retired != dbFeatureValue.retired
+    val changingValue = changingDefaultValue && valueOrStrategiesDiffer(featureValue, dbFeatureValue, valueType)
+    if (changingRetired || changingValue) {
       // trying to unlock it without the role for that is refused as such, as it is for a value that has history
       if (dbFeatureValue.isLocked && updatingLock && java.lang.Boolean.FALSE == featureValue.locked && !unlocking) {
         log.debug("trying to unlock a feature value and no permission")
@@ -1002,8 +1241,12 @@ class UpdateFeatureApiImpl@Inject constructor(
         log.debug("feature value is locked, its value, strategies and retired flag cannot be changed")
         throw FeatureApi.LockedException()
       }
-      if (!person.hasChangeValueRole()) {
-        log.debug("trying to change value, strategies or retired and no permission")
+      if (changingValue && !person.hasChangeValueRole()) {
+        log.debug("trying to change value or strategies and no permission")
+        throw FeatureApi.NoAppropriateRole()
+      }
+      if (changingRetired && !person.hasRetireRole()) {
+        log.debug("trying to change retired and no permission")
         throw FeatureApi.NoAppropriateRole()
       }
     }
@@ -1140,75 +1383,78 @@ class UpdateFeatureApiImpl@Inject constructor(
     return newList
   }
 
-  /**
-   * Every way of creating a value comes through here, so this is where the roles for it are checked.
-   */
-  @Throws(FeatureApi.NoAppropriateRole::class)
-  override fun onlyCreateFeatureValueForEnvironment(
+  override fun updateMissingFeatureValueForEnvironment(
     eid: UUID, key: String, featureValue: FeatureValue,
-    person: PersonFeaturePermission
+    person: PersonFeaturePermission,
+    changingDefaultValue: Boolean,
+    updatingLock: Boolean,
+    keepRetired: Boolean,
   ): FeatureValue? {
-    if (!person.hasChangeValueRole() && !person.hasLockRole() && !person.hasUnlockRole()) {
-      log.debug("roles {} are not enough to create a value for {} in environment {}", person, key, eid)
+    // someone who can change nothing has no reason to have the value made
+    if (!person.hasWriteRole()) {
+      log.debug("roles {} are not enough to change {} in environment {}", person, key, eid)
       throw FeatureApi.NoAppropriateRole()
     }
 
-    // the same parts of a value that need this role to change once it exists
-    if (!person.hasChangeValueRole() && (featureValue.retired == true ||
-        !featureValue.rolloutStrategies.isNullOrEmpty() ||
-        !featureValue.rolloutStrategyInstances.isNullOrEmpty() ||
-        !featureValue.portfolioStrategyInstances.isNullOrEmpty())) {
-      log.debug("trying to create a value with strategies or retired and no permission")
-      throw FeatureApi.NoAppropriateRole()
-    }
-
-    val environ = convertUtils.byEnvironment(eid) ?: return null
+    val environ = QDbEnvironment().id.eq(eid).whenArchived.isNull.findOne() ?: return null
     val dbPerson = convertUtils.byPerson(person.person) ?: return null
     val appFeature = QDbApplicationFeature()
-      .select(QDbApplicationFeature.Alias.id, QDbApplicationFeature.Alias.key)
       .key.eq(key)
-      .parentApplication.environments.eq(environ)
-      .parentApplication.environments.whenArchived.isNull
+      .whenArchived.isNull
+      .parentApplication.id.eq(environ.parentApplication.id)
       .findOne() ?: return null
 
-    val featureValField = convertFeatureValueToDefaultValue(featureValue, appFeature.valueType)
-    val typeBool = (appFeature.valueType == FeatureValueType.BOOLEAN)
+    // made, or found made by someone else since the caller looked: either way it is a change they haven't seen
+    val created = try {
+      makeMissingFeatureValue(appFeature, environ, dbPerson)
+    } catch (e: DuplicateKeyException) {
+      null
+    } ?: throw OptimisticLockingException()
 
-    // they cannot set the value field if they don't have change value permissions or a boolean field to true for same
-    if (!person.hasChangeValueRole() && ((featureValField != null && !typeBool) || (typeBool && featureValField != "false"))) {
-      throw FeatureApi.NoAppropriateRole()
+    featureValue.id(created.id).version(created.version)
+    // what the caller didn't send stays as the value was made
+    if (featureValue.locked == null) featureValue.locked(created.isLocked)
+    if (keepRetired || featureValue.retired == null) featureValue.retired(created.retired)
+
+    return onlyUpdateFeatureValueForEnvironment(featureValue, person, created, changingDefaultValue, updatingLock)
+  }
+
+  /**
+   * Committed on its own, whatever transaction the caller is in: the change made to the value afterwards is saved in a
+   * transaction of its own (see [saveAndPublish]), which can't see it until it is.
+   *
+   * It is published, and its "created" webhook sent, as it was made: Edge serves what is stored, and a webhook's
+   * receiver knows of it, even if the caller's change is then refused or changes nothing (its environment's policy may lock it). A
+   * change that is then made publishes, and sends an "updated" webhook, of its own.
+   */
+  @Transactional(type = TxType.REQUIRES_NEW)
+  private fun makeMissingFeatureValue(
+    feature: DbApplicationFeature, environment: DbEnvironment, person: DbPerson
+  ): DbFeatureValue? {
+    val created = internalFeatureApi.createMissingFeatureValues(listOf(feature), environment, person).firstOrNull()
+      ?: return null
+
+    // a copy of its own, as the caller changes `created` before its change can be refused, and Edge's is read later on
+    // another thread
+    QDbFeatureValue().setPersistenceContextScope(PersistenceContextScope.QUERY).id.eq(created.id).findOne()?.let {
+      publish(it)
+      publishCreated(it)
     }
 
-    val locked = convertUtils.safeConvert(featureValue.locked)
-    if ((typeBool && !locked && !person.hasUnlockRole()) || (!typeBool && !person.hasLockRole() && locked)) {
-      throw FeatureApi.NoAppropriateRole()
-    }
+    return created
+  }
 
-    val dbFeatureValue = DbFeatureValue(
-      dbPerson,
-      locked, appFeature, environ,
-      featureValField
+  private fun publishCreated(made: DbFeatureValue) {
+    publishChangesForMessaging(
+      made,
+      // not strictly a change, but it tells the other end exactly how the value starts
+      SingleFeatureValueUpdate(hasChanged = true, updated = made.isLocked, previous = made.isLocked),
+      SingleNullableFeatureValueUpdate(true, made.defaultValue, null),
+      SingleFeatureValueUpdate(hasChanged = made.retired, updated = made.retired, previous = false),
+      MultiFeatureValueUpdate(), MultiFeatureValueUpdate(), MultiFeatureValueUpdate(),
+      SingleNullableFeatureValueUpdate(true, made.version, null),
+      FeatureMessagingOperation.CREATE
     )
-
-    dbFeatureValue.let { dfv ->
-      dfv.rolloutStrategies = convertStrategiesToDbFeatureValueStrategies(featureValue)
-
-      featureValue.rolloutStrategyInstances?.let {
-        dfv.sharedRolloutStrategies = convertApplicationStrategiesToSharedStrategies(dfv, it, appFeature.parentApplication.id)
-      }
-
-      featureValue.portfolioStrategyInstances?.let {
-        dfv.sharedPortfolioRolloutStrategies = convertPortfolioStrategiesToSharedStrategies(dfv, it, appFeature.parentApplication.portfolio.id)
-      }
-
-      dfv.retired = convertUtils.safeConvert(featureValue.retired)
-    }
-
-    save(dbFeatureValue)
-    publish(dbFeatureValue)
-    publishFirstRecord(dbFeatureValue, featureValue)
-
-    return convertUtils.toFeatureValue(dbFeatureValue)
   }
 
   private fun convertPortfolioStrategiesToSharedStrategies(dfv: DbFeatureValue, portfolioStrategies: List<RolloutStrategyInstance>,
@@ -1253,8 +1499,40 @@ class UpdateFeatureApiImpl@Inject constructor(
   }
 
   @Transactional(type = TxType.REQUIRES_NEW)
+  @Throws(OptimisticLockingException::class)
   override fun save(featureValue: DbFeatureValue, forceUpdate: Boolean) {
-    internalFeatureApi.saveFeatureValue(featureValue, forceUpdate)
+    saveOrRefuse(featureValue, forceUpdate)
+  }
+
+  private fun saveOrRefuse(featureValue: DbFeatureValue, forceUpdate: Boolean, source: FeatureValueChangeSource? = null) {
+    try {
+      internalFeatureApi.saveFeatureValue(featureValue, forceUpdate, source)
+    } catch (e: OptimisticLockException) {
+      // saved by someone else since it was read: a conflict for the caller, as when its version was already out of date
+      log.debug("feature value {} was changed by someone else before it was saved", featureValue.id, e)
+      throw OptimisticLockingException()
+    }
+  }
+
+  /**
+   * Published in the transaction it is saved in. A caller changing several values can be in a transaction of its own,
+   * and if a later one is refused that rolls back, but this value stays saved, so Edge has to be sent it.
+   */
+  @Transactional(type = TxType.REQUIRES_NEW)
+  @Throws(OptimisticLockingException::class)
+  private fun saveAndPublish(featureValue: DbFeatureValue) {
+    saveOrRefuse(featureValue, true)
+    publish(featureValue)
+  }
+
+  /**
+   * As [saveAndPublish], but it is the caller's transaction that has to commit. The publish waits for that, as it always
+   * waits for the transaction it is made in.
+   */
+  @Throws(OptimisticLockingException::class)
+  private fun saveAndPublishInCurrentTransaction(featureValue: DbFeatureValue, source: FeatureValueChangeSource?) {
+    saveOrRefuse(featureValue, true, source)
+    publish(featureValue)
   }
 
   private fun publish(featureValue: DbFeatureValue) {
@@ -1326,7 +1604,10 @@ class UpdateFeatureApiImpl@Inject constructor(
    * This happens because we have never published this record before, so we need to gather it all up into a
    * brand new message
    */
-  private fun publishFirstRecord(existing: DbFeatureValue, featureValue: FeatureValue) {
+  private fun publishFirstRecord(
+    existing: DbFeatureValue, featureValue: FeatureValue, wasRetired: Boolean,
+    groupUpdates: MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy>, joined: JoinedUpdate?
+  ) {
     val lockUpdate =
       SingleFeatureValueUpdate(hasChanged = featureValue.locked, updated = featureValue.locked, previous = false)
     val defaultValueUpdate = if (existing.feature.valueType == FeatureValueType.BOOLEAN)
@@ -1359,12 +1640,14 @@ class UpdateFeatureApiImpl@Inject constructor(
       portfolioStrategyUpdates.updated.add(RolloutStrategyUpdate(type = "added", new = InternalFeatureApi.toRolloutStrategy(rsi)))
     }
     val retiredUpdate =
-      SingleFeatureValueUpdate(hasChanged = featureValue.retired, updated = featureValue.retired, previous = false)
+      SingleFeatureValueUpdate(hasChanged = existing.retired != wasRetired, updated = existing.retired, previous = wasRetired)
     publishChangesForMessaging(
       existing, lockUpdate, defaultValueUpdate, retiredUpdate, strategyUpdates,
       applicationStrategyUpdates, portfolioStrategyUpdates,
       SingleNullableFeatureValueUpdate(true, existing.version, null), // as saved: the client's version can be null
-      FeatureMessagingOperation.CREATE
+      FeatureMessagingOperation.CREATE,
+      groupUpdates,
+      joined
     )
   }
 
@@ -1377,7 +1660,10 @@ class UpdateFeatureApiImpl@Inject constructor(
     applicationStrategyUpdates: MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy>,
     portfolioStrategyUpdates: MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy>,
     versionUpdate: SingleNullableFeatureValueUpdate<Long>,
-    operation: FeatureMessagingOperation
+    operation: FeatureMessagingOperation,
+    featureGroupStrategyUpdates: MultiFeatureValueUpdate<RolloutStrategyUpdate, RolloutStrategy> = MultiFeatureValueUpdate(),
+    // if this is set, the change is in a transaction still to commit, so nobody can be told of it yet
+    joined: JoinedUpdate? = null
   ) {
     try {
       val featureMessagingParameter =
@@ -1390,15 +1676,29 @@ class UpdateFeatureApiImpl@Inject constructor(
           applicationStrategyUpdates,
           portfolioStrategyUpdates,
           versionUpdate,
-          operation = operation
+          featureGroupStrategyUpdates,
+          operation = operation,
+          source = joined?.source
         )
-      log.trace("publishing {}", featureMessagingParameter)
-      featureMessagePublisher.publish(featureMessagingParameter, convertUtils.organizationId())
+      val organizationId = convertUtils.organizationId()
+      if (joined != null) {
+        AfterCommit.run { publishMessage(featureMessagingParameter, organizationId) }
+      } else {
+        publishMessage(featureMessagingParameter, organizationId)
+      }
     } catch (e: Exception) {
       log.error("Failed to publish feature messaging update {}", featureValue, e)
     }
   }
 
+  private fun publishMessage(message: FeatureMessagingParameter, organizationId: UUID) {
+    try {
+      log.trace("publishing {}", message)
+      featureMessagePublisher.publish(message, organizationId)
+    } catch (e: Exception) {
+      log.error("Failed to publish feature messaging update {}", message.featureValue, e)
+    }
+  }
 
   companion object {
     val log: Logger = LoggerFactory.getLogger(UpdateFeatureApiImpl::class.java)

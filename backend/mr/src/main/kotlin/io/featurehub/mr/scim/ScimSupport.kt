@@ -1,5 +1,6 @@
 package io.featurehub.mr.scim
 
+import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.node.ObjectNode
 import com.unboundid.scim2.common.exceptions.BadRequestException
 import com.unboundid.scim2.common.exceptions.ScimException
@@ -27,7 +28,8 @@ internal object ScimSupport {
       throw ScimException(413, null, "the request may be at most $maxBytes bytes")
     }
     val node = try {
-      JsonUtils.getObjectReader().readTree(bytes)
+      // one JSON value only: a second one after it would otherwise be dropped unread
+      JsonUtils.getObjectReader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(bytes)
     } catch (e: Exception) {
       null
     }

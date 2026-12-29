@@ -3,6 +3,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_group_bloc.dart';
 
 class FeaturesDropDown extends StatefulWidget {
@@ -23,19 +24,8 @@ class _FeaturesDropDownState extends State<FeaturesDropDown> {
     final l10n = AppLocalizations.of(context)!;
     return Padding(
       padding: const EdgeInsets.only(left: 8.0),
-      child: OutlinedButton(
-          onPressed: () => {},
-          child: DropdownButton(
-            underline: const SizedBox.shrink(),
-            icon: const Padding(
-              padding: EdgeInsets.only(left: 8.0),
-              child: Icon(
-                Icons.keyboard_arrow_down,
-                size: 18,
-              ),
-            ),
+      child: FHDropdownButton(
             isExpanded: true,
-            isDense: true,
             items: widget.features.isNotEmpty
                 ? widget.features.map((FeatureGroupFeature feature) {
                     return DropdownMenuItem<String>(
@@ -47,16 +37,14 @@ class _FeaturesDropDownState extends State<FeaturesDropDown> {
                         ));
                   }).toList()
                 : null,
-            hint: Text(l10n.selectFeatureToAdd,
-                style: Theme.of(context).textTheme.titleSmall),
+            hint: Text(l10n.selectFeatureToAdd),
             onChanged: (String? value) async {
               setState(() {
                 currentValue = value;
                 widget.bloc.selectedFeatureToAdd = value;
               });
             },
-            value: currentValue,
-          )),
+            value: currentValue),
     );
   }
 }

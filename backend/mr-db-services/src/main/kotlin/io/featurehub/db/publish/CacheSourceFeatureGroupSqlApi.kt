@@ -12,22 +12,24 @@ class CacheSourceFeatureGroupSqlApi : CacheSourceFeatureGroupApi {
   ): Map<UUID, List<RolloutStrategy>> {
     val data = mutableMapOf<UUID, MutableList<RolloutStrategy>>()
 
-    var finder = QDbFeatureGroup()
+    val inGroups = QDbFeatureGroupFeature().select(QDbFeatureGroupFeature.Alias.key.group)
+    if (featureIds.isNotEmpty()) {
+      inGroups.key.feature.`in`(featureIds)
+    } else {
+      // its a wide open request for all features in the environment, so we don't want the archived ones
+      inGroups.feature.whenArchived.isNull
+    }
+
+    // the features are matched in a subquery, as matching them in this one makes it a "select distinct", which Oracle
+    // refuses for a query that reads a CLOB (the strategies)
+    QDbFeatureGroup()
       .select(QDbFeatureGroup.Alias.features.key.feature, QDbFeatureGroup.Alias.strategies)
       .environment.id.eq(envId)
       .whenArchived.isNull
       .strategies.isNotNull
+      .id.`in`(inGroups.query())
       .features.fetch()
       .orderBy().order.asc()
-
-    if (featureIds.isNotEmpty()) {
-      finder = finder.features.key.feature.`in`(featureIds)
-    } else {
-      // its a wide open request for all features in the environment, so we don't want the archived ones
-      finder = finder.features.feature.whenArchived.isNull
-    }
-
-    finder
       .findList().forEach { fg ->
         fg.strategies?.let {
           val validStrategies = it.filter { s -> s.id != null }

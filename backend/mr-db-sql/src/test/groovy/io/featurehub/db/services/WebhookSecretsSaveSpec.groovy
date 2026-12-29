@@ -65,7 +65,7 @@ class WebhookSecretsSaveSpec extends Base2Spec {
   void saveWebhookInfo(Map<String, String> info) {
     def current = db.find(DbEnvironment, env.id)
     envApi.update(current.parentApplication.id,
-      new UpdateEnvironmentV2().id(env.id).version(current.version).webhookEnvironmentInfo(info), Opts.empty())
+      new UpdateEnvironmentV2().id(env.id).version(current.version).webhookEnvironmentInfo(info), Opts.empty(), superPerson)
   }
 
   def "every webhook secret in the list is encrypted, and a placeholder sent back keeps it"() {
@@ -87,6 +87,17 @@ class WebhookSecretsSaveSpec extends Base2Spec {
     then: "the secrets are kept"
       realEncryption.decrypt(storedWebhookInfo())["webhook.features.headers.authorisation"] == "Bearer orm"
       realEncryption.decrypt(storedWebhookInfo())["webhook.features.endpoint"] == "https://kwong.example/hook"
+  }
+
+  def "deleting a header whose name contains .deleted leaves the one named like the rest of it"() {
+    given:
+      saveWebhookInfo(["webhook.features.headers.X.deleted.Token": "old", "webhook.features.headers.X.Token": "keep"])
+    when:
+      saveWebhookInfo(["webhook.features.headers.X.deleted.Token.deleted": "", "webhook.features.headers.X-New": "old",
+                       "webhook.features.headers.X.Token": "keep"])
+    then:
+      storedWebhookInfo().findAll { it.key.startsWith("webhook.features.headers.") } ==
+        ["webhook.features.headers.X.Token": "keep", "webhook.features.headers.X-New": "old"]
   }
 
   def "a webhook secret stored in plain text before this fix is kept, and encrypted, when the placeholder is saved back"() {

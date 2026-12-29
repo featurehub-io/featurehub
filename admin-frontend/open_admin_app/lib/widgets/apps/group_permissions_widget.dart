@@ -2,8 +2,10 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policy_widgets.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
@@ -14,6 +16,7 @@ import 'package:open_admin_app/widgets/common/fh_underline_button.dart';
 
 import 'manage_app_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/utils/environment_permissions.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
 class GroupPermissionsWidget extends StatelessWidget {
@@ -100,15 +103,7 @@ class __GroupsDropdownState extends State<_GroupsDropdown> {
       constraints: const BoxConstraints(maxWidth: 250),
       child: InkWell(
         mouseCursor: SystemMouseCursors.click,
-        child: FHTestId('group-permissions-group', child: DropdownButton(
-          icon: const Padding(
-            padding: EdgeInsets.only(left: 8.0),
-            child: Icon(
-              Icons.keyboard_arrow_down,
-              size: 18,
-            ),
-          ),
-          isDense: true,
+        child: FHTestId('group-permissions-group', child: FHDropdownButton(
           isExpanded: true,
           items: widget.groups.map((Group group) {
             return DropdownMenuItem<String>(
@@ -127,8 +122,7 @@ class __GroupsDropdownState extends State<_GroupsDropdown> {
               });
             }
           },
-          value: widget.bloc.selectedGroup,
-        )),
+          value: widget.bloc.selectedGroup)),
       ),
     );
   }
@@ -301,7 +295,7 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                   rows.add(TableRow(children: [
                     Padding(
                       padding: const EdgeInsets.all(8.0),
-                      child: FHSelectableText(env.name),
+                      child: EnvironmentName(name: env.name, policy: env.policy),
                     ),
                     PermissionsCheckbox(
                         envName: env.name,
@@ -322,7 +316,12 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                         envName: env.name,
                         envId: env.id,
                         newEnvironmentRoles: newEnvironmentRoles,
-                        roleType: RoleType.CHANGE_VALUE),
+                        roleType: RoleType.SET_VALUE),
+                    PermissionsCheckbox(
+                        envName: env.name,
+                        envId: env.id,
+                        newEnvironmentRoles: newEnvironmentRoles,
+                        roleType: RoleType.RETIRE),
                     if (widget.bloc.mrClient.identityProviders
                         .featurePropertyExtendedDataEnabled)
                       PermissionsCheckbox(
@@ -350,14 +349,7 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                             // SizedBox(height: 4.0),
                             Row(
                               children: <Widget>[
-                                FHTestId('group-permissions-feature-role', child: DropdownButton<_AppRole>(
-                                  icon: const Padding(
-                                    padding: EdgeInsets.only(left: 8.0),
-                                    child: Icon(
-                                      Icons.keyboard_arrow_down,
-                                      size: 18,
-                                    ),
-                                  ),
+                                FHTestId('group-permissions-feature-role', child: FHDropdownButton<_AppRole>(
                                   items: _appFeatureRoles.take(3).map((role) {
                                     return DropdownMenuItem<_AppRole>(
                                         value: role,
@@ -369,14 +361,11 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                                           overflow: TextOverflow.ellipsis,
                                         ));
                                   }).toList(),
-                                  isDense: true,
-                                  // isExpanded: true,
                                   value: appFeatureRole,
                                   onChanged: currentGroup?.admin != true
                                       ? (value) =>
                                           setState(() => appFeatureRole = value)
-                                      : null,
-                                )),
+                                      : null)),
                               ],
                             ),
                           ],
@@ -394,14 +383,7 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                             // SizedBox(height: 4.0),
                             Row(
                               children: <Widget>[
-                                FHTestId('group-permissions-strategy-role', child: DropdownButton<_AppRole>(
-                                  icon: const Padding(
-                                    padding: EdgeInsets.only(left: 8.0),
-                                    child: Icon(
-                                      Icons.keyboard_arrow_down,
-                                      size: 18,
-                                    ),
-                                  ),
+                                FHTestId('group-permissions-strategy-role', child: FHDropdownButton<_AppRole>(
                                   items: _appFeatureRoles
                                       .getRange(3, 6)
                                       .map((role) {
@@ -415,14 +397,11 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                                           overflow: TextOverflow.ellipsis,
                                         ));
                                   }).toList(),
-                                  isDense: true,
-                                  // isExpanded: true,
                                   value: appStrategyRole,
                                   onChanged: currentGroup?.admin != true
                                       ? (value) => setState(
                                           () => appStrategyRole = value)
-                                      : null,
-                                )),
+                                      : null)),
                               ],
                             ),
                           ],
@@ -444,7 +423,8 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                             border: TableBorder(
                                 horizontalInside: BorderSide(
                                     color: Theme.of(context)
-                                        .dividerColor
+                                        .colorScheme
+                                        .outlineVariant
                                         .withAlpha(128))),
                             children: rows)),
                     FHButtonBar(children: [
@@ -462,8 +442,19 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                             newEnvironmentRoles.forEach((key, value) {
                               newList.add(value);
                             });
-                            var newGroup = currentGroup!;
-                            newGroup.environmentRoles = newList;
+                            // a copy, as the server may refuse it
+                            final newGroup = Group(
+                                id: currentGroup!.id,
+                                name: currentGroup!.name,
+                                version: currentGroup!.version,
+                                applicationRoles: [
+                                  for (final agr in currentGroup!.applicationRoles)
+                                    ApplicationGroupRole(
+                                        applicationId: agr.applicationId,
+                                        groupId: agr.groupId,
+                                        roles: [...agr.roles])
+                                ],
+                                environmentRoles: newList);
                             if ((appFeatureRole != null &&
                                     originalAppFeatureRole != null &&
                                     originalAppFeatureRole?.id !=
@@ -484,13 +475,18 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                                 .updateGroupWithEnvironmentRoles(
                                     newGroup.id, newGroup)
                                 .then((group) {
+                              // refused, and the bloc has said so: keep what was chosen
+                              if (group == null) return;
                               currentGroup = group;
                               originalAppFeatureRole = _discoverAdminRoleType(
                                   currentGroup!, widget.bloc.applicationId!);
+                              originalAppStrategyRole =
+                                  _discoverAppStrategyRoleType(currentGroup!,
+                                      widget.bloc.applicationId!);
                               if (context.mounted) {
                                 widget.bloc.mrClient.addSnackbar(Text(
                                     AppLocalizations.of(context)!.groupUpdated(
-                                        group?.name ?? '<unknown>')));
+                                        group.name)));
                               }
                             }).catchError((e, s) {
                               widget.bloc.mrClient.dialogError(e, s);
@@ -528,7 +524,11 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
       Center(
           child: Padding(
               padding: const EdgeInsets.all(12.0),
-              child: Text(l10n.permChangeValue, style: headerStyle))),
+              child: Text(l10n.permSetValue, style: headerStyle))),
+      Center(
+          child: Padding(
+              padding: const EdgeInsets.all(12.0),
+              child: Text(l10n.permRetire, style: headerStyle))),
       if (widget
           .bloc.mrClient.identityProviders.featurePropertyExtendedDataEnabled)
         Center(
@@ -644,16 +644,11 @@ class _PermissionsCheckboxState extends State<PermissionsCheckbox> {
       child: FHTestId('group-permission-${widget.envName}-${widget.roleType.name}', child: Checkbox(
         value: widget.newEnvironmentRoles.containsKey(widget.envId) &&
             widget.newEnvironmentRoles[widget.envId]!.roles
-                .contains(widget.roleType),
+                .allows(widget.roleType),
         onChanged: (value) {
           setState(() {
-            if (value == true) {
-              widget.newEnvironmentRoles[widget.envId]!.roles
-                  .add(widget.roleType);
-            } else {
-              widget.newEnvironmentRoles[widget.envId]!.roles
-                  .remove(widget.roleType);
-            }
+            widget.newEnvironmentRoles[widget.envId]!.roles
+                .setAllowed(widget.roleType, value == true);
           });
         },
       )),

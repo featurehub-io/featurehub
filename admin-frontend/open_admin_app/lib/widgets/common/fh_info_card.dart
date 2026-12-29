@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class FHInfoCardWidget extends StatelessWidget {
   final String message;
@@ -17,13 +18,13 @@ class FHInfoCardWidget extends StatelessWidget {
             child: Text(
               message,
               style: TextStyle(
-                color: Theme.of(context).colorScheme.onSecondaryContainer,
+                color: Theme.of(context).colorScheme.onTertiaryContainer,
               ),
             ),
           )),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.secondaryContainer,
-        borderRadius: const BorderRadius.all(Radius.circular(4)),
+        color: Theme.of(context).colorScheme.tertiaryContainer,
+        borderRadius: FHRadius.extraSmall,
       ),
       waitDuration: const Duration(milliseconds: 300),
       verticalOffset: 10,

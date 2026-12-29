@@ -103,7 +103,7 @@ class SlackConfig @Inject constructor(
         "Any headers",
         true,
         KnownSystemConfigSource.encryptableHeaderRef,
-        true, mapOf<String,String>(Pair("slack.encrypted", ""))
+        true, mapOf<String, String>()
       ),
     )
 

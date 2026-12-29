@@ -2,10 +2,11 @@ package io.featurehub.systemcfg
 
 import com.fasterxml.jackson.core.type.TypeReference
 import io.featurehub.db.api.McpAccessMode
+import io.featurehub.db.api.McpClientInfo
 import io.featurehub.db.api.McpClientPolicy
 import io.featurehub.db.api.McpPolicy
-import io.featurehub.db.api.McpProductionWrites
 import io.featurehub.db.api.McpSessionApi
+import io.featurehub.db.api.McpSkill
 import io.featurehub.db.services.SystemConfigChange
 import io.featurehub.jersey.config.CacheJsonMapper
 import io.featurehub.mr.model.UpdatedSystemConfig
@@ -19,9 +20,9 @@ import java.time.format.DateTimeParseException
 import java.util.UUID
 
 /**
- * An organisation's settings for AI assistants connecting through MCP. Only superusers change System Config. Nobody
- * may connect until `mcp.access` is set, and MCP may not write to production environments until
- * `mcp.production-writes` allows it.
+ * An organisation's settings for AI agents connecting through MCP. Only superusers change System Config. Nobody
+ * may connect until `mcp.access` is set. Whether agents can make changes in an environment isn't a setting here:
+ * its policy says.
  */
 class McpConfig @Inject constructor(
   // none where MCP isn't served
@@ -33,13 +34,16 @@ class McpConfig @Inject constructor(
       val problem = when (change.key) {
         cfg_access -> enumProblem(cfg_access, value, McpAccessMode.entries)
         cfg_client_policy -> enumProblem(cfg_client_policy, value, McpClientPolicy.entries)
-        cfg_production_writes -> enumProblem(cfg_production_writes, value, McpProductionWrites.entries)
         cfg_max_session_ttl -> durationProblem(cfg_max_session_ttl, value, Duration.ofMinutes(5),
           McpPolicy.LONGEST_SESSION_TTL)
         cfg_access_token_ttl -> durationProblem(cfg_access_token_ttl, value, McpPolicy.SHORTEST_ACCESS_TOKEN_TTL,
           McpPolicy.LONGEST_ACCESS_TOKEN_TTL)
         cfg_allowed_clients -> allowedClientsProblem(value)
-        else -> null
+        cfg_allow_local_clients -> if (value == null || value is Boolean) null
+          else "$cfg_allow_local_clients must be true or false"
+        cfg_trusted_app_schemes -> trustedAppSchemesProblem(value)
+        else -> if (change.key in skillKeys && value != null && value !is Boolean) "${change.key} must be true or false"
+          else null
       }
       if (problem != null) return problem
     }
@@ -68,7 +72,36 @@ class McpConfig @Inject constructor(
     const val cfg_access_token_ttl = "mcp.access-token.ttl"
     const val cfg_client_policy = "mcp.client-policy"
     const val cfg_allowed_clients = "mcp.allowed-clients"
-    const val cfg_production_writes = "mcp.production-writes"
+    const val cfg_allow_local_clients = "mcp.allow-local-clients"
+    const val cfg_trusted_app_schemes = "mcp.trusted-app-schemes"
+    const val skillPrefix = "mcp.skills."
+
+    /** a skill's System Config key: on unless it is stored as false */
+    @JvmStatic
+    fun skillKey(skill: McpSkill) = skillPrefix + skill.key
+
+    private val skillKeys = McpSkill.entries.map { skillKey(it) }.toSet()
+
+    /** what each skill lets an AI agent do, for System Config's list of settings */
+    private fun skillDescription(skill: McpSkill): String = when (skill) {
+      McpSkill.FEATURE_VALUES ->
+        "Whether AI agents may set a feature's value in an environment (their tool is set_feature_value). " +
+          "Locked values can't be changed. On unless switched off."
+      McpSkill.STRATEGY_VALUES ->
+        "Whether AI agents may set the value a strategy serves on a feature value (its tool is " +
+          "set_strategy_value). Only strategies already attached to the value: its own, and the application and " +
+          "portfolio strategies linked to it. Nothing else changes: not which strategies there are, their order, " +
+          "rules or percentage, nor the value's default, lock or retired flag. On unless switched off."
+      McpSkill.RETIRE_FEATURES ->
+        "Whether AI agents may retire a feature in an environment, or bring it back (their tool is " +
+          "retire_feature). On unless switched off."
+      McpSkill.CREATE_FEATURES ->
+        "Whether AI agents may create features (their tool is create_feature). A new feature gets its starting " +
+          "value in every environment, production included. On unless switched off."
+      McpSkill.FEATURE_DETAILS ->
+        "Whether AI agents may change a feature's name and description (their tool is update_feature_details), " +
+          "but not its key or type. On unless switched off."
+    }
 
     private val stringListRef = object : TypeReference<List<String>>() {}
 
@@ -135,8 +168,36 @@ class McpConfig @Inject constructor(
     }
 
     /**
+     * At most 64 characters, so a redirect's scheme always survives being stored with a sign-in or session (as far as
+     * its host, in 255 characters) and is still found when it's read back
+     */
+    private val appSchemePattern = Regex("^[a-z][a-z0-9+.-]{0,63}$")
+
+    /**
+     * A trusted app-link scheme is the scheme alone, lowercase and without its colon (`cursor`), as a redirect's scheme
+     * is compared lowercased. Never http or https, which aren't app links, nor a scheme no redirect may use.
+     */
+    fun trustedAppSchemeProblem(entry: String): String? = when {
+      entry == "http" || entry == "https" ->
+        "`$entry` isn't an app's link: https sites are listed in $cfg_allowed_clients"
+      !appSchemePattern.matches(entry) ->
+        "`$entry` must be a scheme alone, in lowercase and without its colon, such as cursor, of at most 64 characters"
+      entry in McpClientInfo.REFUSED_SCHEMES -> "`$entry:` can never be an app's link"
+      else -> null
+    }
+
+    private fun trustedAppSchemesProblem(value: Any?): String? {
+      if (value == null) return null
+      if (value !is List<*> || value.any { it !is String }) return "$cfg_trusted_app_schemes must be a list"
+      for (entry in value) {
+        trustedAppSchemeProblem(entry as String)?.let { return "$cfg_trusted_app_schemes: $it" }
+      }
+      return null
+    }
+
+    /**
      * The policy from the stored (JSON) values, keyed by setting. Anything that can't be read falls back to the
-     * safest value: no access, the default lifetimes, the allowlist with nothing on it, and no production writes.
+     * safest value: no access, the default lifetimes, and the allowlist with nothing on it.
      */
     @JvmStatic
     fun policyFrom(stored: Map<String, String?>): McpPolicy {
@@ -161,6 +222,16 @@ class McpConfig @Inject constructor(
         return parseDuration(value)?.takeIf { !it.isNegative && !it.isZero }?.coerceAtMost(longest) ?: default
       }
 
+      // anything but a stored true is the safer false
+      fun flag(key: String): Boolean = stored[key]?.let {
+        try {
+          CacheJsonMapper.mapper.readTree(it).let { node -> node.isBoolean && node.booleanValue() }
+        } catch (e: Exception) {
+          log.warn("mcp: the stored {} can't be read, so it is off: {}", key, e.message)
+          false
+        }
+      } ?: false
+
       val allowed = stored[cfg_allowed_clients]?.let {
         try {
           CacheJsonMapper.mapper.readValue(it, stringListRef).filter { entry -> allowedClientProblem(entry) == null }
@@ -170,6 +241,27 @@ class McpConfig @Inject constructor(
         }
       } ?: listOf()
 
+      val trustedSchemes = stored[cfg_trusted_app_schemes]?.let {
+        try {
+          CacheJsonMapper.mapper.readValue(it, stringListRef).filter { entry -> trustedAppSchemeProblem(entry) == null }
+        } catch (e: Exception) {
+          log.warn("mcp: the stored {} can't be read, so no app's link is trusted: {}", cfg_trusted_app_schemes, e.message)
+          listOf()
+        }
+      } ?: listOf()
+
+      // a skill is on unless stored as false: one that can't be read is off, the safer choice
+      val disabledSkills = McpSkill.entries.filter { skill ->
+        stored[skillKey(skill)]?.let {
+          try {
+            CacheJsonMapper.mapper.readTree(it).let { node -> !(node.isBoolean && node.booleanValue()) }
+          } catch (e: Exception) {
+            log.warn("mcp: the stored {} can't be read, so it is off: {}", skillKey(skill), e.message)
+            true
+          }
+        } ?: false
+      }.toSet()
+
       return McpPolicy(
         access = enum(cfg_access, McpAccessMode.entries, McpAccessMode.NONE, McpAccessMode.NONE),
         maxSessionTtl = duration(cfg_max_session_ttl, McpPolicy.DEFAULT_MAX_SESSION_TTL, McpPolicy.LONGEST_SESSION_TTL),
@@ -177,8 +269,9 @@ class McpConfig @Inject constructor(
           McpPolicy.LONGEST_ACCESS_TOKEN_TTL),
         clientPolicy = enum(cfg_client_policy, McpClientPolicy.entries, McpClientPolicy.ANY, McpClientPolicy.ALLOWLIST),
         allowedClients = allowed.toSet(),
-        productionWrites = enum(cfg_production_writes, McpProductionWrites.entries, McpProductionWrites.DENY,
-          McpProductionWrites.DENY),
+        allowLocalClients = flag(cfg_allow_local_clients),
+        trustedAppSchemes = trustedSchemes.toSet(),
+        disabledSkills = disabledSkills,
       )
     }
 
@@ -186,28 +279,38 @@ class McpConfig @Inject constructor(
 
     val config = listOf(
       ValidSystemConfig(cfg_access,
-        "Who may connect an AI assistant (such as Claude or ChatGPT) to FeatureHub through MCP: NONE, EVERYONE, or " +
+        "Who may connect an AI agent (such as Claude or ChatGPT) to FeatureHub through MCP: NONE, EVERYONE, or " +
           "GROUPS (members of the groups chosen in the MCP access settings). Someone in no group can never connect.",
         false, stringRef, true, McpAccessMode.NONE.name),
       ValidSystemConfig(cfg_max_session_ttl,
-        "How long an AI assistant stays connected before the person must log in again, as an ISO-8601 duration. " +
+        "How long an AI agent stays connected before the person must log in again, as an ISO-8601 duration. " +
           "At most P30D. Lowering it shortens connections already made.",
         false, stringRef, true, "P1D"),
       ValidSystemConfig(cfg_access_token_ttl,
-        "How long each MCP access token lasts before the assistant refreshes it, from PT5M to PT24H.",
+        "How long each MCP access token lasts before the agent refreshes it, from PT5M to PT24H.",
         false, stringRef, true, "PT30M"),
       ValidSystemConfig(cfg_client_policy,
-        "ANY: any AI assistant may be connected. ALLOWLIST: only those in mcp.allowed-clients.",
+        "ANY: any AI agent may be connected. ALLOWLIST: only those in mcp.allowed-clients.",
         false, stringRef, true, McpClientPolicy.ANY.name),
       ValidSystemConfig(cfg_allowed_clients,
-        "With mcp.client-policy ALLOWLIST, the assistants that may connect: the https URL of a client's metadata " +
+        "With mcp.client-policy ALLOWLIST, the agents that may connect: the https URL of a client's metadata " +
           "document, or an https redirect host such as claude.ai. Client names aren't accepted, as anyone can choose one.",
         false, stringListRef, true, listOf<String>()),
-      ValidSystemConfig(cfg_production_writes,
-        "What an AI assistant may change in an environment marked production: DENY (the default), CONFIRM (ask the " +
-          "person each time; assistants that can't ask are denied) or ALLOW.",
-        false, stringRef, true, McpProductionWrites.DENY.name),
-    )
+      ValidSystemConfig(cfg_allow_local_clients,
+        "With mcp.client-policy ALLOWLIST, whether agents running on the person's own computer that receive access " +
+          "at localhost or a loopback address (such as desktop and editor agents) may also connect. FeatureHub " +
+          "can't verify which program these are, so they can't be put on the allowlist one by one. It doesn't cover " +
+          "app links: see mcp.trusted-app-schemes.",
+        false, KnownSystemConfigSource.boolRef, true, false),
+      ValidSystemConfig(cfg_trusted_app_schemes,
+        "With mcp.client-policy ALLOWLIST, the app-link schemes whose links may receive access, such as cursor (the " +
+          "scheme alone, in lowercase and without its colon). FeatureHub can't confirm which app opens a link, and a " +
+          "browser's own schemes (such as x-safari-https or googlechromes) pass access on to a website, so only list " +
+          "the schemes of apps you trust. An app's link whose scheme isn't listed can't connect.",
+        false, stringListRef, true, listOf<String>()),
+    ) + McpSkill.entries.map { skill ->
+      ValidSystemConfig(skillKey(skill), skillDescription(skill), false, KnownSystemConfigSource.boolRef, true, true)
+    }
   }
 
   override val name: String

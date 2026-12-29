@@ -5,4 +5,8 @@ ebean:
     platform: h2 # h2, postgres, mysql, oracle, sqlserver, sqlite
     ddlMode: dropCreate # none | dropCreate | create | migration | createOnly | migrationDropCreate
     dbName: myapp
+    h2:
+      # H2 gives up on a lock after 2 seconds unless told otherwise: on a loaded machine a race test (see LockWaits) can
+      # hold its locks for longer than that, and the change waiting for them would fail
+      url: jdbc:h2:mem:myapp;LOCK_TIMEOUT=30000
     

@@ -48,7 +48,8 @@ class EditApplicationStrategyBloc implements Bloc {
     return rolloutStrategy;
   }
 
-  Future<void> addStrategy(EditingRolloutStrategy ers) async {
+  /// Whether it was saved. If not, they have been told why.
+  Future<bool> addStrategy(EditingRolloutStrategy ers) async {
     RolloutStrategy? rs = ers.toRolloutStrategy(null);
     try {
       if (strId == null) {
@@ -69,6 +70,7 @@ class EditApplicationStrategyBloc implements Bloc {
         await _applicationRolloutStrategyServiceApi.updateApplicationStrategy(
             mrBloc.currentAid!, ers.id, update);
       }
+      return true;
     } catch (e, s) {
       if (e is ApiException && e.code == 409) {
         await mrBloc.dialogError(e, s,
@@ -78,6 +80,7 @@ class EditApplicationStrategyBloc implements Bloc {
       } else {
         await mrBloc.dialogError(e, s);
       }
+      return false;
     }
   }
 

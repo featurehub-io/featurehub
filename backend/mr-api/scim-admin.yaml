@@ -105,12 +105,14 @@ paths:
           description: "The most groups to return, 1 to 100 (default 20)"
           schema:
             type: integer
+            format: int32
         - name: page
           in: query
           required: false
           description: "The page, from 0"
           schema:
             type: integer
+            format: int32
       responses:
         200:
           description: "A page of directory groups"
@@ -140,7 +142,9 @@ paths:
         the groups it is newly mapped to straight away, and leave the ones it no longer is (unless an admin added them,
         or another directory group puts them there). Mapping to the superuser group needs
         scim.mapping.allow-superuser, and to a portfolio's admin group or a group member manager group
-        scim.mapping.allow-portfolio-admin. Superusers only."
+        scim.mapping.allow-portfolio-admin. The request names the mappingsVersion its list was made from: if the
+        mappings have changed since, it is refused with 409, so a mapping someone removed meanwhile isn't put back.
+        Superusers only."
       operationId: setDirectoryGroupMappings
       x-java-annotations: "@io.featurehub.mr.api.TokenScope(\"full\")"
       requestBody:
@@ -164,6 +168,8 @@ paths:
           description: "not a superuser, or a group needs a switch that is off"
         404:
           description: "No such directory group"
+        409:
+          description: "The mappings have changed since the version given: read them again"
   /mr-api/scim/directory-groups/{directoryGroupId}/mappings/{groupId}:
     parameters:
       - name: directoryGroupId
@@ -233,10 +239,12 @@ components:
           description: "The most active people and admin service accounts SCIM may bring the organisation to
             (scim.seat-cap). Absent when there is no cap."
           type: integer
+          format: int32
           nullable: true
         activeSeats:
           description: "How many active people and admin service accounts there are now, as the seat cap counts them"
           type: integer
+          format: int32
         allowSuperuserEmailChange:
           description: "Whether SCIM may change a superuser's email address (scim.allow-superuser-email-change). While
             off, SCIM's change to it is refused."
@@ -323,6 +331,7 @@ components:
         total:
           description: "How many directory groups match, on every page"
           type: integer
+          format: int32
         groups:
           type: array
           items:
@@ -334,6 +343,7 @@ components:
         - displayName
         - memberCount
         - mappedGroups
+        - mappingsVersion
       properties:
         id:
           type: string
@@ -346,10 +356,16 @@ components:
           nullable: true
         memberCount:
           type: integer
+          format: int32
         mappedGroups:
           type: array
           items:
             $ref: "#/components/schemas/MappedGroup"
+        mappingsVersion:
+          description: "Changes each time a superuser changes the mappings (the identity provider's changes don't
+            change it). A change to the mappings gives the one it was made from."
+          type: integer
+          format: int64
     MappedGroup:
       type: object
       required:
@@ -373,7 +389,12 @@ components:
       type: object
       required:
         - groupIds
+        - version
       properties:
+        version:
+          description: "The directory group's mappingsVersion this list was made from"
+          type: integer
+          format: int64
         groupIds:
           description: "The FeatureHub groups the directory group is to be mapped to; an empty list removes them all"
           type: array

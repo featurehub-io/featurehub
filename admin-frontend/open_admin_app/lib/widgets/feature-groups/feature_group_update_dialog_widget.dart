@@ -7,6 +7,7 @@ import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class FeatureGroupUpdateDialogWidget extends StatefulWidget {
   final FeatureGroupListGroup? featureGroup;
@@ -62,8 +63,8 @@ class _FeatureGroupUpdateDialogWidgetState
                 children: <Widget>[
                   TextFormField(
                       controller: _featureGroupName,
+                      onEditingComplete: () => _handleValidation(l10n),
                       autofocus: true,
-                      textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
                           labelText: l10n.featureGroupNameLabel),
                       validator: ((v) {
@@ -75,9 +76,10 @@ class _FeatureGroupUpdateDialogWidgetState
                         }
                         return null;
                       })),
+                  const SizedBox(height: FHSpace.medium),
                   TextFormField(
                       controller: _featureGroupDescription,
-                      textInputAction: TextInputAction.done,
+                      onEditingComplete: () => _handleValidation(l10n),
                       decoration: InputDecoration(
                           labelText: l10n.featureGroupDescriptionLabel),
                       validator: ((v) {
@@ -110,6 +112,8 @@ class _FeatureGroupUpdateDialogWidgetState
   }
 
   void _handleValidation(AppLocalizations l10n) async {
+    // the form goes once it is saving
+    if (_busy) return;
     if (_formKey.currentState!.validate()) {
       try {
         setState(() {

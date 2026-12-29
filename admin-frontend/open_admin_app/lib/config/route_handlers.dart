@@ -1,5 +1,8 @@
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/routes/ai_agents_route.dart';
+import 'package:open_admin_app/widgets/mcp/mcp_connections_bloc.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/router.dart';
 import 'package:open_admin_app/maintenance/maintenance_mode_widget.dart';
@@ -11,6 +14,8 @@ import 'package:open_admin_app/routes/apps_route.dart';
 import 'package:open_admin_app/routes/create_portfolio_strategy_route.dart';
 import 'package:open_admin_app/routes/edit_portfolio_strategy_route.dart';
 import 'package:open_admin_app/routes/organization_access_tokens_route.dart';
+import 'package:open_admin_app/routes/scim_route.dart';
+import 'package:open_admin_app/widgets/scim/scim_bloc.dart';
 import 'package:open_admin_app/routes/portfolio_strategies_route.dart';
 import 'package:open_admin_app/routes/create_admin_service_accounts_route.dart';
 import 'package:open_admin_app/routes/create_application_strategy_route.dart';
@@ -20,8 +25,10 @@ import 'package:open_admin_app/routes/edit_application_strategy_route.dart';
 import 'package:open_admin_app/routes/edit_user_route.dart';
 import 'package:open_admin_app/routes/feature_group_settings_route.dart';
 import 'package:open_admin_app/routes/feature_groups_route.dart';
+import 'package:open_admin_app/routes/environment_policies_route.dart';
 import 'package:open_admin_app/routes/feature_filters_route.dart';
 import 'package:open_admin_app/routes/features_overview_route.dart';
+import 'package:open_admin_app/routes/forgot_password_route.dart';
 import 'package:open_admin_app/routes/home_route.dart';
 import 'package:open_admin_app/routes/loading_route.dart';
 import 'package:open_admin_app/routes/manage_app_route.dart';
@@ -31,9 +38,14 @@ import 'package:open_admin_app/routes/manage_service_accounts_route.dart';
 import 'package:open_admin_app/routes/manage_users_route.dart';
 import 'package:open_admin_app/routes/not_found_route.dart';
 import 'package:open_admin_app/routes/oauth2_fail_route.dart';
+import 'package:open_admin_app/routes/redirect_route.dart';
 import 'package:open_admin_app/routes/register_url_route.dart';
 import 'package:open_admin_app/routes/setup_route.dart';
+import 'package:open_admin_app/routes/copy_strategies_route.dart';
+import 'package:open_admin_app/routes/scheduled_rollouts_route.dart';
 import 'package:open_admin_app/routes/signin_route.dart';
+import 'package:open_admin_app/widgets/copy-strategies/copy_strategies_bloc.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
 import 'package:open_admin_app/widgets/access_tokens/access_tokens_bloc.dart';
 import 'package:open_admin_app/widgets/access_tokens/organization_access_tokens_bloc.dart';
 import 'package:open_admin_app/widgets/application-strategies/application_strategy_bloc.dart';
@@ -45,12 +57,15 @@ import 'package:open_admin_app/widgets/apps/manage_app_bloc.dart';
 import 'package:open_admin_app/widgets/apps/manage_service_accounts_bloc.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_group_bloc.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
+import 'package:open_admin_app/widgets/features/feature-value-page/feature_value_page_bloc.dart';
+import 'package:open_admin_app/widgets/features/feature-value-page/feature_value_route.dart';
+import 'package:open_admin_app/widgets/features/features_table_view.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
 import 'package:open_admin_app/widgets/group/group_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policies_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/portfolio_bloc.dart';
 import 'package:open_admin_app/widgets/service-accounts/service_accounts_env_bloc.dart';
-import 'package:open_admin_app/widgets/simple_widget.dart';
 import 'package:open_admin_app/widgets/systemconfig/systemconfig_bloc.dart';
 import 'package:open_admin_app/widgets/systemconfig/systemconfig_widget.dart';
 import 'package:open_admin_app/widgets/user/common/select_portfolio_group_bloc.dart';
@@ -106,7 +121,9 @@ class RouteCreator {
 
   Widget oauth2Fail(ManagementRepositoryClientBloc mrBloc,
       {Map<String, List<String>> params = const {}}) {
-    return const Oauth2FailRoute();
+    return Oauth2FailRoute(
+        reason: params['reason']?.elementAt(0),
+        detail: params['detail']?.elementAt(0));
   }
 
   Widget portfolios(ManagementRepositoryClientBloc mrBloc,
@@ -122,6 +139,13 @@ class RouteCreator {
     return BlocProvider<FeatureFilterBloc>(
         creator: (context, bag) => FeatureFilterBloc(mrBloc),
         child: const FeatureFiltersRoute());
+  }
+
+  Widget environmentPolicies(ManagementRepositoryClientBloc mrBloc,
+      {Map<String, List<String>> params = const {}}) {
+    return BlocProvider<EnvironmentPoliciesBloc>(
+        creator: (context, bag) => EnvironmentPoliciesBloc(mrBloc, readEnvironmentsWithoutPolicy: true),
+        child: const EnvironmentPoliciesRoute());
   }
 
   Widget users(ManagementRepositoryClientBloc mrBloc,
@@ -144,9 +168,10 @@ class RouteCreator {
 
   Widget forgotPassword(ManagementRepositoryClientBloc mrBloc,
       {Map<String, List<String>> params = const {}}) {
-    return const SimpleWidget(
-      message: 'forgot-password, contact you system administrator.',
-    );
+    // without passwords there is nothing to reset
+    return mrBloc.identityProviders.hasLocal
+        ? const ForgotPasswordRoute()
+        : const RedirectRoute(from: '/forgot-password', to: '/login', child: SigninWrapperWidget());
   }
 
   Widget registerUrl(ManagementRepositoryClientBloc mrBloc,
@@ -229,6 +254,26 @@ class RouteCreator {
         child: const AccessTokensRoute());
   }
 
+  Widget aiAgents(ManagementRepositoryClientBloc mrBloc,
+      {Map<String, List<String>> params = const {}}) {
+    if (!mrBloc.identityProviders.mcpSupported) {
+      return SizedBox(height: 600, child: notFound(mrBloc));
+    }
+    return BlocProvider<McpConnectionsBloc>(
+        creator: (context, bag) => McpConnectionsBloc(mrBloc),
+        child: const AiAgentsRoute());
+  }
+
+  Widget organizationAiAgents(ManagementRepositoryClientBloc mrBloc,
+      {Map<String, List<String>> params = const {}}) {
+    if (!mrBloc.identityProviders.mcpSupported) {
+      return SizedBox(height: 600, child: notFound(mrBloc));
+    }
+    return BlocProvider<McpConnectionsBloc>(
+        creator: (context, bag) => McpConnectionsBloc(mrBloc, everyone: true),
+        child: const AiAgentsRoute());
+  }
+
   Widget organizationAccessTokens(ManagementRepositoryClientBloc mrBloc,
       {Map<String, List<String>> params = const {}}) {
     if (!mrBloc.identityProviders.accessTokensSupported) {
@@ -237,6 +282,16 @@ class RouteCreator {
     return BlocProvider<OrganizationAccessTokensBloc>(
         creator: (context, bag) => OrganizationAccessTokensBloc(mrBloc),
         child: const OrganizationAccessTokensRoute());
+  }
+
+  Widget scim(ManagementRepositoryClientBloc mrBloc,
+      {Map<String, List<String>> params = const {}}) {
+    if (!mrBloc.identityProviders.scimSupported) {
+      return SizedBox(height: 600, child: notFound(mrBloc));
+    }
+    return BlocProvider<ScimBloc>(
+        creator: (context, bag) => ScimBloc(mrBloc),
+        child: const ScimRoute());
   }
 
   Widget systemConfig(ManagementRepositoryClientBloc mrBloc,
@@ -263,9 +318,13 @@ class RouteCreator {
     return BlocProvider<FeatureFilterBloc>(
       creator: (c, b) => FeatureFilterBloc(mrBloc),
       child: BlocProvider<PerApplicationFeaturesBloc>(
-          creator: (c, b) => PerApplicationFeaturesBloc(mrBloc),
+          creator: (c, b) => PerApplicationFeaturesBloc(mrBloc,
+              view: FeaturesTableView.fromParams(params),
+              viewApplicationId: FeaturesTableView.applicationIn(params)),
           child: Builder(
               builder: (context) => FeatureStatusRoute(
+                    view: FeaturesTableView.fromParams(params),
+                    applicationId: FeaturesTableView.applicationIn(params),
                     createFeature: _actionCreate(params),
                   ))),
     );
@@ -298,6 +357,29 @@ class RouteCreator {
     return BlocProvider<FeatureGroupsBloc>(
         creator: (context, bag) => FeatureGroupsBloc(mrBloc),
         child: FeatureGroupsRoute(createApp: _actionCreate(params)));
+  }
+
+  Widget scheduledRollouts(ManagementRepositoryClientBloc mrBloc,
+      {Map<String, List<String>> params = const {}}) {
+    return BlocProvider<ScheduledRolloutsBloc>(
+        creator: (context, bag) => ScheduledRolloutsBloc(mrBloc,
+            startWith: params['feature'] ?? const [],
+            open: rolloutAsked(params)),
+        child: const ScheduledRolloutsRoute());
+  }
+
+  Widget copyStrategies(ManagementRepositoryClientBloc mrBloc,
+      {Map<String, List<String>> params = const {}}) {
+    if (!mrBloc.identityProviders.copyStrategiesSupported) {
+      return SizedBox(height: 600, child: notFound(mrBloc));
+    }
+    return Builder(builder: (context) {
+      final l10n = AppLocalizations.of(context)!;
+      return BlocProvider<CopyStrategiesBloc>(
+          creator: (context, bag) =>
+              CopyStrategiesBloc(mrBloc, nameOfCopy: l10n.copyNameOfCopy),
+          child: const CopyStrategiesRoute());
+    });
   }
 
   Widget applicationStrategies(ManagementRepositoryClientBloc mrBloc,
@@ -418,7 +500,14 @@ class RouteCreator {
 
   Widget featureValues(ManagementRepositoryClientBloc mrBloc,
       {Map<String, List<String?>> params = const {}}) {
-    return Container();
+    final applicationId = params['appid']?.firstOrNull ?? '';
+    final featureKey = params['key']?.firstOrNull ?? '';
+    return BlocProvider<FeatureValuePageBloc>.builder(
+        key: ValueKey('$applicationId/$featureKey'),
+        creator: (c, b) =>
+            FeatureValuePageBloc(mrBloc, applicationId, featureKey),
+        builder: (context, bloc) => FeatureValueRoute(
+            bloc: bloc, environmentId: params['envid']?.firstOrNull));
   }
 }
 

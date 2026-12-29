@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/fhos_logger.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/access_tokens/labelled_checkbox.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_outlined_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
@@ -73,15 +74,18 @@ class SlackSystemConfigState extends State<SlackSystemConfigWidget>
         mainAxisAlignment: MainAxisAlignment.start,
         children: [
           header,
-          if (bearer.value != null)
+          // from the start where the token is typed in below, so that both are saved together (its field checks that
+          // there is one). A token that comes from the "Connect to Slack" flow has to be there first
+          if (bearer.value != null || knownSiteUrl == null)
             Padding(
               padding: const EdgeInsets.only(left: 16.0),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
-                  Text(l10n.enableSlack),
-                  Checkbox(
-                      value: enabled.value,
+                  LabelledCheckbox(
+                      testId: 'slack-system-enabled',
+                      label: l10n.enableSlack,
+                      value: enabled.value == true,
                       onChanged: (val) {
                         setState(() {
                           enabled.value = val;
@@ -174,7 +178,6 @@ class SlackSystemConfigState extends State<SlackSystemConfigWidget>
                                 .result
                             : null,
                         decoration: InputDecoration(
-                          border: const OutlineInputBorder(),
                           hintText:
                               'e.g. xoxb-1182138673840-5153275439522-sYLjc5KVxFaLrr2wY9fh8jd',
                           labelText: l10n.slackBotTokenLabel,
@@ -194,7 +197,6 @@ class SlackSystemConfigState extends State<SlackSystemConfigWidget>
                     SystemConfigTextField(
                       field: defaultChannel,
                       decoration: InputDecoration(
-                        border: const OutlineInputBorder(),
                         hintText: 'e.g. C0150T7AF25',
                         labelText: l10n.defaultSlackChannelIdLabel,
                       ),
@@ -251,7 +253,6 @@ class SlackSystemConfigState extends State<SlackSystemConfigWidget>
         SystemConfigTextField(
           field: settings['slack.delivery.url']!,
           decoration: InputDecoration(
-            border: const OutlineInputBorder(),
             hintText: 'e.g. http://slack-service.cluster.local',
             labelText: l10n.externalSlackDeliveryUrlLabel(deliveryUrlHelp),
           ),

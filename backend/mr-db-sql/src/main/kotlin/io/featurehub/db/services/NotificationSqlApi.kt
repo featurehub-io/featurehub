@@ -162,25 +162,54 @@ open class NotificationSqlApi @Inject constructor(
     return query.endOr()
   }
 
+  /**
+   * Leaves out what is addressed to the person themselves when the same thing is also addressed to the admins they are
+   * one of: someone who owns a scheduled rollout and administers its portfolio, say. It is worked out as they are read,
+   * so it stays right when someone becomes an admin or stops being one.
+   */
+  private fun onceEach(visible: List<DbNotification>): List<DbNotification> {
+    val toldAsAdmin = visible.filter { it.audience != NotificationAudience.PERSON.name }.map { about(it) }.toSet()
+    return visible.filter { it.audience != NotificationAudience.PERSON.name || about(it) !in toldAsAdmin }
+  }
+
+  /** what a notification is about: its key, which ends with the audience and which of them it is for, without those */
+  private fun about(notification: DbNotification): String =
+    notification.dedupeKey.substringBeforeLast(":").substringBeforeLast(":")
+
   override fun list(personId: UUID): List<Notification> {
-    val notifications = visibleTo(personId).orderBy().whenCreated.desc().findList()
-    val reads = readState(personId, notifications.map { it.id })
+    val notifications = onceEach(visibleTo(personId).orderBy().whenCreated.desc().findList())
+    val seen = seenBy(personId, notifications)
 
     return notifications
-      .filter { reads[it.id]?.whenDismissed == null }
-      .map { toApi(it, reads[it.id]?.whenRead != null) }
+      .filter { about(it) !in seen.dismissed }
+      .map { toApi(it, about(it) in seen.read) }
   }
 
   override fun unreadCount(personId: UUID): Int {
-    val ids = visibleTo(personId).select(QDbNotification.Alias.id).findIds<UUID>()
-    val reads = readState(personId, ids)
-    return ids.count { id -> reads[id].let { it == null || (it.whenRead == null && it.whenDismissed == null) } }
+    val notifications = onceEach(visibleTo(personId).select(QDbNotification.Alias.id, QDbNotification.Alias.audience,
+      QDbNotification.Alias.dedupeKey, QDbNotification.Alias.subjectId).findList())
+    val seen = seenBy(personId, notifications)
+    return notifications.count { about(it) !in seen.read && about(it) !in seen.dismissed }
   }
 
-  private fun readState(personId: UUID, ids: List<UUID>): Map<UUID, DbNotificationRead> =
-    ids.chunked(MAX_BATCH).flatMap { chunk ->
-      QDbNotificationRead().id.personId.eq(personId).id.notificationId.`in`(chunk).findList()
-    }.associateBy { it.id.notificationId }
+  /** what a person has read and dismissed, as [about] says it */
+  private class Seen(val read: Set<String>, val dismissed: Set<String>)
+
+  /**
+   * Which of these the person has read or dismissed, whoever the one they did that to was addressed to: they are told
+   * the same thing as themselves or as an admin depending on what they are at the time, and it isn't new to them when
+   * that changes. So it includes those that are no longer addressed to them.
+   */
+  private fun seenBy(personId: UUID, notifications: List<DbNotification>): Seen {
+    val reads = notifications.map { it.subjectId }.distinct().chunked(MAX_BATCH).flatMap { subjects ->
+      QDbNotificationRead().id.personId.eq(personId).notification.subjectId.`in`(subjects)
+        .notification.fetch(QDbNotification.Alias.dedupeKey).findList()
+    }
+    return Seen(
+      reads.filter { it.whenRead != null }.map { about(it.notification) }.toSet(),
+      reads.filter { it.whenDismissed != null }.map { about(it.notification) }.toSet()
+    )
+  }
 
   override fun markRead(personId: UUID, notificationId: UUID): Boolean =
     updateReadState(personId, notificationId) { it.whenRead = it.whenRead ?: clock.instant() }
@@ -447,7 +476,10 @@ open class NotificationSqlApi @Inject constructor(
    * Each notification is written in its own transaction: on PostgreSQL a duplicate key aborts the whole transaction, so
    * one already-written notification would otherwise lose every later one.
    *
-   * Its token's row is locked first, and must still not be revoked: revoking it updates that row and then resolves its
+   * The organisation's row is locked first, as resetting an admin service account's token does, before its tokens': the
+   * insert needs the organisation's row too (its foreign key), so taking the token's first could deadlock with a reset.
+   *
+   * Its token's row is locked next, and must still not be revoked: revoking it updates that row and then resolves its
    * notices in the same transaction, so a revoke either commits first and is seen here, or waits for this insert and
    * then resolves the notice it wrote. Otherwise a revoke between the producer reading the token and this write would
    * leave an open notice about a revoked token.
@@ -470,6 +502,7 @@ open class NotificationSqlApi @Inject constructor(
    */
   @Transactional(type = TxType.REQUIRES_NEW)
   protected open fun insertAlone(notification: DbNotification) {
+    ScimSwitches.lock(notification.organization.id)
     QDbPersonalAccessToken().select(QDbPersonalAccessToken.Alias.id).id.eq(notification.subjectId).whenRevoked.isNull
       .forUpdate().findOne() ?: throw TokenRevoked()
     if (!QDbPersonalAccessToken().id.eq(notification.subjectId).person.whenArchived.isNull.exists()) throw TokenRevoked()
@@ -507,6 +540,31 @@ open class NotificationSqlApi @Inject constructor(
       .or().code.ne(TOKEN_EXPIRED).whenCreated.lt(clock.instant().minus(expiredWindow)).endOr()
       .setMaxRows(limit.coerceIn(1, MAX_BATCH)).findIds<UUID>()
     if (ids.isEmpty()) return 0
+
+    return deleteKeepingWhatWasSeen(ids)
+  }
+
+  /**
+   * As [deleteWithReads], but what someone read or dismissed goes to an open notification about the same thing, if there
+   * is one, as [seenBy] goes by what they did to any of them: it would otherwise be new to them again. Which of the open
+   * ones doesn't matter, and it goes with that one in the end, or to another that is still open then.
+   */
+  @Transactional
+  protected open fun deleteKeepingWhatWasSeen(ids: Collection<UUID>): Int {
+    val reads = QDbNotificationRead().id.notificationId.`in`(ids).notification.fetch().findList()
+    val open = reads.map { it.notification.subjectId }.distinct().chunked(MAX_BATCH)
+      .flatMap { subjects -> QDbNotification().whenResolved.isNull.subjectId.`in`(subjects).findList() }
+      .associateBy { about(it) }
+
+    reads.forEach { read ->
+      val stillOpen = open[about(read.notification)] ?: return@forEach
+      val key = DbNotificationReadKey(stillOpen.id, read.id.personId)
+      val existing = QDbNotificationRead().id.eq(key).findOne()
+      val kept = existing ?: DbNotificationRead(key)
+      kept.whenRead = kept.whenRead ?: read.whenRead
+      kept.whenDismissed = kept.whenDismissed ?: read.whenDismissed
+      if (existing == null) kept.insert() else kept.update()
+    }
 
     return deleteWithReads(ids)
   }

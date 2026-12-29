@@ -79,7 +79,10 @@ class FeatureSpec extends Base2Spec {
 
     //  these ones generally assume auditing will be off
     ThreadLocalConfigurationSource.createContext(['auditing.enable': 'false'])
-    mockCacheSourceFeatureGroupApi = Mock()
+    // the feature values of an environment ask for what feature groups give them, and the real one always answers
+    mockCacheSourceFeatureGroupApi = Mock() {
+      collectStrategiesFromEnvironmentsWithFeatures(_, _) >> []
+    }
     updateFeatureApi = new UpdateFeatureApiImpl(convertUtils, cacheSource, featureMessagingPublisher)
     featureSqlApi = new FeatureSqlApi(convertUtils, rsv, mockCacheSourceFeatureGroupApi, updateFeatureApi)
     appApi = new ApplicationSqlApi( convertUtils, cacheSource, archiveStrategy, internalFeatureApi)
@@ -189,7 +192,7 @@ class FeatureSpec extends Base2Spec {
       def app1Features = appApi.createApplicationFeature(appId, new CreateFeature().description("x").name("x").key("FEATURE_UPD1").valueType(FeatureValueType.NUMBER), superPerson, Opts.empty())
       def feature = app1Features.find({it -> it.key == 'FEATURE_UPD1'}).copy()
       def updatedFeatures = appApi.updateApplicationFeature(appId, "FEATURE_UPD1",
-        feature.name("Drunks trying to be Quiet").alias("ssssshhhh"), false,Opts.empty())
+        feature.name("Drunks trying to be Quiet").alias("ssssshhhh"), false, superPerson, Opts.empty())
     then:
       app1Features.find({it -> it.key == 'FEATURE_UPD1'}).alias == null
       updatedFeatures.find({it -> it.key == 'FEATURE_UPD1'}).alias == 'ssssshhhh'
@@ -261,7 +264,7 @@ class FeatureSpec extends Base2Spec {
     when: "i undelete the application feature, the feature values are restored"
       def allFeatures = appApi.getApplicationFeatures(appId, Opts.opts(FillOpts.Archived))
       def deletedFeature = allFeatures.find({ it.key == key })
-      def activeFeatures = appApi.updateApplicationFeature(appId, deletedFeature, true, Opts.empty())
+      def activeFeatures = appApi.updateApplicationFeature(appId, deletedFeature, true, superPerson, Opts.empty())
     then:
       activeFeatures.find({ it.key == key }).whenArchived == null
   }
@@ -291,7 +294,7 @@ class FeatureSpec extends Base2Spec {
         .valueType(FeatureValueType.NUMBER)
         .name("m-people").key("m-people"), superPerson, Opts.empty())
     then:
-      appApi.updateApplicationFeature(appId, features[0].key, features[0].description("new desc"), false,Opts.empty())[0].description == 'new desc'
+      appApi.updateApplicationFeature(appId, features[0].key, features[0].description("new desc"), false, superPerson, Opts.empty())[0].description == 'new desc'
   }
 
   def "if a metadata on a feature is null, i can update it"() {
@@ -300,7 +303,7 @@ class FeatureSpec extends Base2Spec {
         .valueType(FeatureValueType.NUMBER)
         .key("m-people"), superPerson, Opts.empty())
     then:
-      appApi.updateApplicationFeature(appId, features[0].key, features[0].metaData("new data"), false,Opts.opts(FillOpts.MetaData))[0].metaData == 'new data'
+      appApi.updateApplicationFeature(appId, features[0].key, features[0].metaData("new data"), false, superPerson, Opts.opts(FillOpts.MetaData))[0].metaData == 'new data'
   }
 
   def "i can use basic crud for feature values for an application"() {
@@ -407,8 +410,10 @@ class FeatureSpec extends Base2Spec {
       featureSqlApi.updateAllFeatureValuesForEnvironment(envIdApp1, updating, pers, Opts.empty())
       def foundUpdating = featureSqlApi.getAllFeatureValuesForEnvironment(envIdApp1, false, Opts.empty()).featureValues.findAll({ fv -> fv.key.startsWith('FEATURE_FVU')})
     then:
-      found.size() == 2
-      foundUpdating.size() == 4
+      // every feature has a value from the start, whether or not it has been set
+      found.size() == 5
+      found.findAll { it.version > 1 }*.key.sort() == ['FEATURE_FVU_1', 'FEATURE_FVU_2']
+      foundUpdating.size() == 5
       !foundUpdating.find({fv -> fv.key == 'FEATURE_FVU_1'}).locked
       foundUpdating.find({fv -> fv.key == 'FEATURE_FVU_1'}).value == 'z'
       foundUpdating.find({fv -> fv.key == 'FEATURE_FVU_3'}).value == 'h2'
@@ -534,7 +539,7 @@ class FeatureSpec extends Base2Spec {
       withNull.environments.size() == 1
       withNull.environments[0].features.isEmpty()
       withNull.environments[0].priorEnvironmentId == null
-      withNull.environments[0].roles.size() == 3
+      withNull.environments[0].roles.toSet() == [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.LOCK, RoleType.UNLOCK].toSet()
       withNull.features.isEmpty()
   }
 
@@ -636,7 +641,7 @@ class FeatureSpec extends Base2Spec {
       envs1.size() == 4
       envsAverageJoe.size() == 4
       envsAverageJoe.find({ FeatureEnvironment e -> e.environment.id == env4.id }).roles.size() == 0
-      envsAverageJoe.find({ FeatureEnvironment e -> e.environment.id == env1.id }).roles.size() == 3
+      envsAverageJoe.find({ FeatureEnvironment e -> e.environment.id == env1.id }).roles.toSet() == [RoleType.READ, RoleType.CHANGE_VALUE, RoleType.LOCK, RoleType.UNLOCK].toSet()
       envs1.find({e -> e.environment.id == env3.id}).featureValue != null
       !envs1.find({ e -> e.environment.id == env1.id }).featureValue.locked
       afv.features.find({it.key == k}).valueType == FeatureValueType.BOOLEAN
@@ -697,8 +702,8 @@ class FeatureSpec extends Base2Spec {
   def "if a feature is locked the custom strategies will not update"() {
     given: "i create an environment (in app2)"
       ThreadLocalConfigurationSource.createContext(['auditing.enable': 'true'])
-      def env1 = environmentSqlApi.create(new CreateEnvironment().description("x").name("rstrat-test-env2"), app2Id, superPerson)
-    and: "i have a boolean feature (which will automatically create a feature value in each environment)"
+      def env1 = environmentSqlApi.create(new CreateEnvironment().description("x").name("rstrat-test-env2").production(true), app2Id, superPerson)
+    and: "i have a boolean feature (which will automatically create a feature value in each environment, locked in this production one)"
       def key = 'FEATURE_NOT_WHEN_LOCKED'
       appApi.createApplicationFeature(app2Id, new CreateFeature().description("x").name(key).key(key).valueType(FeatureValueType.BOOLEAN), superPerson, Opts.empty())
     when: "i update the fv with the custom strategy"

@@ -1,5 +1,5 @@
-import 'package:advanced_datatable/advanced_datatable_source.dart';
-import 'package:advanced_datatable/datatable.dart';
+import 'dart:async';
+
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,12 +10,13 @@ import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/application-strategies/application_strategy_bloc.dart';
-import 'package:open_admin_app/widgets/common/application_drop_down.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_delete_thing.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
+import 'package:open_admin_app/widgets/common/fh_remote_table.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_never_matches_icon.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 
 class ApplicationStrategyList extends StatefulWidget {
   const ApplicationStrategyList({super.key});
@@ -25,10 +26,6 @@ class ApplicationStrategyList extends StatefulWidget {
 }
 
 class ApplicationStrategyListState extends State<ApplicationStrategyList> {
-  var sortIndex = 0;
-  var sortAsc = true;
-  var rowsPerPage = AdvancedPaginatedDataTable.defaultRowsPerPage;
-
   late ApplicationStrategyDataTableSource source;
   late ApplicationStrategyBloc bloc;
 
@@ -37,6 +34,12 @@ class ApplicationStrategyListState extends State<ApplicationStrategyList> {
     super.initState();
     bloc = BlocProvider.of<ApplicationStrategyBloc>(context);
     source = ApplicationStrategyDataTableSource(bloc, context);
+  }
+
+  @override
+  void dispose() {
+    source.dispose();
+    super.dispose();
   }
 
   @override
@@ -54,50 +57,37 @@ class ApplicationStrategyListState extends State<ApplicationStrategyList> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          vertical: 16.0, horizontal: 8.0),
-                      child: Wrap(
-                        spacing: 16.0,
-                        runSpacing: 16.0,
-                        children: [
-                          Row(
-                            children: [
-                              ApplicationDropDown(
-                                  applications: snapshot.data!, bloc: bloc),
-                              const SizedBox(
-                                width: 16.0,
-                              ),
-                              if (bloc.mrClient
-                                  .userHasAppStrategyCreationRoleInCurrentApplication)
-                                StreamBuilder<String?>(
-                                    stream: bloc.currentApplicationStream,
-                                    builder: (context, snapshot) {
-                                      if (snapshot.hasData &&
-                                          snapshot.data != null) {
-                                        return FilledButton.icon(
-                                          icon: const Icon(Icons.add),
-                                          label: Text(l10n.createNewStrategy),
-                                          onPressed: () {
-                                            ManagementRepositoryClientBloc
-                                                .router
-                                                .navigateTo(
-                                                    '/create-application-strategy',
-                                                    params: {
-                                                  'appid': [bloc.appId ?? ""]
-                                                });
-                                          },
-                                        );
-                                      } else {
-                                        return const SizedBox.shrink();
-                                      }
-                                    })
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const FHPageDivider(),
+                    if (bloc.mrClient
+                        .userHasAppStrategyCreationRoleInCurrentApplication)
+                      StreamBuilder<String?>(
+                          stream: bloc.currentApplicationStream,
+                          builder: (context, snapshot) {
+                            if (snapshot.data == null) {
+                              return const SizedBox.shrink();
+                            }
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: 16.0, horizontal: 8.0),
+                                  child: FilledButton.icon(
+                                    icon: const Icon(Icons.add),
+                                    label: Text(l10n.createNewStrategy),
+                                    onPressed: () {
+                                      ManagementRepositoryClientBloc.router
+                                          .navigateTo(
+                                              '/create-application-strategy',
+                                              params: {
+                                            'appid': [bloc.appId ?? ""]
+                                          });
+                                    },
+                                  ),
+                                ),
+                                const FHPageDivider(),
+                              ],
+                            );
+                          }),
                     const SizedBox(height: 16.0),
                     Container(
                         constraints: const BoxConstraints(maxWidth: 300),
@@ -116,19 +106,12 @@ class ApplicationStrategyListState extends State<ApplicationStrategyList> {
                         )),
                     const SizedBox(height: 16.0),
                     SelectionArea(
-                      child: AdvancedPaginatedDataTable(
-                        showCheckboxColumn: false,
-                        addEmptyRows: false,
-                        sortAscending: sortAsc,
-                        sortColumnIndex: sortIndex,
-                        customTableFooter: (source, offset) {
-                          return const Text("");
-                        },
-                        showHorizontalScrollbarAlways: false,
+                      child: FHRemoteTable(
+                        availableRowsPerPage: const [10, 20, 50, 100],
                         columns: [
                           DataColumn(
                               label: Text(l10n.columnStrategyName),
-                              onSort: setSort),
+                              onSort: source.sort),
                           DataColumn(
                             label: Text(l10n.columnDateCreated),
                           ),
@@ -173,55 +156,51 @@ class ApplicationStrategyListState extends State<ApplicationStrategyList> {
       ],
     );
   }
-
-  void setSort(int i, bool asc) => setState(() {
-        sortIndex = i;
-        sortAsc = asc;
-      });
 }
 
 class ApplicationStrategyDataTableSource
-    extends AdvancedDataTableSource<ListApplicationRolloutStrategyItem> {
+    extends RemoteTableSource<ListApplicationRolloutStrategyItem> {
   String lastSearchTerm = '';
   final ApplicationStrategyBloc bloc;
   final BuildContext context;
+  late final StreamSubscription<String?> _changed;
 
   ApplicationStrategyDataTableSource(this.bloc, this.context) {
-    bloc.mrClient.streamValley.currentAppIdStream.listen((value) {
-      setNextView();
+    _changed = bloc.mrClient.streamValley.currentAppIdStream.listen((value) {
+      reload();
     });
   }
 
   @override
-  bool get isRowCountApproximate => false;
-
-  @override
-  int get selectedRowCount => 0;
+  void dispose() {
+    _changed.cancel();
+    super.dispose();
+  }
 
   void filterServerSide(String filterQuery) {
     lastSearchTerm = filterQuery.toLowerCase().trim();
-    setNextView();
+    reload();
   }
 
   @override
-  Future<RemoteDataSourceDetails<ListApplicationRolloutStrategyItem>>
-      getNextPage(NextPageRequest pageRequest) async {
+  Future<RemoteTablePage<ListApplicationRolloutStrategyItem>>
+      fetchPage() async {
     final data = await bloc.getStrategiesData(
         lastSearchTerm.isNotEmpty ? lastSearchTerm : null,
-        (pageRequest.sortAscending ?? true) == true
+        sortAscending
             ? SortOrder.ASC
-            : SortOrder.DESC);
+            : SortOrder.DESC,
+        page: firstRowIndex ~/ rowsPerPage,
+        pageSize: rowsPerPage);
     List<ListApplicationRolloutStrategyItem> rs = data.items;
-    return RemoteDataSourceDetails(
+    return RemoteTablePage(
       data.max,
       rs,
-      filteredRows: null, //the total amount of filtered rows, null by default
     );
   }
 
   @override
-  DataRow getRow(int index) {
-    final strategy = lastDetails!.rows[index];
+  DataRow buildRow(int index, ListApplicationRolloutStrategyItem strategy) {
     final l10n = AppLocalizations.of(context)!;
     return DataRow.byIndex(
         index: index,
@@ -258,29 +237,38 @@ class ApplicationStrategyDataTableSource
             // ),
             // editing does not include deleting: only APP_STRATEGY_EDIT_AND_DELETE may delete
             if (bloc.mrClient.userHasAppStrategyDeleteRoleInCurrentApplication)
-              FHIconButton(
+              FHBusyIconButton(
                   tooltip: AppLocalizations.of(context)!.deleteNamed(strategy.strategy.name),
                 icon: const Icon(Icons.delete),
-                onPressed: () =>
-                    bloc.mrClient.addOverlay((BuildContext context) {
-                  return FHDeleteThingWarningWidget(
-                    thing: "Application strategy '${strategy.strategy.name}'",
-                    content: l10n.appStrategyDeleteContent,
-                    bloc: bloc.mrClient,
-                    deleteSelected: () async {
-                      try {
-                        await bloc.deleteStrategy(strategy.strategy.id);
-                        setNextView(); // triggers reload from server with latest settings and rebuilds state
-                        bloc.mrClient.addSnackbar(Text(
-                            l10n.appStrategyDeleted(strategy.strategy.name)));
-                        return true;
-                      } catch (e, s) {
-                        await bloc.mrClient.dialogError(e, s);
-                        return false;
-                      }
-                    },
-                  );
-                }),
+                onPressed: () async {
+                  final impact =
+                      await RolloutImpactChecker(bloc.mrClient.apiClient)
+                          .deletingApplicationStrategy(bloc.appId!, strategy.strategy.id);
+                  // they have gone to another page meanwhile
+                  if (!context.mounted) return;
+                  bloc.mrClient.addOverlay((BuildContext context) {
+                    return FHDeleteThingWarningWidget(
+                      thing: l10n.applicationStrategyThingLabel(strategy.strategy.name),
+                      content: l10n.appStrategyDeleteContent,
+                      bloc: bloc.mrClient,
+                      warning: impact.needsWarning
+                          ? RolloutImpactNotice(impact, of: RolloutImpactOf.applicationStrategy)
+                          : null,
+                      deleteSelected: () async {
+                        try {
+                          await bloc.deleteStrategy(strategy.strategy.id);
+                          reload();
+                          bloc.mrClient.addSnackbar(Text(
+                              l10n.appStrategyDeleted(strategy.strategy.name)));
+                          return true;
+                        } catch (e, s) {
+                          await bloc.mrClient.dialogError(e, s);
+                          return false;
+                        }
+                      },
+                    );
+                  });
+                },
               ),
           ])),
         ],

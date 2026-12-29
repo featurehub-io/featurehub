@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policy_widgets.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_dropdown_button.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
 
 class EnvironmentDropDown extends StatefulWidget {
@@ -66,74 +68,52 @@ class _EnvironmentDropDownState extends State<EnvironmentDropDown> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return OutlinedButton(
-      onPressed: () => {},
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 200),
-        child: StreamBuilder<List<Environment>>(
-            stream: widget.bloc.mrClient.streamValley
-                .currentApplicationEnvironmentsStream,
-            builder: (context, snapshot) {
-              if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                return Text(l10n.noEnvironmentsAvailable);
-              }
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 200),
+      child: StreamBuilder<List<Environment>>(
+          stream: widget.bloc.mrClient.streamValley.currentApplicationEnvironmentsStream,
+          builder: (context, snapshot) {
+            if (!snapshot.hasData || snapshot.data!.isEmpty) {
+              return Text(l10n.noEnvironmentsAvailable);
+            }
 
-              final environments = snapshot.data!;
+            final environments = snapshot.data!;
 
-              // Validate current selection against available environments
-              if (!_isValidEnvironmentId(_selectedEnvId, environments)) {
-                _selectedEnvId = environments[0].id;
-                widget.bloc.currentEnvId = _selectedEnvId;
-                widget.bloc.mrClient.setCurrentEnvId(_selectedEnvId);
-                widget.bloc.getCurrentFeatureGroups(
-                    widget.bloc.currentEnvId, widget.bloc.appId);
-              }
+            // Validate current selection against available environments
+            if (!_isValidEnvironmentId(_selectedEnvId, environments)) {
+              _selectedEnvId = environments[0].id;
+              widget.bloc.currentEnvId = _selectedEnvId;
+              widget.bloc.mrClient.setCurrentEnvId(_selectedEnvId);
+              widget.bloc.getCurrentFeatureGroups(widget.bloc.currentEnvId, widget.bloc.appId);
+            }
 
-              return Container(
-                constraints: const BoxConstraints(maxWidth: 300),
-                child: InkWell(
-                  mouseCursor: SystemMouseCursors.click,
-                  child: DropdownButton<String>(
-                    underline: const SizedBox.shrink(),
-                    hint: Text(
-                      l10n.selectEnvironment,
-                      textAlign: TextAlign.end,
-                    ),
-                    icon: const Padding(
-                      padding: EdgeInsets.only(left: 8.0),
-                      child: Icon(
-                        Icons.keyboard_arrow_down,
-                        size: 18,
-                      ),
-                    ),
-                    isDense: true,
-                    isExpanded: true,
-                    items: environments.map((Environment environment) {
-                      return DropdownMenuItem<String>(
-                          value: environment.id,
-                          child: Text(
-                            environment.name,
-                            style: Theme.of(context).textTheme.bodyMedium,
-                            overflow: TextOverflow.ellipsis,
-                          ));
-                    }).toList(),
-                    onChanged: (String? value) {
-                      if (value != null) {
-                        setState(() {
-                          _selectedEnvId = value;
-                        });
-                        widget.bloc.currentEnvId = value;
-                        widget.bloc.mrClient.setCurrentEnvId(value);
-                        widget.bloc.getCurrentFeatureGroups(
-                            widget.bloc.currentEnvId, widget.bloc.appId);
-                      }
-                    },
-                    value: _selectedEnvId,
-                  ),
+            return FHDropdownButton<String>(
+                hint: Text(
+                  l10n.selectEnvironment,
+                  textAlign: TextAlign.end,
                 ),
-              );
-            }),
-      ),
+                isExpanded: true,
+                items: environments.map((Environment environment) {
+                  return DropdownMenuItem<String>(
+                      value: environment.id,
+                      child: EnvironmentName(
+                        name: environment.name,
+                        policy: environment.policy,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ));
+                }).toList(),
+                onChanged: (String? value) {
+                  if (value != null) {
+                    setState(() {
+                      _selectedEnvId = value;
+                    });
+                    widget.bloc.currentEnvId = value;
+                    widget.bloc.mrClient.setCurrentEnvId(value);
+                    widget.bloc.getCurrentFeatureGroups(widget.bloc.currentEnvId, widget.bloc.appId);
+                  }
+                },
+                value: _selectedEnvId);
+          }),
     );
   }
 }

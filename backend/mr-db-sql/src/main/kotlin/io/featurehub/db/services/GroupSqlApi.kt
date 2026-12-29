@@ -2,12 +2,12 @@ package io.featurehub.db.services
 
 import io.ebean.Database
 import io.ebean.DuplicateKeyException
+import io.ebean.PersistenceContextScope
 import io.ebean.annotation.Transactional
 import io.featurehub.db.api.*
 import io.featurehub.db.model.*
 import io.featurehub.db.model.query.*
 import io.featurehub.mr.model.*
-import io.featurehub.mr.model.RoleType
 import jakarta.inject.Inject
 import jakarta.inject.Singleton
 import org.slf4j.LoggerFactory
@@ -228,24 +228,25 @@ open class GroupSqlApi @Inject constructor(
 
   @Transactional
   private fun copySuperusersToPortfolioGroup(dbGroup: DbGroup) {
-    val organization = dbGroup.owningPortfolio!!.organization
-    // someone who is a superuser only through a directory group is admin here only through it too, so the row goes
-    // when the directory group stops making them a superuser
-    val fromDirectory = superuserGroup(organization)?.let { superuserGroup ->
-      QDbGroupMember().select(QDbGroupMember.Alias.person.id).group.id.eq(superuserGroup.id).manual.isFalse
-        .findList().map { it.person.id }.toSet()
-    } ?: setOf()
-    superuserGroupMembers(organization)
-      .forEach { p: DbPerson ->
-        if (!QDbGroupMember().person.id.eq(p.id).group.id.eq(dbGroup.id)
-            .exists()
-        ) {
-          val member = DbGroupMember(DbGroupMemberKey(p.id, dbGroup.id))
-          member.isManual = !fromDirectory.contains(p.id)
-          member.save()
-        }
+    val superuserGroup = superuserGroup(dbGroup.owningPortfolio!!.organization) ?: return
+    // locked in id order, as a directory group's change locks them, then read again: one that stops someone being a
+    // superuser meanwhile either finishes first, and they aren't added here, or waits, and then takes them out of here
+    ScimMembership.lockPeople(superuserMemberships(superuserGroup).map { it.person.id })
+    superuserMemberships(superuserGroup).forEach { superuser ->
+      if (!QDbGroupMember().person.id.eq(superuser.person.id).group.id.eq(dbGroup.id).exists()) {
+        val member = DbGroupMember(DbGroupMemberKey(superuser.person.id, dbGroup.id))
+        // someone who is a superuser only through a directory group is admin here only through it too, so the row goes
+        // when the directory group stops making them a superuser
+        member.isManual = superuser.isManual
+        member.save()
       }
+    }
   }
+
+  /** as they are in the database now, not as this transaction may have read them before */
+  private fun superuserMemberships(superuserGroup: DbGroup): List<DbGroupMember> =
+    QDbGroupMember().group.id.eq(superuserGroup.id).person.whenArchived.isNull
+      .setPersistenceContextScope(PersistenceContextScope.QUERY).findList()
 
   override fun superuserOnlyFromDirectory(organisationId: UUID, personIds: Collection<UUID>) {
     if (personIds.isEmpty()) return
@@ -286,6 +287,8 @@ open class GroupSqlApi @Inject constructor(
     return addGroupMembers(groupId, personIds, personAdding, true, opts)
   }
 
+  // one transaction, so the locks taken on the people being added are held until they are in
+  @Transactional
   fun addGroupMembers(
     groupId: UUID,
     personIds: List<UUID>,
@@ -330,6 +333,10 @@ open class GroupSqlApi @Inject constructor(
     }
 
     val groupId = dbGroup.id
+
+    // the lock a SCIM recompute of them takes, before reading what they are in: a recompute removing a membership a
+    // directory group gave them can't then delete it after it is made manual below
+    ScimMembership.lockForHandChange(personIds, ScimMembership.organisationOf(dbGroup))
 
     // lets ensure we have a unique set of people: those the adder may put here, once the restrictions below are applied
     val uniqueIds = personIds.toSet().toMutableSet()
@@ -527,7 +534,7 @@ open class GroupSqlApi @Inject constructor(
       return null
     }
     // the lock a SCIM recompute of them takes, before any of their memberships
-    ScimMembership.lockForHandRemoval(listOf(person.id), ScimMembership.organisationOf(group))
+    ScimMembership.lockForHandChange(listOf(person.id), ScimMembership.organisationOf(group))
     deleteMember(member)
 
     // a directory group may still put them in it through SCIM: removing someone by hand clears only that part
@@ -552,8 +559,11 @@ open class GroupSqlApi @Inject constructor(
     member.delete()
   }
 
+  /** a new group */
   @Transactional
   private fun saveGroup(group: DbGroup) {
+    // before the insert locks whoever is making it: see ScimSwitches for the order
+    ScimMembership.organisationOf(group)?.let { ScimSwitches.lock(it) }
     database.save(group)
   }
 
@@ -696,6 +706,9 @@ open class GroupSqlApi @Inject constructor(
       if (newRoles.contains(PortfolioGroupRoleType.GROUP_MEMBER_MANAGER)) {
         if (!group.portfolioRoles.contains(PortfolioGroupRoleType.GROUP_MEMBER_MANAGER)
         ) {
+          // held until this commits, as a mapping being made takes it too: it waits for this, then sees the role and
+          // checks the switch; or this waits for it, then sees the mapping
+          ScimMembership.organisationOf(group)?.let { ScimSwitches.lock(it) }
           // if the group already has any ACLs, then we cannot add the Group Member Manager portfolio role.
           if (QDbAcl().group.id.eq(group.id).findCount() > 0) {
             // this is not allowed, tell the client layer
@@ -960,7 +973,7 @@ open class GroupSqlApi @Inject constructor(
   }
 
   private fun resetEnvironmentAcl(acl: DbAcl, egr: EnvironmentGroupRole?) {
-    val newRoles = egr!!.roles.map { obj: RoleType -> obj.name }.sorted().joinToString(",")
+    val newRoles = EnvironmentPermissions.withRead(egr!!.roles).map { it.name }.sorted().joinToString(",")
     if (acl.roles == null || newRoles != acl.roles) {
       acl.roles = newRoles
     }
@@ -1014,8 +1027,9 @@ open class GroupSqlApi @Inject constructor(
       removedPerson.remove(personModifiyingUserGroup)
     }
 
-    // now remove the rest of them, having first taken the locks a SCIM recompute of them takes
-    ScimMembership.lockForHandRemoval(removedPerson, ScimMembership.organisationOf(group))
+    // now remove the rest of them, having first taken the locks a SCIM recompute of them takes: of everyone being
+    // added or removed at once, so they are all taken in one id order
+    ScimMembership.lockForHandChange(removedPerson + addedPeople, ScimMembership.organisationOf(group))
     QDbGroupMember().group.id.eq(group.id).person.id.`in`(removedPerson).delete()
 
     // a directory group may still put some of them in it through SCIM: removing by hand clears only that part

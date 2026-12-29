@@ -21,7 +21,7 @@ It *must be unique* for your application. For example, a valid key: "FEATURE_LAN
 
 == Feature value
 
-When you add a feature flag, this will also automatically create a "default" feature value in each environment. The default feature value will be set to `*off*` for `boolean` type and to `*not set*` for `string`, `number` and `json`. By default, boolean feature value will be locked. Essentially feature value is always associated with an application and an environment for that application.
+When you add a feature flag, this will also automatically create a "default" feature value in each environment. The default feature value will be set to `*off*` for `boolean` type and to `*not set*` for `string`, `number` and `json`. Whether a value starts locked or retired is up to the environment's policy (see xref:environments.adoc#_environment_policies[Environment policies]); in an environment with no policy it starts unlocked. Essentially feature value is always associated with an application and an environment for that application.
 
 As well as having a "default" value, a feature can have a value assigned to a "strategy" in each environment. This is for example, when you want to add a strategy with a split targeting rule, e.g. target a segment of users with `device=mobile` rule. You could set the "default" value on a feature as "OFF" and "strategy" value as "ON".
 
@@ -41,7 +41,7 @@ image::fh-metadata-edit.png[Feature Metadata, 600]
 
 == Deleting and retiring a feature
 
-When feature flag is not needed any longer in your application, and you are ready to remove it, you can first "retire" this feature in a single environment to test how your application behaves. This means that the feature won't be visible by the SDKs, imitating the "deleted" state. You can always "un-retire" a feature if you change your mind as this operation is reversible. Once you retire feature values across all the environments and test that your application behaves as expected, you can delete your entire feature. Deleting a feature removes it from all environments so it is no longer delivered to the SDKs. Rather than being permanently erased, a deleted feature is _archived_, so you can restore it later if you change your mind (see <<Restoring an archived (deleted) feature>> below). To retire a feature you will need environment specific "CHANGE_VALUE" permission. To delete a feature, you require an application specific permission to create, edit and delete features.
+When feature flag is not needed any longer in your application, and you are ready to remove it, you can first "retire" this feature in a single environment to test how your application behaves. This means that the feature won't be visible by the SDKs, imitating the "deleted" state. You can always "un-retire" a feature if you change your mind as this operation is reversible. Once you retire feature values across all the environments and test that your application behaves as expected, you can delete your entire feature. Deleting a feature removes it from all environments so it is no longer delivered to the SDKs. Rather than being permanently erased, a deleted feature is _archived_, so you can restore it later if you change your mind (see <<Restoring an archived (deleted) feature>> below). To retire a feature you will need the `RETIRE` permission in that environment (`CHANGE_VALUE` includes it), and the feature must not be locked there. To delete a feature, you require an application specific permission to create, edit and delete features.
 
 image::fh_retire_feature.png[Retire Feature, 1500]
 
@@ -49,7 +49,7 @@ image::fh_retire_feature.png[Retire Feature, 1500]
 
 Deleting a feature does not erase it permanently — it _archives_ the feature. Archived features are hidden from the Features console by default and are not delivered to the SDKs, so from your application's point of view a deleted feature behaves as if it no longer exists.
 
-To view archived features, turn on the *Show archived* checkbox next to the search box on the Features console. Archived features are shown greyed out with a red *Archived* badge that indicates when they were archived. Their values are read-only while archived.
+To view archived features, open *Filters* next to the search box on the Features console and turn on *Show archived*. Archived features are shown greyed out with a red *Archived* badge that indicates when they were archived. Their values are read-only while archived.
 
 To restore (un-delete) a feature, click the green *Restore* button on the archived feature's row and confirm. This clears the archived state and makes the feature active again across all environments, re-publishing it to the SDKs. Restoring a feature requires the same application specific permission to create, edit and delete features that deleting does.
 
@@ -60,7 +60,9 @@ NOTE: You cannot restore a feature if another feature with the same key already 
 
 == Locking a feature
 Locking provides an additional safety net for a feature changes per environment when deploying incomplete code into production. It locks a feature, to prevent any changes to its default value, strategies, strategy values or "retired" status, for a given environment.
-Typically, developers keep features locked until they are finished and ready to be used, for example when they are ready to be tested in one of the test environments. Another use case for feature locking would be when developers or testers keep it locked in production environment, indicating to release management team that it is not ready to be turned on. Only groups or service accounts with `LOCK/UNLOCK` or `CHANGE_VALUE` permission can lock or unlock the feature value.  `CHANGE_VALUE` permission supersedes the `LOCK/UNLOCK`.
+Typically, developers keep features locked until they are finished and ready to be used, for example when they are ready to be tested in one of the test environments. Another use case for feature locking would be when developers or testers keep it locked in production environment, indicating to release management team that it is not ready to be turned on. Only groups or service accounts with the `LOCK` permission can lock the feature value, and only those with `UNLOCK` can unlock it.
+
+There is one exception. A group that can create features in the application, so has the application role `FEATURE_CREATE` (or `FEATURE_EDIT`, which older versions used), can both lock and unlock values in every environment of that application without either permission, when it updates an environment's values through the Management API. The Admin UI only lets its members use the lock where they have `LOCK` or `UNLOCK`. `FEATURE_EDIT_AND_DELETE` on its own, which can't create features, doesn't allow it.
 
 image::fh_lock_feature.png[Lock Feature, 1500]
 

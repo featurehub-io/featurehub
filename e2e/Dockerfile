@@ -1,4 +1,4 @@
-FROM dart:3.10.4
+FROM dart:3.14.3
 
 ADD . /e2e
 WORKDIR /e2e

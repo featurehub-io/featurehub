@@ -54,16 +54,27 @@ public final class SuppliedDateTime {
         time = time.withNano(Integer.parseInt(fraction));
       }
 
-      ZoneOffset offset = ZoneOffset.UTC;
+      final Instant utc = date.atTime(time).toInstant(ZoneOffset.UTC);
       String zone = m.group(8);
 
-      if (zone != null && !zone.equalsIgnoreCase("Z")) {
-        offset = ZoneOffset.of(zone.length() == 5 ? zone.substring(0, 3) + ":" + zone.substring(3) : zone);
+      if (zone == null || zone.equalsIgnoreCase("Z")) {
+        return utc;
       }
 
-      return date.atTime(time).toInstant(offset);
+      // matchers.iso_date_time.real: an offset of at most 23:59, with minutes 00 to 59. java.time's ZoneOffset stops
+      // at 18 hours, so it is applied here
+      final String digits = zone.substring(1).replace(":", "");
+      final int hours = Integer.parseInt(digits.substring(0, 2));
+      final int minutes = Integer.parseInt(digits.substring(2));
+
+      if (hours > 23 || minutes > 59) {
+        return null;
+      }
+
+      final long seconds = hours * 3600L + minutes * 60L;
+      return zone.charAt(0) == '-' ? utc.plusSeconds(seconds) : utc.minusSeconds(seconds);
     } catch (Exception e) {
-      return null; // a month 13, an hour 25, an offset beyond 18 hours ...
+      return null; // a month 13, a day the month doesn't have, an hour 24 ...
     }
   }
 

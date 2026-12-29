@@ -50,14 +50,27 @@ jobs:
         with:
           java-version: '25'
           distribution: 'temurin'
-          cache: maven
 
+      # only read here: maven-cache.yml saves it, from main. The jars in it are the same on amd64 and arm64
+      - name: Restore the Maven cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-v3-${{ hashFiles('**/pom.xml', '**/tile.xml', '**/.mvn/extensions.xml') }}
+          restore-keys: maven-
+
+      # Maven runs offline first, so that it doesn't ask Maven Central about the version ranges of what the cache
+      # already holds (Central answers a busy runner with 429 Too Many Requests). If the cache is missing something,
+      # the step runs again online.
       - name: Install Maven tiles
         working-directory: backend
-        run: mvn -B -f pom-first.xml install
+        run: mvn -B -ntp -o -f pom-first.xml install || mvn -B -ntp -f pom-first.xml install
 
       - name: Build the party-server and its dependencies
-        run: mvn -B -T4C install -DskipTests -Dgib.disable=true -pl backend/party-server -am
+        # the api-update profile rewrites infra/api-bucket, which this test doesn't need
+        run: |
+          mvn -B -ntp -o -T4C -P '!api-update' install -DskipTests -Dgib.disable=true -pl backend/party-server -am \
+            || mvn -B -ntp -T4C -P '!api-update' install -DskipTests -Dgib.disable=true -pl backend/party-server -am
 
       - name: Run musl smoke test
         env:

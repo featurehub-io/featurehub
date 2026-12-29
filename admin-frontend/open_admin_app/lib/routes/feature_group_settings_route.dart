@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_accent.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
@@ -19,6 +20,9 @@ import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.d
 import 'package:open_admin_app/widgets/strategyeditor/individual_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_editing_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/utils/environment_permissions.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
+import 'package:openapi_dart_common/openapi.dart';
 
 class FeatureGroupSettingsRoute extends StatefulWidget {
   const FeatureGroupSettingsRoute({super.key});
@@ -129,8 +133,7 @@ class _FeatureGroupSettingsRouteState extends State<FeatureGroupSettingsRoute> {
                             stream: bloc.featureGroupsBloc.envRoleTypeStream,
                             builder: (context, snapshot) {
                               if (snapshot.hasData &&
-                                  snapshot.data!
-                                      .contains(RoleType.CHANGE_VALUE)) {
+                                  snapshot.data!.canSetValue) {
                                 return StreamBuilder<bool>(
                                     stream: bloc.isGroupUpdatedStream,
                                     builder: (context, snapshot) {
@@ -152,8 +155,36 @@ class _FeatureGroupSettingsRouteState extends State<FeatureGroupSettingsRoute> {
                                               title: l10n.applyAllChanges,
                                               keepCase: true,
                                               onPressed: () async {
-                                                await bloc
-                                                    .saveFeatureGroupUpdates();
+                                                if (!await confirmRolloutImpact(
+                                                    bloc.featureGroupsBloc
+                                                        .mrClient,
+                                                    await bloc
+                                                        .rolloutImpact())) {
+                                                  return;
+                                                }
+                                                try {
+                                                  await bloc
+                                                      .saveFeatureGroupUpdates();
+                                                } catch (e, s) {
+                                                  final locked =
+                                                      e is ApiException &&
+                                                          e.code == 409;
+                                                  await bloc.featureGroupsBloc
+                                                      .mrClient
+                                                      .dialogError(e, s,
+                                                          messageTitle: locked
+                                                              ? l10n
+                                                                  .featureGroupLockedTitle
+                                                              : null,
+                                                          messageBody: locked
+                                                              ? l10n
+                                                                  .featureGroupLockedMessage(
+                                                                      e.message ??
+                                                                          '')
+                                                              : '',
+                                                          showDetails: !locked);
+                                                  return;
+                                                }
                                                 bloc.featureGroupsBloc.mrClient
                                                     .addSnackbar(Text(l10n
                                                         .featureGroupSettingsUpdated(
@@ -215,8 +246,7 @@ class _StrategySettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    bool editable = bloc.featureGroupsBloc.envRoleTypeStream.value
-        .contains(RoleType.CHANGE_VALUE);
+    bool editable = bloc.featureGroupsBloc.envRoleTypeStream.value.canSetValue;
     return StreamBuilder<GroupRolloutStrategy?>(
         stream: bloc.strategyStream,
         builder: (context, snapshot) {
@@ -291,8 +321,7 @@ class _FeaturesSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    var editable = bloc.featureGroupsBloc.envRoleTypeStream.value
-        .contains(RoleType.CHANGE_VALUE);
+    var editable = bloc.featureGroupsBloc.envRoleTypeStream.value.canSetValue;
     return Column(
       mainAxisSize: MainAxisSize.max,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -338,10 +367,10 @@ class _FeaturesSettings extends StatelessWidget {
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                             side: BorderSide(
-                              color: Theme.of(context).colorScheme.outline,
+                              color: Theme.of(context).colorScheme.outlineVariant,
                             ),
                             borderRadius:
-                                const BorderRadius.all(Radius.circular(12)),
+                                FHRadius.medium,
                           ),
                           child: Padding(
                             padding: const EdgeInsets.all(8.0),
@@ -411,8 +440,7 @@ class FeatureValueContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final editable = bloc.featureGroupsBloc.envRoleTypeStream.value
-        .contains(RoleType.CHANGE_VALUE);
+    final editable = bloc.featureGroupsBloc.envRoleTypeStream.value.canSetValue;
     switch (feature.type) {
       case FeatureValueType.STRING:
         return EditFeatureGroupStringValueContainer(

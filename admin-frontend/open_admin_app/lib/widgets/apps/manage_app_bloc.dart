@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:collection/collection.dart';
+import 'package:flutter/foundation.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/mr_client_aware.dart';
@@ -83,6 +84,7 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
     _serviceAccountsBS.close();
     _serviceAccountPS.close();
     _applicationWithEnvironmentsBS.close();
+    newEnvironmentWanted.dispose();
   }
 
   final _applicationWithEnvironmentsBS = BehaviorSubject<Application?>();
@@ -364,31 +366,53 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
     return false;
   }
 
-  Future<void> updateEnvs(String appId, List<Environment> envs) async {
+  /// Returns whether the order was saved: the error is shown when it wasn't.
+  Future<bool> updateEnvs(String appId, List<Environment> envs) async {
     try {
-      environmentsList =
-          await _environmentServiceApi.environmentOrdering(appId, envs);
+      // only the order is changed, so only what says which environment comes after which is sent: not the deprecated
+      // production field or the policy
+      environmentsList = await _environmentServiceApi.environmentOrdering(
+          appId,
+          envs
+              .map((e) => Environment(
+                  id: e.id,
+                  name: e.name,
+                  applicationId: e.applicationId,
+                  version: e.version,
+                  priorEnvironmentId: e.priorEnvironmentId))
+              .toList());
       _environmentBS.add(environmentsList);
+      return true;
     } catch (e, s) {
       _mrClient.dialogError(e, s);
+      // refused, as it is when an environment has changed since it was read: the next try needs them as they are now
+      if (e is ApiException && e.code == 400) await _refreshApplication();
+      return false;
     }
   }
 
-  Future<void> updateEnv(Environment env, {String? name, String? desc, bool? production}) async {
-    try {
-      final update = UpdateEnvironmentV2(version: env.version, id: env.id);
-      if (name != null) update.name = name;
-      if (desc != null) update.description = desc;
-      if (production != null) update.production = production;
-      await _environmentServiceApi
-          .updateEnvironmentOnApplication(applicationId!, update)
-          .then((e) => _refreshApplication());
-    } catch (e, s) {
-      _mrClient.dialogError(e, s);
-    }
+  /// Reads the application's environments again: something other than this bloc has changed them, or may have.
+  Future<void> refreshEnvironments() => _refreshApplication();
+
+  /// Asks the Environments tab to open its panel for a new environment. It is asked again until it has, as the tab may
+  /// not be shown yet.
+  final newEnvironmentWanted = ValueNotifier<bool>(false);
+
+  /// Gives [env] the name [name], unless that is null, and when [changePolicy] is set the policy [policyId], none when
+  /// that is null. What isn't changed isn't sent, so it stays as it is. Errors are left to the caller, which shows them.
+  Future<void> updateEnv(Environment env, {String? name, bool changePolicy = false, String? policyId}) async {
+    final update = UpdateEnvironmentV2(
+        version: env.version,
+        id: env.id,
+        name: name,
+        policyId: changePolicy ? policyId : null,
+        removePolicy: changePolicy && policyId == null ? true : null);
+    await _environmentServiceApi.updateEnvironmentOnApplication(applicationId!, update);
+    await _refreshApplication();
   }
 
-  Future<void> createEnv(String name, bool isProduction) async {
+  /// Creates an environment with the policy [policyId], none when that is null. Errors are left to the caller.
+  Future<Environment> createEnv(String name, String? policyId) async {
     final toUpdate = environmentsList
         .firstWhereOrNull((env) => env.priorEnvironmentId == null);
     final env = await _environmentServiceApi.createEnvironmentOnApplication(
@@ -396,7 +420,7 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
         CreateEnvironment(
           name: name,
           description: name,
-          production: isProduction,
+          policyId: policyId,
         ));
     if (toUpdate != null) {
       toUpdate.priorEnvironmentId = env.id;
@@ -404,9 +428,8 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
     environmentsList.add(env);
     _mrClient.streamValley.triggerRocket();
 //    updateEnvs(applicationId, environmentsList);
-    // ignore: unawaited_futures
-    _mrClient.streamValley
-        .getCurrentApplicationEnvironments()
-        .then((envs) => _environmentBS.add(envs));
+    final envs = await _mrClient.streamValley.getCurrentApplicationEnvironments();
+    if (!_environmentBS.isClosed) _environmentBS.add(envs);
+    return env;
   }
 }

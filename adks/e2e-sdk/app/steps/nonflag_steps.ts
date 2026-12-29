@@ -98,3 +98,31 @@ When(/^I (retire|unretire) the feature flag$/, async function (status) {
   fValue.locked = false;
   await this.updateFeature(fValue);
 });
+
+// as the current user, who may or may not be allowed to
+Then(/^I (can|cannot) (set|retire|unretire) the feature flag(?: to (on|off))? with my permissions$/,
+  async function (can: string, action: string, value: string | undefined) {
+  const world = this as SdkWorld;
+  const before = await world.getFeatureValue();
+  const fValue = await world.getFeatureValue();
+  if (action === 'set') {
+    fValue.value = value === 'on';
+  } else {
+    fValue.retired = action === 'retire';
+    // otherwise there is nothing to allow or refuse
+    expect(before.retired, `it is already as ${action} would make it`).to.not.eq(fValue.retired);
+  }
+
+  let status = 200;
+  try {
+    await world.updateFeature(fValue);
+  } catch (e) {
+    if (!e.response) throw e;
+    status = e.response.status;
+  }
+
+  expect(status).to.eq(can === 'can' ? 200 : 403);
+  const after = await world.getFeatureValue();
+  const expected = can === 'can' ? fValue : before;
+  expect([after.value, after.retired]).to.deep.eq([expected.value, expected.retired]);
+});

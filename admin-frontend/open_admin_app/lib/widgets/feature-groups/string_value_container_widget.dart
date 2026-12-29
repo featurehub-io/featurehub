@@ -40,17 +40,8 @@ class EditFeatureGroupStringValueContainerState
           enabled: !widget.feature.locked&& widget.editable,
           controller: tec,
           decoration: InputDecoration(
-              border: const OutlineInputBorder(),
               contentPadding:
                   const EdgeInsets.only(left: 4.0, right: 4.0, bottom: 8.0),
-              enabledBorder: OutlineInputBorder(
-                  borderSide: BorderSide(
-                color: Theme.of(context).colorScheme.primary,
-              )),
-              disabledBorder: const OutlineInputBorder(
-                  borderSide: BorderSide(
-                color: Colors.grey,
-              )),
               hintText: widget.editable
                   ? !widget.feature.locked? 'Enter string value'
                       : 'Unlock to edit'

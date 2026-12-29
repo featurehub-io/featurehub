@@ -1,5 +1,5 @@
-import 'package:advanced_datatable/advanced_datatable_source.dart';
-import 'package:advanced_datatable/datatable.dart';
+import 'dart:async';
+
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,9 +12,11 @@ import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/common/decorations/fh_page_divider.dart';
 import 'package:open_admin_app/widgets/common/fh_delete_thing.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
+import 'package:open_admin_app/widgets/common/fh_remote_table.dart';
 import 'package:open_admin_app/widgets/portfolio_strategies/portfolio_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_never_matches_icon.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 
 class PortfolioStrategyList extends StatefulWidget {
   const PortfolioStrategyList({super.key});
@@ -24,10 +26,6 @@ class PortfolioStrategyList extends StatefulWidget {
 }
 
 class PortfolioStrategyListState extends State<PortfolioStrategyList> {
-  var sortIndex = 0;
-  var sortAsc = true;
-  var rowsPerPage = AdvancedPaginatedDataTable.defaultRowsPerPage;
-
   late PortfolioStrategyDataTableSource source;
   late PortfolioStrategyBloc bloc;
 
@@ -36,6 +34,12 @@ class PortfolioStrategyListState extends State<PortfolioStrategyList> {
     super.initState();
     bloc = BlocProvider.of<PortfolioStrategyBloc>(context);
     source = PortfolioStrategyDataTableSource(bloc, context);
+  }
+
+  @override
+  void dispose() {
+    source.dispose();
+    super.dispose();
   }
 
   @override
@@ -105,19 +109,12 @@ class PortfolioStrategyListState extends State<PortfolioStrategyList> {
                         )),
                     const SizedBox(height: 16.0),
                     SelectionArea(
-                      child: AdvancedPaginatedDataTable(
-                        showCheckboxColumn: false,
-                        addEmptyRows: false,
-                        sortAscending: sortAsc,
-                        sortColumnIndex: sortIndex,
-                        customTableFooter: (source, offset) {
-                          return const Text('');
-                        },
-                        showHorizontalScrollbarAlways: false,
+                      child: FHRemoteTable(
+                        availableRowsPerPage: const [10, 20, 50, 100],
                         columns: [
                           DataColumn(
                               label: Text(l10n.columnStrategyName),
-                              onSort: setSort),
+                              onSort: source.sort),
                           DataColumn(
                             label: Text(l10n.columnDateCreated),
                           ),
@@ -152,55 +149,50 @@ class PortfolioStrategyListState extends State<PortfolioStrategyList> {
       ],
     );
   }
-
-  void setSort(int i, bool asc) => setState(() {
-        sortIndex = i;
-        sortAsc = asc;
-      });
 }
 
 class PortfolioStrategyDataTableSource
-    extends AdvancedDataTableSource<ListPortfolioRolloutStrategyItem> {
+    extends RemoteTableSource<ListPortfolioRolloutStrategyItem> {
   String lastSearchTerm = '';
   final PortfolioStrategyBloc bloc;
   final BuildContext context;
+  late final StreamSubscription<String?> _changed;
 
   PortfolioStrategyDataTableSource(this.bloc, this.context) {
-    bloc.mrClient.streamValley.currentPortfolioIdStream.listen((value) {
-      setNextView();
+    _changed = bloc.mrClient.streamValley.currentPortfolioIdStream.listen((value) {
+      reload();
     });
   }
 
   @override
-  bool get isRowCountApproximate => false;
-
-  @override
-  int get selectedRowCount => 0;
+  void dispose() {
+    _changed.cancel();
+    super.dispose();
+  }
 
   void filterServerSide(String filterQuery) {
     lastSearchTerm = filterQuery.toLowerCase().trim();
-    setNextView();
+    reload();
   }
 
   @override
-  Future<RemoteDataSourceDetails<ListPortfolioRolloutStrategyItem>> getNextPage(
-      NextPageRequest pageRequest) async {
+  Future<RemoteTablePage<ListPortfolioRolloutStrategyItem>> fetchPage() async {
     final data = await bloc.getStrategiesData(
         lastSearchTerm.isNotEmpty ? lastSearchTerm : null,
-        (pageRequest.sortAscending ?? true) == true
+        sortAscending
             ? SortOrder.ASC
-            : SortOrder.DESC);
+            : SortOrder.DESC,
+        page: firstRowIndex ~/ rowsPerPage,
+        pageSize: rowsPerPage);
     List<ListPortfolioRolloutStrategyItem> rs = data.items;
-    return RemoteDataSourceDetails(
+    return RemoteTablePage(
       data.max,
       rs,
-      filteredRows: null,
     );
   }
 
   @override
-  DataRow getRow(int index) {
-    final strategy = lastDetails!.rows[index];
+  DataRow buildRow(int index, ListPortfolioRolloutStrategyItem strategy) {
     final l10n = AppLocalizations.of(context)!;
     final usage = strategy.usage ?? [];
     final appCount = usage.map((e) => e.appId).toSet().length;
@@ -251,31 +243,40 @@ class PortfolioStrategyDataTableSource
                                   })
                             }),
                     if (canDelete)
-                    FHIconButton(
+                    FHBusyIconButton(
                         tooltip: AppLocalizations.of(context)!.deleteNamed(strategy.strategy.name),
                       icon: const Icon(Icons.delete),
-                      onPressed: () =>
-                          bloc.mrClient.addOverlay((BuildContext context) {
-                        return FHDeleteThingWarningWidget(
-                          thing:
-                              "Portfolio strategy '${strategy.strategy.name}'",
-                          content: l10n.portfolioStrategyDeleteContent,
-                          bloc: bloc.mrClient,
-                          deleteSelected: () async {
-                            try {
-                              await bloc.deleteStrategy(strategy.strategy.id);
-                              setNextView();
-                              bloc.mrClient.addSnackbar(Text(
-                                  l10n.portfolioStrategyDeleted(
-                                      strategy.strategy.name)));
-                              return true;
-                            } catch (e, s) {
-                              await bloc.mrClient.dialogError(e, s);
-                              return false;
-                            }
-                          },
-                        );
-                      }),
+                      onPressed: () async {
+                        final impact =
+                            await RolloutImpactChecker(bloc.mrClient.apiClient)
+                                .deletingPortfolioStrategy(bloc.portfolioId!, strategy.strategy.id);
+                        // they have gone to another page meanwhile
+                        if (!context.mounted) return;
+                        bloc.mrClient.addOverlay((BuildContext context) {
+                          return FHDeleteThingWarningWidget(
+                            thing:
+                                l10n.portfolioStrategyThingLabel(strategy.strategy.name),
+                            content: l10n.portfolioStrategyDeleteContent,
+                            bloc: bloc.mrClient,
+                            warning: impact.needsWarning
+                                ? RolloutImpactNotice(impact, of: RolloutImpactOf.portfolioStrategy)
+                                : null,
+                            deleteSelected: () async {
+                              try {
+                                await bloc.deleteStrategy(strategy.strategy.id);
+                                reload();
+                                bloc.mrClient.addSnackbar(Text(
+                                    l10n.portfolioStrategyDeleted(
+                                        strategy.strategy.name)));
+                                return true;
+                              } catch (e, s) {
+                                await bloc.mrClient.dialogError(e, s);
+                                return false;
+                              }
+                            },
+                          );
+                        });
+                      },
                     ),
                   ]);
                 }),

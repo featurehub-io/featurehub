@@ -23,6 +23,7 @@ import io.featurehub.mr.model.FeatureValueType
 import io.featurehub.mr.model.PortfolioRolloutStrategy
 import io.featurehub.mr.model.RolloutStrategy
 import io.featurehub.mr.model.RolloutStrategyInstance
+import io.featurehub.mr.model.SortOrder
 import io.featurehub.mr.model.UpdatePortfolioRolloutStrategy
 import spock.lang.Unroll
 
@@ -105,6 +106,28 @@ class PortfolioStrategiesSpec extends Base3Spec {
   static RolloutStrategyAttribute rule(List<String> patterns, String id = 'ling') {
     new RolloutStrategyAttribute().id(id).type(RolloutStrategyFieldType.STRING).fieldName('city')
       .conditional(RolloutStrategyAttributeConditional.REGEX).values(patterns)
+  }
+
+  def "portfolio strategies are listed a page at a time, with how many there are in all"() {
+    given: "5 strategies, and one the search doesn't find"
+      def prefix = ranName()
+      def names = (1..5).collect { "$prefix-tofu-$it".toString() }
+      (names.reverse() + ["$prefix-uni".toString()]).each {
+        portfolioRolloutStrategySqlApi.createStrategy(portfolio.id,
+          new CreatePortfolioRolloutStrategy().name(it), superPerson.id.id, Opts.empty())
+      }
+    when:
+      def pages = (0..3).collect {
+        portfolioRolloutStrategySqlApi.listStrategies(portfolio.id, it, 2, "$prefix-tofu", false, SortOrder.ASC, Opts.empty())
+      }
+    then:
+      pages*.max == [5, 5, 5, 5]
+      pages*.page == [0, 1, 2, 3]
+      pages.collect { it.items*.strategy*.name } == [names[0..1], names[2..3], [names[4]], []]
+    when: "the order is turned round"
+      def last = portfolioRolloutStrategySqlApi.listStrategies(portfolio.id, 0, 2, "$prefix-tofu", false, SortOrder.DESC, Opts.empty())
+    then:
+      last.items*.strategy*.name == [names[4], names[3]]
   }
 
   @Unroll

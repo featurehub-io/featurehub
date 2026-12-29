@@ -1,6 +1,7 @@
 package io.featurehub.edge.stats
 
 import io.featurehub.edge.KeyParts
+import io.featurehub.sse.stats.model.EdgeApiKeyType
 import io.featurehub.sse.stats.model.EdgeHitResultType
 import io.featurehub.sse.stats.model.EdgeHitSourceType
 import io.featurehub.sse.stats.model.EdgeStatsBundle
@@ -44,6 +45,33 @@ class StatsCollectionOrchestratorSpec extends Specification {
         bundle.apiKeys.size() == 1
       })
       result
+  }
+
+  def "a service account's client-evaluated and server-evaluated keys are reported separately for the same environment"() {
+    given: "one service account's two keys for one environment"
+      def pub = Mock(StatPublisher)
+      def orch = new StatsCollectionOrchestrator(pub)
+      def environmentId = UUID.randomUUID()
+      def serviceAccountId = UUID.randomUUID()
+      def clientKey = new KeyParts("cache1", environmentId, "kwong-pastry*isaan")
+      clientKey.serviceKeyId = serviceAccountId
+      def serverKey = new KeyParts("cache1", environmentId, "kwong-pastry-isaan")
+      serverKey.serviceKeyId = serviceAccountId
+    and: "two hits on the client-evaluated key and one on the server-evaluated key"
+      def handler = new StatEventHandler(orch)
+      [clientKey, clientKey, serverKey].each {
+        handler.onEvent(Stat.@Companion.create(it, EdgeHitResultType.SUCCESS, EdgeHitSourceType.POLL), 1, false)
+      }
+    and:
+      EdgeStatsBundle published = null
+    when:
+      orch.squashAndPublish(handler.ejectData())
+    then: "one bundle has an entry for each key, with its own count"
+      1 * pub.publish('cache1', _) >> { String cacheName, EdgeStatsBundle bundle -> published = bundle }
+      published.apiKeys.size() == 2
+      published.apiKeys.every { it.environmentId == environmentId && it.serviceKeyId == serviceAccountId.toString() }
+      published.apiKeys.collectEntries { [it.keyType, it.counters*.count] } ==
+        [(EdgeApiKeyType.CLIENT): [2L], (EdgeApiKeyType.SERVER): [1L]]
   }
 
   def "a failed publish is caught and doesn't bubble up"() {

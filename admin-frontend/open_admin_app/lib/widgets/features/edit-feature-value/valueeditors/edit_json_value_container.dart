@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/common/fh_json_editor.dart';
@@ -33,7 +34,7 @@ class EditJsonValueContainerState
   void didChangeDependencies() {
     super.didChangeDependencies();
     final valueSource =
-        resolveValue(widget.strBloc.featureValue.valueJson);
+        resolveValue(widget.strBloc.currentFeatureValue.valueJson);
     if (valueSource != null) {
       try {
         tec.text = const JsonEncoder.withIndent('  ')
@@ -55,9 +56,7 @@ class EditJsonValueContainerState
           width: 1.0,
           color: Theme.of(context).colorScheme.primary,
         ),
-        borderRadius: const BorderRadius.all(
-          Radius.circular(6.0),
-        ),
+        borderRadius: FHRadius.small,
       );
     }
 
@@ -67,9 +66,8 @@ class EditJsonValueContainerState
         canRequestFocus: false,
         mouseCursor: SystemMouseCursors.click,
         customBorder: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(6.0)),
+          borderRadius: FHRadius.small,
         ),
-        hoverColor: Colors.black12,
         onTap: () => _viewJsonEditor(context, widget.canEdit),
         child: Container(
             padding: const EdgeInsets.all(4.0),

@@ -68,23 +68,6 @@ String condenseJson(String initialJson) {
       .replaceAll(': ', ':');
 }
 
-extension RoleTypeExtensions on RoleType {
-  String humanReadable() {
-    switch (this) {
-      case RoleType.CHANGE_VALUE:
-        return 'Change value';
-      case RoleType.UNLOCK:
-        return 'Unlock';
-      case RoleType.LOCK:
-        return 'Lock';
-      case RoleType.READ:
-        return 'Read';
-      case RoleType.EXTENDED_DATA:
-        return 'Read Extended Data';
-    }
-  }
-}
-
 String parsePermissions(dynamic json) {
   if (json == 'TOGGLE_ENABLED') {
     return 'Change value';
@@ -159,4 +142,6 @@ class Debouncer {
     }
     _timer = Timer(Duration(milliseconds: milliseconds), action);
   }
+
+  void cancel() => _timer?.cancel();
 }

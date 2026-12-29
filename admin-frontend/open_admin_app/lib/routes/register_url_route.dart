@@ -7,6 +7,8 @@ import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/user/register/register_url_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
 import 'package:open_admin_app/utils/password_strength.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class RegisterURLRoute extends StatefulWidget {
   final String token;
@@ -94,6 +96,7 @@ class RegisterURLState extends State<RegisterURLRoute> {
             decoration: InputDecoration(labelText: l10n.emailLabel),
             initialValue: bloc.person!.email,
           ),
+          const SizedBox(height: FHSpace.medium),
           TextFormField(
             controller: _name,
             autofocus: true,
@@ -101,6 +104,7 @@ class RegisterURLState extends State<RegisterURLRoute> {
             textInputAction: TextInputAction.next,
             validator: (v) => v?.isEmpty == false ? null : l10n.nameRequired,
           ),
+          const SizedBox(height: FHSpace.medium),
           TextFormField(
               controller: _pw1,
               obscureText: true,
@@ -188,11 +192,12 @@ class RegisterURLState extends State<RegisterURLRoute> {
       // zxcvbn scores 0 to 4: 4 is as strong as it gets
       state = l10n.passwordStrengthStrong;
     }
-    Color stateColor =
-        score < _passwordScoreThreshold ? Colors.red : Colors.green;
+    Color stateColor = score < _passwordScoreThreshold
+        ? Theme.of(context).colorScheme.error
+        : FHColors.of(context).success;
 
     if (score == 1) {
-      stateColor = Colors.orange;
+      stateColor = FHColors.of(context).warning;
     }
 
     final stateText = Text(state, style: TextStyle(color: stateColor));

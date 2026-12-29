@@ -88,6 +88,21 @@ class ScimGroupResourceSpec extends Specification {
       'urn:ietf:params:scim:schemas:core:2.0:Group:members.value' | null || true
   }
 
+  def "excluding members.display leaves each member's display name out, and keeps the members"() {
+    given:
+      def group = bakers()
+      groups.get(group.id, true) >> group
+      groups.find(null, 1, 100, true) >> new ScimGroups(1, [group])
+    when:
+      def one = json(resource.getGroup(group.id.toString(), null, excluded, sc))
+      def found = json(resource.findGroups(null, null, null, null, excluded, sc))
+    then:
+      one.members == [[value: LING.toString(), type: 'User', '$ref': "${BASE}/Users/${LING}".toString()]]
+      found.Resources[0].members == one.members
+    where:
+      excluded << ['members.display', 'externalId,urn:ietf:params:scim:schemas:core:2.0:Group:members.display']
+  }
+
   def "groups are found by displayName or externalId, without members when the identity provider asks"() {
     when:
       def response = resource.findGroups('displayName eq "Kwong Pastry Bakers"', null, '500', null, 'members', sc)

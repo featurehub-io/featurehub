@@ -34,15 +34,16 @@ class FHScaffoldWidget extends StatefulWidget {
 }
 
 class _FHScaffoldWidgetState extends State<FHScaffoldWidget> {
-  final GlobalKey<_FHScaffoldWidgetState> scaffold =
-      GlobalKey<_FHScaffoldWidgetState>();
+  /// the page is put in a different place when there is little room for it: this moves it there as it is, rather than
+  /// starting it again without anything that hadn't been saved
+  final _body = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
     return _InternalFHScaffoldWidgetWidgetState(
       scrollAtWidth: widget.scrollAtWidth,
       bodyMainAxisAlignment: widget.bodyMainAxisAlignment,
-      child: widget.body,
+      child: KeyedSubtree(key: _body, child: widget.body),
     );
   }
 }
@@ -72,7 +73,6 @@ class _InternalFHScaffoldWidgetWidgetState extends StatelessWidget {
               builder: (BuildContext context, AsyncSnapshot<Widget?> snapshot) {
                 if (snapshot.hasData) {
                   final snackBar = SnackBar(
-                    backgroundColor: Colors.orange,
                     content: snapshot.data!,
                   );
                   // make async as calls another build

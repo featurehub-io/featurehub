@@ -6,6 +6,7 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/ga_id.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/config/route_names.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/apps/app_delete_dialog_widget.dart';
 import 'package:open_admin_app/widgets/apps/app_update_dialog_widget.dart';
 import 'package:open_admin_app/widgets/apps/apps_bloc.dart';
@@ -17,6 +18,7 @@ import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class AppsRoute extends StatefulWidget {
   final bool createApp;
@@ -216,7 +218,7 @@ class _ApplicationCard extends StatelessWidget {
       child: Card(
         child: InkWell(
           mouseCursor: SystemMouseCursors.click,
-          borderRadius: BorderRadius.circular(8.0),
+          borderRadius: FHRadius.small,
           onTap: () {
             bloc.mrClient.setCurrentAid(application.id);
             ManagementRepositoryClientBloc.router.navigateTo(
@@ -250,7 +252,7 @@ class _ApplicationCard extends StatelessWidget {
                                     .copyWith(
                                         color: Theme.of(context).brightness ==
                                                 Brightness.light
-                                            ? Theme.of(context).primaryColor
+                                            ? Theme.of(context).colorScheme.primary
                                             : null)),
                             const SizedBox(height: 4.0),
                             Text(application.description ?? '',
@@ -307,15 +309,20 @@ class _AppTotals extends StatelessWidget {
           if (application.environments.isNotEmpty == true)
             _NumberAndIcon(
               tooltipText: AppLocalizations.of(context)!.environments,
+              readOutAs: AppLocalizations.of(context)!
+                  .environmentCount(application.environments.length),
               text: application.environments.length.toString(),
-              icon: const Icon(Icons.list,
-                  size: 16.0, color: Colors.deepPurpleAccent),
+              icon: Icon(Icons.list,
+                  size: 16.0, color: Theme.of(context).colorScheme.primary),
             ),
           if (application.features.isNotEmpty == true)
             _NumberAndIcon(
               tooltipText: AppLocalizations.of(context)!.featureFlags,
+              readOutAs: AppLocalizations.of(context)!
+                  .featureCount(application.features.length),
               text: application.features.length.toString(),
-              icon: const Icon(Icons.flag, size: 16.0, color: Colors.green),
+              icon: Icon(Icons.flag,
+                  size: 16.0, color: FHColors.of(context).success),
             ),
         ],
       ),
@@ -326,11 +333,15 @@ class _AppTotals extends StatelessWidget {
 class _NumberAndIcon extends StatelessWidget {
   final String tooltipText;
   final String text;
+
+  /// what a screen reader says for the number, as part of the tile: "3 environments"
+  final String readOutAs;
   final Icon icon;
 
   const _NumberAndIcon({
     required this.text,
     required this.tooltipText,
+    required this.readOutAs,
     required this.icon,
   });
 
@@ -338,10 +349,14 @@ class _NumberAndIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     return Tooltip(
       message: tooltipText,
+      // it would be read out before the application's name, away from its number
+      excludeFromSemantics: true,
       child: Column(
         children: [
           _NumberContainer(
-            child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+            child: Text(text,
+                semanticsLabel: readOutAs,
+                style: Theme.of(context).textTheme.titleMedium),
           ),
           const SizedBox(height: 2.0),
           icon,
@@ -361,8 +376,8 @@ class _NumberContainer extends StatelessWidget {
     return Container(
         padding: const EdgeInsets.symmetric(vertical: 4.0, horizontal: 16.0),
         decoration: BoxDecoration(
-          borderRadius: const BorderRadius.all(Radius.circular(12.0)),
-          color: Theme.of(context).cardColor,
+          borderRadius: FHRadius.medium,
+          color: Theme.of(context).colorScheme.surface,
         ),
         child: child);
   }

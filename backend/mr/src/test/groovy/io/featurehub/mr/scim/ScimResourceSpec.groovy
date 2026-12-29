@@ -255,6 +255,8 @@ class ScimResourceSpec extends Specification {
       '{"displayName": "Chago"}'                                 || 400
       '{"userName": "a@b.example", "x": "' + ('x' * 70000) + '"}' || 413
       '{"userName": "a@b.example", "active": "sometimes"}'       || 400
+      // two JSON values, not one object: the second isn't quietly dropped
+      '{"userName": "a@b.example"} {"active": false}'            || 400
   }
 
   // ---- replacing and patching

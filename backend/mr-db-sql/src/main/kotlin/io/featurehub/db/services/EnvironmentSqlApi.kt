@@ -1,6 +1,7 @@
 package io.featurehub.db.services
 
 import io.ebean.Database
+import io.ebean.PersistenceContextScope
 import io.ebean.annotation.Transactional
 import io.ebean.annotation.TxType
 import io.featurehub.dacha.model.PublishAction
@@ -13,6 +14,7 @@ import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.*
 import io.featurehub.mr.model.RoleType
 import jakarta.inject.Inject
+import jakarta.persistence.OptimisticLockException
 import jakarta.inject.Singleton
 import org.slf4j.LoggerFactory
 import java.time.Instant
@@ -85,6 +87,15 @@ class EnvironmentSqlApi @Inject constructor(
     return env != null
   }
 
+  /**
+   * Only the environments of portfolios the person is in a group of. The groups are matched in a subquery, as joining to
+   * them makes the query a `select distinct`, which Oracle refuses for one that reads a CLOB (the environment's infos).
+   */
+  private fun QDbEnvironment.inPortfoliosOf(personId: UUID): QDbEnvironment =
+    parentApplication.portfolio.id.`in`(
+      QDbGroup().select(QDbGroup.Alias.owningPortfolio.id).whenArchived.isNull.groupMembers.person.id.eq(personId).query()
+    )
+
   override fun get(id: UUID, opts: Opts?, current: Person?): Environment? {
     Conversions.nonNullEnvironmentId(id)
     Conversions.nonNullPerson(current)
@@ -92,8 +103,7 @@ class EnvironmentSqlApi @Inject constructor(
     if (currentPerson != null) {
       var env = QDbEnvironment().id.eq(id)
       if (convertUtils.personIsNotSuperAdmin(currentPerson)) {
-        env = env.parentApplication.portfolio.groups.whenArchived.isNull
-          .parentApplication.portfolio.groups.groupMembers.person.id.eq(currentPerson.id)
+        env = env.inPortfoliosOf(currentPerson.id)
       }
       if (opts!!.contains(FillOpts.ServiceAccounts)) {
         env = env.serviceAccountEnvironments.fetch()
@@ -109,9 +119,16 @@ class EnvironmentSqlApi @Inject constructor(
     return null
   }
 
-  override fun update(application: UUID, env: UpdateEnvironmentV2, opts: Opts): Environment? {
+  @Throws(OptimisticLockingException::class)
+  override fun update(application: UUID, env: UpdateEnvironmentV2, opts: Opts, updatedBy: Person?): Environment? {
     val environment =
       QDbEnvironment().parentApplication.id.eq(application).id.eq(env.id).whenArchived.isNull.findOne() ?: return null
+
+    // the save checks the version it reads here, so only this catches a change made since the client read it: one
+    // that, say, sends the policy it saw would otherwise put back one someone has changed since
+    if (environment.version != env.version) {
+      throw OptimisticLockingException()
+    }
 
     if (env.name != null) {
       dupeEnvironmentNameCheck(env.name!!, environment)
@@ -127,9 +144,7 @@ class EnvironmentSqlApi @Inject constructor(
       environment.description = env.description
     }
 
-    if (env.production != null) {
-      environment.isProductionEnvironment = java.lang.Boolean.TRUE == env.production
-    }
+    val policyChange = applyPolicy(environment, env.policyId, env.removePolicy, env.production, updatedBy)
 
     if (env.environmentInfo != null) {
       environment.userEnvironmentInfo =
@@ -140,7 +155,7 @@ class EnvironmentSqlApi @Inject constructor(
       updateWebhookEnvironmentInfo(webhookEnvironmentInfo, environment)
     }
 
-    update(environment)
+    update(environment, policyChange)
 
     return convertUtils.toEnvironment(environment, opts)
   }
@@ -150,7 +165,7 @@ class EnvironmentSqlApi @Inject constructor(
     EnvironmentApi.DuplicateEnvironmentException::class,
     EnvironmentApi.InvalidEnvironmentChangeException::class
   )
-  override fun update(envId: UUID, env: Environment, opts: Opts): Environment? {
+  override fun update(envId: UUID, env: Environment, opts: Opts, updatedBy: Person?): Environment? {
     val environment = convertUtils.byEnvironment(envId) ?: return null
 
     if (environment.version != env.version) {
@@ -160,15 +175,14 @@ class EnvironmentSqlApi @Inject constructor(
     dupeEnvironmentNameCheck(env.name, environment)
     circularPriorEnvironmentCheck(env.priorEnvironmentId, environment)
     environment.description = env.description
-    if (env.production != null) {
-      environment.isProductionEnvironment = java.lang.Boolean.TRUE == env.production
-    }
-    update(environment)
+    // clients of this (deprecated) update send back the environment they read, policy and all, so its policy is
+    // ignored: production works as it always has. The other updates set the policy.
+    update(environment, applyPolicy(environment, null, false, env.production, updatedBy))
 
     return convertUtils.toEnvironment(environment, opts)
   }
 
-  override fun updateEnvironment(eid: UUID, env: UpdateEnvironment, opts: Opts): Environment? {
+  override fun updateEnvironment(eid: UUID, env: UpdateEnvironment, opts: Opts, updatedBy: Person?): Environment? {
     val environment = convertUtils.byEnvironment(eid) ?: return null
 
     if (environment.version != env.version) {
@@ -194,9 +208,7 @@ class EnvironmentSqlApi @Inject constructor(
       environment.description = env.description
     }
 
-    if (env.production != null) {
-      environment.isProductionEnvironment = java.lang.Boolean.TRUE == env.production
-    }
+    val policyChange = applyPolicy(environment, env.policyId, env.removePolicy, env.production, updatedBy)
 
     if (env.environmentInfo != null) {
       environment.userEnvironmentInfo =
@@ -207,9 +219,35 @@ class EnvironmentSqlApi @Inject constructor(
       updateWebhookEnvironmentInfo(webhookEnvironmentInfo, environment)
     }
 
-    update(environment)
+    update(environment, policyChange)
 
     return convertUtils.toEnvironment(environment, opts)
+  }
+
+  /**
+   * A policy sent is the environment's, and the rest is then ignored. Otherwise `removePolicy` takes off the one it has,
+   * and `production` is ignored. Otherwise `production` true gives it the portfolio's original production policy unless
+   * its policy already makes it a production one, and false takes off a policy that does.
+   *
+   * @return which of them was sent, for saving the environment
+   */
+  @Throws(EnvironmentPolicyApi.PolicyNotInPortfolioException::class)
+  private fun applyPolicy(
+    environment: DbEnvironment, policyId: UUID?, removePolicy: Boolean?, production: Boolean?, updatedBy: Person?
+  ): EnvironmentPolicies.Change {
+    val portfolio = environment.parentApplication.portfolio
+
+    if (policyId != null || removePolicy == true) {
+      EnvironmentPolicies.setPolicy(environment, portfolio, policyId)
+      return EnvironmentPolicies.Change.POLICY
+    }
+
+    if (production != null) {
+      EnvironmentPolicies.setProduction(environment, portfolio, production, convertUtils.byPerson(updatedBy))
+      return if (production) EnvironmentPolicies.Change.PRODUCTION else EnvironmentPolicies.Change.NOT_PRODUCTION
+    }
+
+    return EnvironmentPolicies.Change.NONE
   }
 
   private fun updateWebhookEnvironmentInfo(webhookEnvironmentInfo: Map<String,String>, environment: DbEnvironment) {
@@ -219,7 +257,7 @@ class EnvironmentSqlApi @Inject constructor(
     val updatedWebhookEnvironmentInfo = (dbWebhookEnvironmentInfo +
       webhookEncryptionService.keepUnchangedSecrets(dbWebhookEnvironmentInfo, webhookEnvironmentInfo)).toMutableMap()
     val deleted = webhookEnvironmentInfo.filter { it.key.endsWith(".deleted") }
-      .map { it.key.replace(".deleted", "") }
+      .map { it.key.removeSuffix(".deleted") } // only the last one, as a header's own name can contain it
 
     deleted.forEach { deletedKey ->
       updatedWebhookEnvironmentInfo.remove(deletedKey)
@@ -382,47 +420,79 @@ class EnvironmentSqlApi @Inject constructor(
       .userEnvironmentInfo(env.environmentInfo?.filter { !it.key.startsWith("mgmt.") }
         ?.toMap())  // prevent mgmt prefixes being used
       .parentApplication(application)
-      .productionEnvironment(java.lang.Boolean.TRUE == env.production)
       .build()
-    val createdEnvironment = update(newEnv)
-    discoverMissingBooleanApplicationFeaturesForThisEnvironment(createdEnvironment, dbPerson)
-    return convertUtils.toEnvironment(createdEnvironment, Opts.empty())
+
+    // its policy first, as that decides how its features' values start
+    val policyChange = if (env.policyId != null) {
+      EnvironmentPolicies.setPolicy(newEnv, application.portfolio, env.policyId)
+      EnvironmentPolicies.Change.POLICY
+    } else if (env.production == true) {
+      EnvironmentPolicies.setProduction(newEnv, application.portfolio, true, dbPerson)
+      EnvironmentPolicies.Change.PRODUCTION
+    } else {
+      EnvironmentPolicies.Change.NONE
+    }
+
+    saveNewEnvironment(newEnv, policyChange)
+    var created = newEnv
+    try {
+      createFeatureValuesForThisEnvironment(newEnv, dbPerson)
+    } finally {
+      // it may have been changed since it was saved (given a policy, say), which this one doesn't have all of
+      created = asStored(newEnv)
+      // once, with all of its values: a message for each feature would be thousands in a large application. It is
+      // saved whether or not they could be made, so it is published either way
+      cacheSource.updateEnvironment(created, PublishAction.UPDATE)
+    }
+    return convertUtils.toEnvironment(created, Opts.empty())
   }
 
-  private fun discoverMissingBooleanApplicationFeaturesForThisEnvironment(
+  /** the environment read again, never the copy a surrounding transaction already has */
+  private fun asStored(env: DbEnvironment): DbEnvironment =
+    QDbEnvironment().id.eq(env.id).setPersistenceContextScope(PersistenceContextScope.QUERY).findOne() ?: env
+
+  /**
+   * Every feature of the application, whatever its type, starts with a value in a new environment. Each gets a history
+   * entry, but no webhook. They are published with the environment, by the caller.
+   */
+  @Transactional(type = TxType.REQUIRES_NEW)
+  private fun createFeatureValuesForThisEnvironment(
     createdEnvironment: DbEnvironment,
     whoCreated: DbPerson
-  ) {
+  ): List<DbFeatureValue> {
+    // the environment was committed, and its policy let go, before this: a change to it since is seen here
+    EnvironmentPolicies.lockForNewValues(createdEnvironment)
 
-    for (nf in saveAllFeatures(createdEnvironment, whoCreated)) {
-      cacheSource.publishFeatureChange(nf)
-    }
-  }
-
-  @Transactional(type = TxType.REQUIRES_NEW)
-  private fun saveAllFeatures(createdEnvironment: DbEnvironment,
-                              whoCreated: DbPerson): List<DbFeatureValue> {
-    val newFeatures =
-      QDbApplicationFeature().whenArchived.isNull.parentApplication.eq(createdEnvironment.parentApplication).valueType.eq(
-        FeatureValueType.BOOLEAN
-      ).findList()
-        .map { af ->
-          val fv = DbFeatureValue(whoCreated, true, af, createdEnvironment, false.toString())
-          internalFeatureApi.saveFeatureValue(fv)
-          fv
-        }
-
-    return newFeatures
+    return internalFeatureApi.createMissingFeatureValues(
+      QDbApplicationFeature().whenArchived.isNull.parentApplication.eq(createdEnvironment.parentApplication).findList(),
+      createdEnvironment, whoCreated)
   }
 
   private fun promotionSortedEnvironments(environments: List<DbEnvironment>?) {
     EnvironmentUtils.sortEnvironments(environments)
   }
 
+  // committed before its values are made, so a feature created meanwhile sees it, and is given a value in it
   @Transactional(type = TxType.REQUIRES_NEW)
-  private fun update(env: DbEnvironment): DbEnvironment {
-    env.markAsDirty()
+  @Throws(EnvironmentPolicyApi.PolicyNotInPortfolioException::class)
+  private fun saveNewEnvironment(env: DbEnvironment, policyChange: EnvironmentPolicies.Change) {
+    EnvironmentPolicies.lockPolicy(env, policyChange)
     env.save()
+  }
+
+  @Transactional(type = TxType.REQUIRES_NEW)
+  @Throws(OptimisticLockingException::class, EnvironmentPolicyApi.PolicyNotInPortfolioException::class)
+  private fun update(env: DbEnvironment, policyChange: EnvironmentPolicies.Change): DbEnvironment {
+    // in this transaction, so a policy changed at the same time and this save take turns
+    EnvironmentPolicies.lockPolicy(env, policyChange)
+    env.markAsDirty()
+    try {
+      env.save()
+    } catch (e: OptimisticLockException) {
+      // saved since it was read, by someone else or by a change to its policy
+      log.debug("environment {} was changed by someone else before it was saved", env.id, e)
+      throw OptimisticLockingException()
+    }
     cacheSource.updateEnvironment(env, PublishAction.UPDATE)
     return env
   }
@@ -455,8 +525,7 @@ class EnvironmentSqlApi @Inject constructor(
           eq = eq.whenArchived.isNull
         }
         if (convertUtils.personIsNotSuperAdmin(currentPerson)) {
-          eq = eq.parentApplication.portfolio.groups.whenArchived.isNull
-            .parentApplication.portfolio.groups.groupMembers.person.id.eq(currentPerson.id)
+          eq = eq.inPortfoliosOf(currentPerson.id)
         }
 
         val environmentList = eq.findList().toMutableList()

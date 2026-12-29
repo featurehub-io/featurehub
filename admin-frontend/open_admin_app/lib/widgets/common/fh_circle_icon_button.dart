@@ -9,14 +9,17 @@ class CircleIconButton extends StatelessWidget {
       {super.key, required this.onTap, required this.icon, this.tooltip});
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final button = ClipOval(
       child: Material(
-        color: Theme.of(context).primaryColorLight, // button color
+        color: scheme.secondaryContainer,
         child: InkWell(
           mouseCursor: SystemMouseCursors.click,
-          splashColor: Theme.of(context).primaryColorDark,
-          onTap: onTap, // inkwell color
-          child: SizedBox(width: 32, height: 32, child: icon),
+          splashColor: scheme.primary.withAlpha(60),
+          onTap: onTap,
+          child: IconTheme.merge(
+              data: IconThemeData(color: scheme.onSecondaryContainer),
+              child: SizedBox(width: 32, height: 32, child: icon)),
         ),
       ),
     );

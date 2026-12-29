@@ -9,6 +9,7 @@ import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 
 import 'webhook_env_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
 
 class TrackingEventPanelListViewWidget extends StatefulWidget {
   final WebhookEnvironmentBloc bloc;
@@ -30,7 +31,10 @@ class TrackingEventPanelListViewWidget extends StatefulWidget {
 class TrackingEventListViewState
     extends State<TrackingEventPanelListViewWidget> {
   static const _pageSize = 20;
-  var _pageKey = 0;
+  // the page to ask for next, counted from 0. It is the same one again if it couldn't be loaded
+  var _nextPage = 0;
+  // changes with each reload, so that answers to what was asked before it are ignored
+  var _load = 0;
   var _isLastPage = false;
   var _isLoading = false;
   Object? _error;
@@ -41,46 +45,56 @@ class TrackingEventListViewState
     super.initState();
 
     _reload();
-
-    super.initState();
-  }
-
-  void _reload() {
-    _items.clear();
-    _pageKey = 0;
-    _fetchPage(_pageKey);
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void didUpdateWidget(TrackingEventPanelListViewWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
 
-    _reload();
+    if (oldWidget.envId != widget.envId ||
+        oldWidget.cloudEventType != widget.cloudEventType ||
+        oldWidget.bloc != widget.bloc) {
+      _reload();
+    }
   }
 
-  Future<void> _fetchPage(int pageKey) async {
+  void _reload() {
+    _load++;
+    _items.clear();
+    _nextPage = 0;
+    _isLastPage = false;
+    _isLoading = false;
+    _fetchNextPage();
+  }
+
+  Future<void> _fetchNextPage() async {
     if (_isLoading) return;
 
-    try {
-      setState(() {
-        _error = null;
-        _isLoading = true;
-      });
+    final load = _load;
+    setState(() {
+      _error = null;
+      _isLoading = true;
+    });
 
+    try {
       final summary = await widget.bloc.fetchTrackSummaryList(
-          widget.envId, widget.cloudEventType, pageKey, _pageSize);
+          widget.envId, widget.cloudEventType, _nextPage, _pageSize);
+      if (!mounted || load != _load) return;
 
       setState(() {
         _isLoading = false;
+        _nextPage++;
         _items.addAll(summary.items);
         _isLastPage = summary.items.length < _pageSize;
       });
     } catch (error) {
+      if (!mounted || load != _load) return;
+
       setState(() {
         _isLoading = false;
         _error = error;
       });
-    } finally {}
+    }
   }
 
   @override
@@ -133,15 +147,10 @@ class TrackingEventListViewState
       child: Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          FHFlatButton(onPressed: () => _fetchPage(_pageKey + 1), title: title),
+          FHFlatButton(onPressed: _fetchNextPage, title: title),
         ],
       ),
     );
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
   }
 }
 
@@ -156,9 +165,9 @@ class TrackEventItemWidget extends StatelessWidget {
     if (event.eventResponses == null) {
       return Card(
           elevation: 4.0,
-          color: Colors.green,
+          color: FHColors.of(context).successContainer,
           shadowColor: Colors.transparent,
-          child: Padding(
+          child: _textIn(FHColors.of(context).onSuccessContainer, Padding(
               padding: const EdgeInsets.all(8.0),
               child: Column(
                 children: [
@@ -169,16 +178,16 @@ class TrackEventItemWidget extends StatelessWidget {
                     ],
                   ),
                 ],
-              )));
+              ))));
     }
 
     final response = event.eventResponses!.first;
     if (_isSuccess(response)) {
       return Card(
           elevation: 4.0,
-          color: Colors.green,
+          color: FHColors.of(context).successContainer,
           shadowColor: Colors.transparent,
-          child: Padding(
+          child: _textIn(FHColors.of(context).onSuccessContainer, Padding(
               padding: const EdgeInsets.all(8.0),
               child: Column(
                 children: [
@@ -190,15 +199,16 @@ class TrackEventItemWidget extends StatelessWidget {
                     ],
                   ),
                 ],
-              )));
+              ))));
     }
 
     final headers = response.headers;
     return Card(
         elevation: 4.0,
-        color: Theme.of(context).snackBarTheme.backgroundColor,
+        color: Theme.of(context).colorScheme.errorContainer,
         shadowColor: Colors.transparent,
-        child: Padding(
+        // every line of it, the headers and the message too, in the colour that goes with its background
+        child: _textIn(Theme.of(context).colorScheme.onErrorContainer, Padding(
             padding: const EdgeInsets.all(8.0),
             child: Column(
               children: [
@@ -208,8 +218,7 @@ class TrackEventItemWidget extends StatelessWidget {
                         l10n.deliveryStatusError(
                             _decodeStatus(response.status, l10n),
                             response.whenReceived.toLocal().toString()),
-                        style:
-                            Theme.of(context).snackBarTheme.contentTextStyle),
+),
                   ],
                 ),
                 if (headers != null)
@@ -232,9 +241,13 @@ class TrackEventItemWidget extends StatelessWidget {
                     ],
                   )
               ],
-            )));
+            ))));
   }
 }
+
+/// [child]'s text, selectable or not, in [colour]
+Widget _textIn(Color colour, Widget child) => DefaultTextStyle.merge(
+    style: TextStyle(color: colour), child: child);
 
 bool _isSuccess(TrackEventResponse event) {
   return (event.status >= 200 && event.status < 300);

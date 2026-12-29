@@ -9,6 +9,7 @@ import io.featurehub.dacha.model.CacheRolloutStrategy
 import io.featurehub.dacha.model.CacheRolloutStrategyAttribute
 import io.featurehub.dacha.model.DachaKeyDetailsResponse
 import io.featurehub.dacha.model.DachaPermissionResponse
+import io.featurehub.db.api.EnvironmentPermissions
 import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbFeatureValue
@@ -86,7 +87,12 @@ class DbDachaSqlApi(private val cacheSourceFeatureGroup: CacheSourceFeatureGroup
 
     // we filter out unwanted features in the
     if (saEnv.serviceAccount.featureFilters.isNotEmpty()) {
-      featureFetch = featureFetch.filters.id.`in`(saEnv.serviceAccount.featureFilters.map { it.id })
+      // in a subquery, as matching them in this one makes it a "select distinct", which Oracle refuses for a query that
+      // reads a CLOB (the metadata)
+      featureFetch = featureFetch.id.`in`(
+        QDbApplicationFeature().select(QDbApplicationFeature.Alias.id)
+          .filters.id.`in`(saEnv.serviceAccount.featureFilters.map { it.id }).query()
+      )
     }
 
     val features = featureFetch.findList()
@@ -214,15 +220,18 @@ class DbDachaSqlApi(private val cacheSourceFeatureGroup: CacheSourceFeatureGroup
       sa.serviceAccount.apiKeyServerEval.eq(serviceAccountKey)
     }.findOne() ?: return null
 
-    val applicationFeature = QDbApplicationFeature()
+    // the key was found in this environment, so the application is known. Joining to its environments makes this a
+    // "select distinct", which Oracle refuses for a query that reads a CLOB (the value and its strategies)
+    val feature = QDbApplicationFeature()
       .select(
         QDbApplicationFeature.Alias.key,
         QDbApplicationFeature.Alias.id,
         QDbApplicationFeature.Alias.valueType,
         QDbApplicationFeature.Alias.parentApplication.id,
       )
-      .parentApplication.environments.id.eq(eId)
+      .parentApplication.id.eq(serviceAccount.environment.parentApplication.id)
       .key.eq(featureKey)
+      .whenArchived.isNull
       .environmentFeatures.fetch(
         QDbFeatureValue.Alias.locked,
         QDbFeatureValue.Alias.version,
@@ -230,9 +239,7 @@ class DbDachaSqlApi(private val cacheSourceFeatureGroup: CacheSourceFeatureGroup
         QDbFeatureValue.Alias.defaultValue,
         QDbFeatureValue.Alias.environment.id
       )
-
-    val feature =
-      applicationFeature.parentApplication.environments.serviceAccountEnvironments.eq(serviceAccount).whenArchived.isNull.findOne() ?: return null
+      .findOne() ?: return null
 
     val foundFeatureValue = feature.environmentFeatures.filter { it.feature.whenArchived == null && !it.retired }.find { it.environment.id == eId }
     val fgStrategies = if (foundFeatureValue != null) cacheSourceFeatureGroup.collectStrategiesFromGroupsForEnvironmentFeature(eId, foundFeatureValue.feature.id) else null
@@ -249,7 +256,7 @@ class DbDachaSqlApi(private val cacheSourceFeatureGroup: CacheSourceFeatureGroup
           .feature(cacheFeature)
           .value(featureValue)
       )
-      .roles(conversions.splitEnvironmentRoles(serviceAccount.permissions))
+      .roles(EnvironmentPermissions.forEdge(conversions.splitEnvironmentRoles(serviceAccount.permissions)))
       .serviceKeyId(serviceAccount.serviceAccount.id)
       .applicationId(feature.parentApplication.id)
       .portfolioId(serviceAccount.environment.parentApplication.portfolio.id)

@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/valueeditors/edit_feature_value_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 
@@ -27,14 +26,12 @@ class EditStringValueContainerState
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final v = resolveValue(widget.strBloc.featureValue.valueString);
+    final v = resolveValue(widget.strBloc.currentFeatureValue.valueString);
     tec.text = (v ?? '').toString();
   }
 
   @override
   Widget build(BuildContext context) {
-    final debouncer = Debouncer(milliseconds: 1000);
-
     return SizedBox(
         height: 36,
         child: FHTestId('feature-value-string', child: TextField(
@@ -42,17 +39,8 @@ class EditStringValueContainerState
           enabled: widget.unlocked && widget.canEdit,
           controller: tec,
           decoration: InputDecoration(
-              border: const OutlineInputBorder(),
               contentPadding:
                   const EdgeInsets.only(left: 4.0, right: 4.0, bottom: 8.0),
-              enabledBorder: OutlineInputBorder(
-                  borderSide: BorderSide(
-                color: Theme.of(context).colorScheme.primary,
-              )),
-              disabledBorder: const OutlineInputBorder(
-                  borderSide: BorderSide(
-                color: Colors.grey,
-              )),
               hintText: widget.groupRolloutStrategy == null
                   ? (widget.canEdit
                       ? (widget.unlocked ? 'Enter string value' : 'Unlock to edit')
@@ -60,9 +48,7 @@ class EditStringValueContainerState
                   : 'not set',
               hintStyle: Theme.of(context).textTheme.bodySmall),
           onChanged: (value) {
-            debouncer.run(() {
-              updateValue(value.isEmpty ? null : tec.text.trim());
-            });
+            updateValue(value.isEmpty ? null : value.trim());
           },
         )));
   }

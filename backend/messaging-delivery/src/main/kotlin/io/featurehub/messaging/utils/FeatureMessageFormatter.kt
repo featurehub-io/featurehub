@@ -11,6 +11,7 @@ import com.google.common.cache.CacheLoader
 import com.google.common.cache.LoadingCache
 import io.featurehub.messaging.model.FeatureMessagingOperation
 import io.featurehub.messaging.model.FeatureMessagingUpdate
+import io.featurehub.messaging.model.MessagingChangeSourceAction
 import io.featurehub.messaging.model.MessagingRolloutStrategy
 import io.featurehub.messaging.model.MessagingStrategyUpdate
 import io.featurehub.messaging.model.StrategyUpdateType
@@ -102,6 +103,10 @@ class FeatureMessageFormatterImpl : FeatureMessageFormatter {
     fmData.applicationStrategiesUpdated?.let { strategiesUpdated("application", it, data, fmData ) }
     fmData.portfolioStrategiesUpdated?.let { strategiesUpdated("portfolio", it, data, fmData ) }
 
+
+    fmData.source?.let { source ->
+      data["source"] = mapper.convertValue(source, ref) + ("stepBack" to (source.action == MessagingChangeSourceAction.STEP_BACK))
+    }
 
     fmData.lockUpdated?.let { locked ->
       data["wasLocked"] = !locked.previous && locked.updated

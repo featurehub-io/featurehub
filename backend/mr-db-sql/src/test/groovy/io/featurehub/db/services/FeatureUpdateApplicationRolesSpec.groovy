@@ -95,14 +95,14 @@ class FeatureUpdateApplicationRolesSpec extends Base3Spec {
       ApplicationRoleType.FEATURE_EDIT   | true
   }
 
-  def "a locked value cannot be created with a role from another application"() {
+  def "a feature's first value cannot be locked with a role from another application"() {
     given:
       lingHas(ApplicationRoleType.FEATURE_CREATE, otherApp)
     when:
       updateAsLing(new FeatureValue().key(key).locked(true).valueString('char-siu'))
-    then:
+    then: "the value stays as the feature started"
       thrown(FeatureApi.NoAppropriateRole)
-      stored() == null
+      with(stored()) { !locked && valueString == null && version == 1 }
   }
 
   def "with #role in the feature's own application, a value that is locked=#locked can be locked or unlocked"() {
@@ -141,6 +141,6 @@ class FeatureUpdateApplicationRolesSpec extends Base3Spec {
         new PersonFeaturePermission(superPerson, RoleType.values().toList().toSet()))
     then:
       thrown(RolloutStrategyValidator.InvalidStrategyCombination)
-      stored() == null
+      with(stored()) { valueString == null && !rolloutStrategies && version == 1 }
   }
 }

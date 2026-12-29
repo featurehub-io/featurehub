@@ -15,6 +15,7 @@ import 'package:open_admin_app/widgets/common/fh_header.dart';
 import 'package:open_admin_app/widgets/user/common/admin_checkbox.dart';
 import 'package:open_admin_app/widgets/user/common/portfolio_group_selector_widget.dart';
 import 'package:open_admin_app/widgets/user/edit/edit_user_bloc.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class EditUserRoute extends StatelessWidget {
   const EditUserRoute({super.key});
@@ -104,7 +105,6 @@ class EditUserFormState extends State<EditUserFormWidget> {
                   onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
                   controller: _email,
                   decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
                     labelText: l10n.emailLabel,
                   ),
                   validator: (v) =>
@@ -117,7 +117,6 @@ class EditUserFormState extends State<EditUserFormWidget> {
                     onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
                     controller: _name,
                     decoration: InputDecoration(
-                      border: const OutlineInputBorder(),
                       labelText: l10n.nameLabel,
                     ),
                     validator: (v) =>
@@ -194,12 +193,24 @@ class UserPasswordUpdateDialogWidget extends StatefulWidget {
 }
 
 class _UserPasswordUpdateDialogWidgetState
-    extends State<UserPasswordUpdateDialogWidget> {
+    extends State<UserPasswordUpdateDialogWidget>
+    with SubmitsOnce {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _password = TextEditingController();
   final TextEditingController _passwordConfirm = TextEditingController();
 
   _UserPasswordUpdateDialogWidgetState();
+
+  Future<void> _save() => submitOnce(() async {
+        if (_formKey.currentState!.validate()) {
+          try {
+            await widget.bloc.resetUserPassword(_password.text);
+            widget.bloc.mrClient.removeOverlay();
+          } catch (e, s) {
+            await widget.bloc.mrClient.dialogError(e, s);
+          }
+        }
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -217,10 +228,12 @@ class _UserPasswordUpdateDialogWidgetState
                 l10n.resetPasswordInstructions,
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
+              const SizedBox(height: FHSpace.medium),
               TextFormField(
                   controller: _password,
+                  autofocus: true,
+                  onEditingComplete: _save,
                   decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
                     labelText: l10n.newPasswordLabel,
                   ),
                   validator: ((v) {
@@ -229,10 +242,11 @@ class _UserPasswordUpdateDialogWidgetState
                     }
                     return null;
                   })),
+              const SizedBox(height: FHSpace.medium),
               TextFormField(
                   controller: _passwordConfirm,
+                  onEditingComplete: _save,
                   decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
                     labelText: l10n.confirmNewPasswordLabel,
                   ),
                   validator: ((v) {
@@ -257,16 +271,7 @@ class _UserPasswordUpdateDialogWidgetState
           ),
           FHFlatButton(
               title: l10n.save,
-              onPressed: (() async {
-                if (_formKey.currentState!.validate()) {
-                  try {
-                    await widget.bloc.resetUserPassword(_password.text);
-                    widget.bloc.mrClient.removeOverlay();
-                  } catch (e, s) {
-                    await widget.bloc.mrClient.dialogError(e, s);
-                  }
-                }
-              }))
+              onPressed: _save)
         ],
       ),
     );

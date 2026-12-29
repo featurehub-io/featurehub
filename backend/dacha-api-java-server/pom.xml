@@ -129,6 +129,11 @@
               <generatorName>jersey3-api</generatorName>
               <generateApis>true</generateApis>
 
+              <!-- oneOf schemas, Java keeps them as untyped Object -->
+              <schemaMappings>
+                <schemaMapping>FeatureValueData=Object</schemaMapping>
+                <schemaMapping>RolloutStrategyArrayType=Object</schemaMapping>
+              </schemaMappings>
               <additionalProperties>
                 <additionalProperty>server</additionalProperty>
                 <additionalProperty>client</additionalProperty>

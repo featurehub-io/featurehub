@@ -11,8 +11,13 @@ import io.featurehub.db.publish.FeatureGroupHelper
 import io.featurehub.events.DynamicCloudEventDestination
 import io.featurehub.messaging.model.FeatureMessagingOperation
 import io.featurehub.messaging.model.FeatureMessagingUpdate
+import io.featurehub.messaging.model.MessagingChangeSource
+import io.featurehub.messaging.model.MessagingChangeSourceAction
+import io.featurehub.messaging.model.MessagingChangeSourceType
 import io.featurehub.messaging.model.MessagingFeatureValueUpdate
 import io.featurehub.messaging.model.MessagingLockUpdate
+import io.featurehub.messaging.model.MessagingFeatureKeyUpdate
+import io.featurehub.messaging.model.MessagingFeatureValueTypeUpdate
 import io.featurehub.messaging.model.MessagingRetiredUpdate
 import io.featurehub.messaging.model.MessagingRolloutStrategy
 import io.featurehub.messaging.model.MessagingRolloutStrategyAttribute
@@ -111,9 +116,9 @@ open class FeatureMessagingCloudEventPublisherImpl @Inject constructor(
         .featureValueId(featureValue.id!!)
         .environmentName(environment.name)
         .environmentId(environment.id)
-        .whoUpdatedId(featureValue.whoUpdated.id ?: UUID(0,0))
-        .whoUpdated(featureValue.whoUpdated.name ?: "")
-        .whenUpdated(featureValue.whenUpdated.atOffset(ZoneOffset.UTC))
+        .whoUpdatedId(featureMessagingParameter.whoUpdated?.id ?: UUID(0,0))
+        .whoUpdated(featureMessagingParameter.whoUpdated?.name ?: "")
+        .whenUpdated(featureMessagingParameter.whenUpdated!!.atOffset(ZoneOffset.UTC))
         .applicationId(parentApplication.id)
         .appName(parentApplication.name)
         .portfolioId(portfolio.id)
@@ -154,6 +159,28 @@ open class FeatureMessagingCloudEventPublisherImpl @Inject constructor(
               MessagingRetiredUpdate()
               .updated(retiredUpdated)
               .previous(retiredPrevious)
+            ) else it
+        }
+        .let {
+          val keyUpdate = featureMessagingParameter.keyUpdate
+          val keyUpdated = keyUpdate.updated
+          val keyPrevious = keyUpdate.previous
+          if (keyUpdate.hasChanged && keyUpdated != null && keyPrevious != null)
+            it.featureKeyUpdated(
+              MessagingFeatureKeyUpdate()
+                .updated(keyUpdated)
+                .previous(keyPrevious)
+            ) else it
+        }
+        .let {
+          val valueTypeUpdate = featureMessagingParameter.valueTypeUpdate
+          val valueTypeUpdated = valueTypeUpdate.updated
+          val valueTypePrevious = valueTypeUpdate.previous
+          if (valueTypeUpdate.hasChanged && valueTypeUpdated != null && valueTypePrevious != null)
+            it.featureValueTypeUpdated(
+              MessagingFeatureValueTypeUpdate()
+                .updated(valueTypeUpdated)
+                .previous(valueTypePrevious)
             ) else it
         }
         .let {
@@ -230,6 +257,16 @@ open class FeatureMessagingCloudEventPublisherImpl @Inject constructor(
           }
           it
         }
+        .source(featureMessagingParameter.source?.let { source ->
+          MessagingChangeSource()
+            .type(MessagingChangeSourceType.SCHEDULED_ROLLOUT)
+            .id(source.id)
+            .name(source.name)
+            .action(if (source.stepBack) MessagingChangeSourceAction.STEP_BACK else MessagingChangeSourceAction.STEP)
+            .point(source.pointAt?.atOffset(ZoneOffset.UTC))
+            .step(source.step)
+            .of(source.of)
+        })
     } catch (e: Exception) {
       log.error("Unable to convert feature messaging parameter {}",featureMessagingParameter, e)
       throw(e)

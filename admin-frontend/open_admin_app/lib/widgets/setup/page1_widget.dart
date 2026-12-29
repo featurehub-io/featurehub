@@ -7,6 +7,8 @@ import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/setup/setup_bloc.dart';
 import 'package:open_admin_app/widgets/user/signin/signin_provider_button.dart';
 import 'package:open_admin_app/utils/password_strength.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 class SetupPage1Widget extends StatefulWidget {
   final SetupBloc bloc;
@@ -27,7 +29,7 @@ class _SetupPage1State extends State<SetupPage1Widget> {
   final _passwordScoreThreshold = 1;
 
   double? _passwordScore;
-  Color _passwordStrengthColor = Colors.white;
+  Color? _passwordStrengthColor;
 
   final _formKey = GlobalKey<FormState>(debugLabel: 'setup_page1');
 
@@ -49,7 +51,7 @@ class _SetupPage1State extends State<SetupPage1Widget> {
     Color stateColor;
 
     if (password.isEmpty) {
-      stateColor = Colors.white;
+      stateColor = Theme.of(context).colorScheme.onSurfaceVariant;
     } else {
       score = await passwordStrength(password);
       // the password may have changed, or the page gone, while zxcvbn loaded
@@ -57,10 +59,10 @@ class _SetupPage1State extends State<SetupPage1Widget> {
         return;
       }
       stateColor = (score == null || score < _passwordScoreThreshold)
-          ? Colors.red
-          : Colors.green;
+          ? Theme.of(context).colorScheme.error
+          : FHColors.of(context).success;
       if (score != null && score < 2) {
-        stateColor = Colors.orange;
+        stateColor = FHColors.of(context).warning;
       }
     }
 
@@ -129,6 +131,7 @@ class _SetupPage1State extends State<SetupPage1Widget> {
                       ? l10n.nameRequired
                       : null,
                 ),
+                const SizedBox(height: FHSpace.medium),
                 TextFormField(
                     controller: _email,
                     decoration:
@@ -144,6 +147,7 @@ class _SetupPage1State extends State<SetupPage1Widget> {
                       }
                       return null;
                     }),
+                const SizedBox(height: FHSpace.medium),
                 TextFormField(
                     controller: _pw1,
                     obscureText: true,

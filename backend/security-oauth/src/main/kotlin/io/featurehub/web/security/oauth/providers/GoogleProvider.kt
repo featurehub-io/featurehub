@@ -22,7 +22,8 @@ class GoogleProvider : OAuth2Provider {
   private val tokenUrl: String
   override fun discoverProviderUser(authed: AuthClientResult): ProviderUser? {
     val idInfo = Jwt.decodeJwt(authed.idToken) ?: return null
-    return ProviderUser(idInfo["email"]?.toString(), idInfo["given_name"].toString() + " " + idInfo["family_name"])
+    val name = listOfNotNull(idInfo["given_name"], idInfo["family_name"]).joinToString(" ").ifEmpty { null }
+    return ProviderUser(idInfo["email"]?.toString(), name ?: idInfo["name"]?.toString())
   }
 
   override fun providerName(): String {

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
 enum TagStatus { active, inactive, disabled }
 
@@ -12,13 +13,15 @@ class FHTagWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var labelColor = Theme.of(context).dividerColor;
-    if (state == TagStatus.active) {
-      labelColor = Theme.of(context).primaryColor;
-    }
-    if (state == TagStatus.inactive) {
-      labelColor = Theme.of(context).disabledColor;
-    }
+    final scheme = Theme.of(context).colorScheme;
+    // each background with the text colour that goes with it
+    final (labelColor, textColor) = switch (state) {
+      TagStatus.active => (scheme.primary, scheme.onPrimary),
+      TagStatus.inactive || TagStatus.disabled => (
+          scheme.surfaceContainerHighest,
+          scheme.onSurfaceVariant
+        ),
+    };
 
     return Align(
       alignment: Alignment.topCenter,
@@ -27,7 +30,7 @@ class FHTagWidget extends StatelessWidget {
         height: 30,
         margin: const EdgeInsets.all(8.0),
         decoration: BoxDecoration(
-          borderRadius: const BorderRadius.all(Radius.circular(10.0)),
+          borderRadius: FHRadius.medium,
           color: labelColor,
         ),
         alignment: Alignment.center,
@@ -37,7 +40,7 @@ class FHTagWidget extends StatelessWidget {
           text,
           style: style ??
               Theme.of(context).textTheme.bodyMedium!.copyWith(
-                    color: Theme.of(context).colorScheme.onPrimary,
+                    color: textColor,
                     fontSize: 13,
                   ),
           overflow: TextOverflow.ellipsis,

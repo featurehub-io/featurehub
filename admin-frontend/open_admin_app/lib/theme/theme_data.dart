@@ -1,250 +1,127 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/theme/fh_colors.dart';
+import 'package:open_admin_app/theme/fh_sizes.dart';
 
-final ThemeData myTheme = ThemeData(
-    colorScheme: flexSchemeLight,
-    useMaterial3: true,
-    brightness: Brightness.light,
+export 'package:open_admin_app/theme/fh_colors.dart';
+export 'package:open_admin_app/theme/fh_sizes.dart';
+
+/// The Admin UI's theme. Both brightnesses are built by [buildTheme] from a [ColorScheme] and the [FHColors]
+/// extension, so they differ only in their colours.
+///
+/// Pages take their colours from the theme, never from fixed values:
+/// - `Theme.of(context).colorScheme` for Material's roles: `primary` for actions and links, `error` for errors and
+///   deletes, `onSurface` for text, `onSurfaceVariant` for secondary text and icons, `outline` for the border of
+///   something to use (a field), `outlineVariant` for dividers and the borders of things that aren't,
+///   `secondaryContainer` for something selected, `primaryContainer` for what stands out most, `tertiaryContainer`
+///   for information set apart from the page, `scrim` behind something modal, and the `surfaceContainer...` levels
+///   for backgrounds. Material's own components use them in the same way, so they need no colours of their own;
+/// - `FHColors.of(context)` for what Material has no role for: success, warning, and the feature and strategy
+///   colours;
+/// - `Theme.of(context).textTheme` for text: `headlineSmall` a page's title, `titleMedium` a card's or dialog
+///   section's title, `titleSmall` a heading within a page or menu, `bodyMedium` ordinary text, `bodySmall`
+///   secondary text (already in `onSurfaceVariant`), and `labelLarge`/`labelMedium`/`labelSmall` for buttons, chips
+///   and tags.
+///   The title and label styles are medium weight (500) and the others regular (400): the app has Roboto in those and
+///   in bold (700), which is for emphasis within text. Take the weight from the style where one fits.
+///
+/// Their corners, gaps and window widths come from [FHRadius], [FHSpace] and [FHWindow] (fh_sizes.dart). A text field
+/// has its border from the theme, so its decoration doesn't give one, and a dropdown is an `FHDropdownButton`, which
+/// looks like a field.
+///
+/// test/theme_usage_test.dart fails on a page with a fixed colour (`Colors.orange`, `Color(0x...)`), one of
+/// ThemeData's older colour names (`primaryColor`, `dividerColor`...), or a corner, field border, dropdown or window
+/// width of its own, apart from the few it lists with a reason.
+final ThemeData myTheme = buildTheme(flexSchemeLight, FHColors.light);
+
+final ThemeData darkTheme = buildTheme(flexSchemeDark, FHColors.dark);
+
+ThemeData buildTheme(ColorScheme scheme, FHColors colors) {
+  final base = ThemeData(useMaterial3: true, colorScheme: scheme);
+  final text = base.textTheme.copyWith(
+    bodySmall: base.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+    labelMedium: base.textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+  );
+
+  return base.copyWith(
+    extensions: [colors],
+    textTheme: text,
+    iconTheme: IconThemeData(color: scheme.onSurfaceVariant),
+    // the top bar, menu and rail share one background, a step up from the page
     appBarTheme: AppBarTheme(
-      backgroundColor: flexSchemeLight.primaryContainer,
-      foregroundColor: flexSchemeLight.onSurface,
+      backgroundColor: scheme.surfaceContainer,
+      foregroundColor: scheme.onSurface,
       elevation: 0,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Colors.transparent,
     ),
     drawerTheme: DrawerThemeData(
-      backgroundColor: flexSchemeLight.primaryContainer,
-      surfaceTintColor: flexSchemeLight.primaryContainer,
+      backgroundColor: scheme.surfaceContainer,
+      surfaceTintColor: Colors.transparent,
     ),
     navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: flexSchemeLight.primaryContainer,
-      selectedIconTheme: IconThemeData(color: flexSchemeLight.primary),
-      unselectedIconTheme: IconThemeData(
-          color: flexSchemeLight.onPrimaryContainer.withAlpha(179)),
-      selectedLabelTextStyle: TextStyle(color: flexSchemeLight.primary),
-      unselectedLabelTextStyle:
-          TextStyle(color: flexSchemeLight.onPrimaryContainer.withAlpha(179)),
-      indicatorColor: const Color(
-          0xffD1D7FF), // Darker shade of primary blue-purple (#536DFE)
+      backgroundColor: scheme.surfaceContainer,
+      indicatorColor: scheme.secondaryContainer,
+      selectedIconTheme: IconThemeData(color: scheme.onSecondaryContainer),
+      unselectedIconTheme: IconThemeData(color: scheme.onSurfaceVariant),
+      selectedLabelTextStyle: text.labelMedium?.copyWith(color: scheme.onSurface),
+      unselectedLabelTextStyle: text.labelMedium,
     ),
+    // something selected is in secondaryContainer everywhere, as in Material's own components
     listTileTheme: ListTileThemeData(
-      selectedTileColor:
-          const Color(0xffD1D7FF), // Darker shade of action button color
-      selectedColor: flexSchemeLight.primary, // Blue-purple text when selected
+      selectedTileColor: scheme.secondaryContainer,
+      selectedColor: scheme.onSecondaryContainer,
     ),
     cardTheme: CardThemeData(
-      color: flexSchemeLight.primaryContainer,
-      elevation: 3,
-      surfaceTintColor: Colors.transparent,
-      shadowColor: flexSchemeLight.shadow.withAlpha(51),
-    ),
-    dataTableTheme: const DataTableThemeData(
-        headingTextStyle: TextStyle(
-            fontSize: 14, fontWeight: FontWeight.w800, color: Colors.black87)),
-    snackBarTheme: const SnackBarThemeData(backgroundColor: Colors.orange),
-    dividerTheme: DividerThemeData(
-      color: flexSchemeLight.outline,
-      thickness: 1.0,
-    ),
-    // Input Fields - match background color to hide inner box in dropdowns
-    inputDecorationTheme: InputDecorationTheme(
-      filled: false, // No filled background to avoid inner rectangular box
-      fillColor: flexSchemeLight
-          .primaryContainer, // Match background to hide inner box
-    ));
-
-final ThemeData darkTheme = ThemeData(
-  useMaterial3: true,
-  brightness: Brightness.dark,
-  colorScheme: flexSchemeDark,
-  scaffoldBackgroundColor: const Color(0xff0A0A0A), // Pure black background
-
-  // App Bar - very dark grey/off-black
-  appBarTheme: const AppBarTheme(
-    backgroundColor: Color(0xff1E1E1E), // Very dark grey
-    foregroundColor: Color(0xffE0E0E0), // Light text
-    elevation: 0,
-    surfaceTintColor: Colors.transparent, // No tinting
-  ),
-
-  // Drawer/Menu - darker blue-grey so it blends with the dark shell
-  drawerTheme: const DrawerThemeData(
-    backgroundColor: Color(0xff1D222C), // Dark blue-grey for menu
-    surfaceTintColor: Colors.transparent, // No tinting
-  ),
-
-  // Navigation Rail - matches drawer with darker blue-grey
-  navigationRailTheme: const NavigationRailThemeData(
-    backgroundColor: Color(0xff1D222C), // Dark blue-grey menu
-    selectedIconTheme:
-        IconThemeData(color: Color(0xffE0E0E0)), // Light icons when selected
-    unselectedIconTheme:
-        IconThemeData(color: Color(0xff808080)), // Medium grey when unselected
-    selectedLabelTextStyle:
-        TextStyle(color: Color(0xffE0E0E0)), // Light text when selected
-    unselectedLabelTextStyle:
-        TextStyle(color: Color(0xff808080)), // Medium grey when unselected
-    indicatorColor:
-        Color(0xff242B38), // Very dark blue-grey for selected item background
-  ),
-
-  // Cards - similar blue-grey to menu, slightly darker for depth
-  cardTheme: CardThemeData(
-    color: const Color(
-        0xff181D26), // Darker blue-grey for cards than menu (#1D222C)
-    elevation: 2,
-    surfaceTintColor: Colors.transparent, // No tinting
-    shadowColor: Colors.black.withValues(alpha: 0.5), // Black shadows
-  ),
-
-  // List Tiles - for menu items with blue-grey selected state
-  listTileTheme: const ListTileThemeData(
-    selectedTileColor: Color(0xff38455B), // Blue-grey for selected menu items
-    selectedColor: Color(0xffE0E0E0), // Light text when selected
-    iconColor: Color(0xff808080), // Medium grey icons
-    textColor: Color(0xffE0E0E0), // Light text
-  ),
-
-  // Input Fields - allow individual TextFields to specify their own borders
-  inputDecorationTheme: InputDecorationTheme(
-    filled: false, // Transparent background
-    labelStyle: const TextStyle(color: Color(0xffB0B0B0)), // Medium grey labels
-    hintStyle: const TextStyle(color: Color(0xff606060)), // Darker grey hints
-  ),
-
-  // Buttons - with color to stand out
-  elevatedButtonTheme: ElevatedButtonThemeData(
-    style: ElevatedButton.styleFrom(
-      backgroundColor:
-          const Color(0xff536DFE), // Blue accent color for primary buttons
-      foregroundColor: const Color(0xffFFFFFF), // White text
       elevation: 2,
       surfaceTintColor: Colors.transparent,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+      shadowColor: scheme.shadow.withValues(alpha: 0.3),
     ),
-  ),
-
-  filledButtonTheme: FilledButtonThemeData(
-    style: FilledButton.styleFrom(
-      backgroundColor: const Color(0xff536DFE), // Blue accent color
-      foregroundColor: const Color(0xffFFFFFF), // White text
+    // in the light a dialog is as bright as the page, which the scrim has darkened behind it
+    dialogTheme: DialogThemeData(
+      backgroundColor: scheme.brightness == Brightness.light ? scheme.surface : scheme.surfaceContainerHigh,
       surfaceTintColor: Colors.transparent,
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
     ),
-  ),
-
-  outlinedButtonTheme: OutlinedButtonThemeData(
-    style: OutlinedButton.styleFrom(
-      foregroundColor:
-          const Color(0xff536DFE), // Blue text for outlined buttons
-      side: const BorderSide(color: Color(0xff536DFE)), // Blue border
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+    dataTableTheme: DataTableThemeData(
+      headingTextStyle: text.titleSmall?.copyWith(fontWeight: FontWeight.w800),
     ),
-  ),
+    dividerTheme: DividerThemeData(color: scheme.outlineVariant, thickness: 1.0),
+    // its colours, for each state a field can be in, are Material's: outline, primary when focused, error
+    inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder(borderRadius: FHRadius.extraSmall)),
+  );
+}
 
-  textButtonTheme: TextButtonThemeData(
-    style: TextButton.styleFrom(
-      foregroundColor: const Color(0xff536DFE), // Blue text for text buttons
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-    ),
-  ),
-
-  // Data Tables
-  dataTableTheme: const DataTableThemeData(
-    headingTextStyle: TextStyle(
-      fontSize: 14,
-      fontWeight: FontWeight.w800,
-      color: Color(0xffE0E0E0), // Light text
-    ),
-    dataTextStyle: TextStyle(color: Color(0xffE0E0E0)),
-  ),
-
-  // Snackbars
-  snackBarTheme: SnackBarThemeData(
-    backgroundColor: Colors.orange,
-    contentTextStyle: const TextStyle(
-        color: Colors.white), // White text for better contrast on orange
-    actionTextColor: Colors.white, // White action text for better contrast
-  ),
-
-  // Dividers
-  dividerTheme: const DividerThemeData(
-    color: Color(0xff404040), // Medium grey dividers
-    thickness: 1.0,
-    space: 1.0,
-  ),
-
-  // Bottom Sheets
-  bottomSheetTheme: const BottomSheetThemeData(
-    backgroundColor: Color(0xff1E1E1E), // Very dark grey
-    surfaceTintColor: Colors.transparent,
-  ),
-
-  // Dialogs - match the blue-grey theme
-  dialogTheme: const DialogThemeData(
-    backgroundColor: Color(0xff1D222C), // Dark blue-grey to match menu
-    surfaceTintColor: Colors.transparent,
-    titleTextStyle: TextStyle(
-      color: Color(0xffE0E0E0),
-      fontSize: 20,
-      fontWeight: FontWeight.w600,
-    ),
-    contentTextStyle: TextStyle(color: Color(0xffE0E0E0)),
-  ),
-
-  // Text Theme - ensure all text is properly colored
-  textTheme: const TextTheme(
-    displayLarge: TextStyle(color: Color(0xffE0E0E0)),
-    displayMedium: TextStyle(color: Color(0xffE0E0E0)),
-    displaySmall: TextStyle(color: Color(0xffE0E0E0)),
-    headlineLarge: TextStyle(color: Color(0xffE0E0E0)),
-    headlineMedium: TextStyle(color: Color(0xffE0E0E0)),
-    headlineSmall: TextStyle(color: Color(0xffE0E0E0)),
-    titleLarge: TextStyle(color: Color(0xffE0E0E0)),
-    titleMedium: TextStyle(color: Color(0xffE0E0E0)),
-    titleSmall: TextStyle(color: Color(0xffE0E0E0)),
-    bodyLarge: TextStyle(color: Color(0xffE0E0E0)),
-    bodyMedium: TextStyle(color: Color(0xffE0E0E0)),
-    bodySmall:
-        TextStyle(color: Color(0xffB0B0B0)), // Slightly muted for small text
-    labelLarge: TextStyle(color: Color(0xffE0E0E0)),
-    labelMedium: TextStyle(color: Color(0xffB0B0B0)),
-    labelSmall: TextStyle(color: Color(0xffE0E0E0)),
-  ),
-
-  // Icon Theme
-  iconTheme: const IconThemeData(
-    color: Color(0xffB0B0B0), // Medium grey icons
-  ),
-
-  // Primary Icon Theme
-  primaryIconTheme: const IconThemeData(
-    color: Color(0xffE0E0E0), // Light icons for primary actions
-  ),
-);
-
-// Light and dark ColorSchemes made by FlexColorScheme v7.0.1.
-// These ColorScheme objects require Flutter 3.7 or later.
+// The colour schemes. The surfaceContainer levels are the backgrounds, each a step further from the page (surface):
+// surfaceContainerLow for cards, surfaceContainer for the top bar, side menu and menus, surfaceContainerHigh for
+// dialogs in the dark and surfaceContainerHighest for tags and headings within a card.
+// primary is FeatureHub's blue at the shade where white on it, and it on the page and the menu, meet WCAG AA (4.5:1)
 const ColorScheme flexSchemeLight = ColorScheme(
   brightness: Brightness.light,
-  primary: Color(0xff536DFE),
+  primary: Color(0xff3553FE),
   onPrimary: Color(0xffffffff),
-  primaryContainer: Color(0xffe9ecef),
-  onPrimaryContainer: Color(0xff2c3e50),
-  secondary: Color(0xff039be5),
+  primaryContainer: Color(0xffDDE3FF),
+  onPrimaryContainer: Color(0xff14237A),
+  secondary: Color(0xff4C5A92),
   onSecondary: Color(0xffffffff),
-  secondaryContainer: Color(0xff92deff),
-  onSecondaryContainer: Color(0xff0d1214),
+  secondaryContainer: Color(0xffD1D7FF),
+  onSecondaryContainer: Color(0xff2c3e50),
   tertiary: Color(0xff0277bd),
   onTertiary: Color(0xffffffff),
-  tertiaryContainer:
-      Color(0xffD1D7FF), // Darker shade of primary blue-purple (#536DFE)
-  onTertiaryContainer: Color(0xff2c3e50), // Dark text on light blue-purple
+  tertiaryContainer: Color(0xff92deff),
+  onTertiaryContainer: Color(0xff0d1214),
   error: Color(0xffba1a1a),
   onError: Color(0xffffffff),
   errorContainer: Color(0xffffdad6),
   onErrorContainer: Color(0xff410002),
   surface: Color(0xfff8f9fa),
   onSurface: Color(0xff212529),
-  outline: Color(0xffadb5bd),
-  outlineVariant: Color(0xffdee2e6),
+  onSurfaceVariant: Color(0xff495057),
+  surfaceContainerLowest: Color(0xffffffff),
+  surfaceContainerLow: Color(0xffeff1f4),
+  surfaceContainer: Color(0xffe9ecef),
+  surfaceContainerHigh: Color(0xffe6eaed),
+  surfaceContainerHighest: Color(0xffdee2e6),
+  outline: Color(0xff717a83),
+  outlineVariant: Color(0xffc3cad1),
   shadow: Color(0xff000000),
   scrim: Color(0xff000000),
   inverseSurface: Color(0xff111112),
@@ -253,37 +130,39 @@ const ColorScheme flexSchemeLight = ColorScheme(
   surfaceTint: Color(0xff1565c0),
 );
 
-// Professional black/off-black dark theme color scheme with blue-grey accents
 const ColorScheme flexSchemeDark = ColorScheme(
   brightness: Brightness.dark,
-  // Primary color for buttons and accents
-  primary: Color(0xff536DFE), // Blue accent for buttons
-  onPrimary: Color(0xffFFFFFF), // White text on blue buttons
-  primaryContainer: Color(0xff2C2F3A), // Blue-grey for menu/drawer background
-  onPrimaryContainer: Color(0xffE0E0E0), // Light text on menu
-  secondary: Color(0xffB0B0B0), // Medium grey for secondary elements
+  // a lighter tone of the same blue, with dark text on it, as Material 3 does in the dark, so both meet WCAG AA
+  primary: Color(0xff8C9EFF),
+  onPrimary: Color(0xff1A1A1A),
+  primaryContainer: Color(0xff2A3566),
+  onPrimaryContainer: Color(0xffDDE3FF),
+  secondary: Color(0xffB0B0B0),
   onSecondary: Color(0xff1A1A1A),
-  secondaryContainer: Color(0xff2C2F3A), // Blue-grey for consistency
+  secondaryContainer: Color(0xff38455B),
   onSecondaryContainer: Color(0xffE0E0E0),
-  tertiary: Color(0xff909090), // Slightly darker grey for tertiary
+  tertiary: Color(0xff909090),
   onTertiary: Color(0xff1A1A1A),
-  tertiaryContainer: Color(0xff38455B), // Blue-grey for selected items
+  tertiaryContainer: Color(0xff2C2F3A),
   onTertiaryContainer: Color(0xffE0E0E0),
-  error: Color(0xffEF5350), // red for errors
-  onError: Color(0xffFFFFFF),
-  errorContainer: Color(0xff5C1A1A), // Dark red background
+  error: Color(0xffEF5350),
+  onError: Color(0xff1A1A1A),
+  errorContainer: Color(0xff5C1A1A),
   onErrorContainer: Color(0xffFFB4AB),
-  // Surface colors - black and off-black palette
-  surface: Color(0xff1A1A1A), // Very dark grey/off-black for main background
-  onSurface: Color(0xffE0E0E0), // Light text on dark surface
-  surfaceContainerHighest: Color(0xff252525), // Slightly lighter for cards
-  onSurfaceVariant: Color(0xffB0B0B0), // Muted text
-  outline: Color(0xff404040), // Medium grey for borders/outlines
-  outlineVariant: Color(0xff2C2C2C), // Darker outline variant
-  shadow: Color(0xff000000), // Pure black shadows
-  scrim: Color(0xff000000), // Pure black scrim
+  surface: Color(0xff0A0A0A),
+  onSurface: Color(0xffE0E0E0),
+  onSurfaceVariant: Color(0xffB0B0B0),
+  surfaceContainerLowest: Color(0xff000000),
+  surfaceContainerLow: Color(0xff181D26),
+  surfaceContainer: Color(0xff1D222C),
+  surfaceContainerHigh: Color(0xff232934),
+  surfaceContainerHighest: Color(0xff2B323F),
+  outline: Color(0xff757f90),
+  outlineVariant: Color(0xff3b4351),
+  shadow: Color(0xff000000),
+  scrim: Color(0xff000000),
   inverseSurface: Color(0xffE0E0E0),
   onInverseSurface: Color(0xff1A1A1A),
-  inversePrimary: Color(0xff2C2C2C), // Neutral dark grey
-  surfaceTint: Color(0x00000000), // Transparent - no tinting
+  inversePrimary: Color(0xff2C2C2C),
+  surfaceTint: Color(0x00000000),
 );

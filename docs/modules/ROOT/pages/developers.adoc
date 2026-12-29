@@ -101,6 +101,11 @@ mvn -Ddocker-cloud-build=true -Dapp.baseimage=docker://featurehub/base_mr:1.7 -D
 Where the `app.baseimage`, `app.port` and `build.version` are the versions you specify. The `docker://` prefix just means
 it will pull it from Docker. It is using `jib` from Google, so you may wish to further play around with those settings.
 
+The images that serve the Admin web app are built twice: once with the standard version, and once, with `-internal` on the
+end of the name, with the version for networks without internet access. Add `-Dapp.internal-image.skip=true` to build only
+the standard one. You need this if you name the image with `-Djib.to.image`, as that name would be used for both.
+`-Djib.skip=true` builds neither.
+
 === Running NATS
 
 ----
