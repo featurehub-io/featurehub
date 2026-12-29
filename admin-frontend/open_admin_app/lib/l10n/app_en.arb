@@ -4486,6 +4486,8 @@
   "@accessFindServiceAccount": {"description": "Field that filters the table of service accounts"},
   "accessNoMatches": "Nothing matches \"{query}\".",
   "@accessNoMatches": {"description": "When a filter finds nothing", "placeholders": {"query": {"type": "String"}}},
+  "accessNotSavedFor": "Permissions not saved for {names}",
+  "@accessNotSavedFor": {"description": "Title of the message when groups were given the Group Member Manager role while their permissions were being changed, so the changes were dropped", "placeholders": {"names": {"type": "String"}}},
   "accessLoadFailed": "The permissions couldn't be read.",
   "@accessLoadFailed": {"description": "Error on the permissions pages"},
   "tryAgain": "Try again",

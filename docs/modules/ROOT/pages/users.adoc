@@ -72,7 +72,8 @@ change it to one of these levels:
 |Manage |`READ`, `LOCK`, `UNLOCK`, `SET_VALUE` and `RETIRE`
 |===
 
-Any other mix of permissions, such as `SET_VALUE` without `RETIRE`, is shown as *Custom*. To set single permissions, pick the group's name, then open the
+Any other mix of permissions, such as `SET_VALUE` without `RETIRE`, is shown as *Custom*. `EXTENDED_DATA`, where it is
+in use, isn't part of any level, so having it doesn't make a level *Custom*. To set single permissions, pick the group's name, then open the
 environment. You can change several groups before you save: *Save* saves all of the changes.
 
 Portfolio administrators always have full access, and xref:group-member-manager.adoc[Group Member Manager] groups never have

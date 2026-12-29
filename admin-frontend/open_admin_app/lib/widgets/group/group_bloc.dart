@@ -159,8 +159,8 @@ class GroupBloc implements Bloc {
     final createdGroup = await _groupServiceApi.createGroup(mrClient.currentPid!,
         CreateGroup(name: name, portfolioRoles: portfolioRoles ?? {}));
     await getGroups(focusGroup: createdGroup);
-    groupId = createdGroup.id;
-    group = createdGroup;
+    // read as well, as neither the answer to creating it nor the list of groups says who is in it
+    unawaited(selectGroup(createdGroup));
   }
 
   @override

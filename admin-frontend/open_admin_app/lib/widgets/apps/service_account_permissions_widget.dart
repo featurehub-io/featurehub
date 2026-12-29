@@ -18,7 +18,7 @@ class ServiceAccountPermissionsWidget extends StatefulWidget {
   State<ServiceAccountPermissionsWidget> createState() => _ServiceAccountPermissionsState();
 }
 
-class _ServiceAccountPermissionsState extends State<ServiceAccountPermissionsWidget> with AccessRouteMixin {
+class _ServiceAccountPermissionsState extends State<ServiceAccountPermissionsWidget> with AutomaticKeepAliveClientMixin, AccessRouteMixin {
   @override
   String get tab => 'service-accounts';
 
@@ -30,6 +30,7 @@ class _ServiceAccountPermissionsState extends State<ServiceAccountPermissionsWid
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final l10n = AppLocalizations.of(context)!;
     return AccessPage(
       controller: controller!,

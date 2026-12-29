@@ -6523,6 +6523,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String accessNotSavedFor(String names) {
+    return '未保存 $names 的权限';
+  }
+
+  @override
   String get accessLoadFailed => '无法读取权限。';
 
   @override

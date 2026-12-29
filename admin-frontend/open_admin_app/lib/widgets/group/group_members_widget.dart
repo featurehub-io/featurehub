@@ -90,22 +90,27 @@ class _GroupMembersState extends State<GroupMembersWidget> {
     return _people.where((p) => p.id != null && !members.contains(p.id!.id)).toList();
   }
 
-  Future<void> _change(String id, Future<bool> Function() change, String done, Future<bool> Function() undo) async {
-    if (!_busy.add(id)) return;
+  /// Whether it was done.
+  Future<bool> _change(String id, Future<bool> Function() change, String done, Future<bool> Function() undo) async {
+    if (!_busy.add(id)) return false;
     setState(() {});
     final client = widget.bloc.mrClient;
-    if (await change()) client.addSnackbar(FHUndoMessage(done, onUndo: undo));
+    final changed = await change();
+    if (changed) client.addSnackbar(FHUndoMessage(done, onUndo: undo));
     _busy.remove(id);
     if (mounted) setState(() {});
+    return changed;
   }
 
   Future<void> _add(Person person) async {
     final group = widget.group;
     final id = person.id!.id;
     final name = person.name ?? person.email ?? '';
-    await _change(id, () => widget.bloc.addToGroup(group, id), AppLocalizations.of(context)!.membersAdded(name, group.name),
+    final typed = _find.text;
+    final added = await _change(id, () => widget.bloc.addToGroup(group, id), AppLocalizations.of(context)!.membersAdded(name, group.name),
         () => widget.bloc.removeFromGroup(group, id));
-    if (!mounted || group.id != widget.group.id) return;
+    // someone else may have been typed meanwhile, and one who wasn't added is still wanted
+    if (!added || !mounted || group.id != widget.group.id || _find.text != typed) return;
     // ready for the next one
     _find.clear();
     _typed();

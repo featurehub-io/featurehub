@@ -32,6 +32,18 @@ void main() {
     expect(find.text('orm removed from Omu&Co'), findsNothing);
   });
 
+  testWidgets('undo pressed again while the message goes away undoes it once', (tester) async {
+    var undone = 0;
+    await show(tester);
+    showMessage(messenger, FHUndoMessage('chago added to Fwend', onUndo: () => undone++));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Undo'));
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(undone, 1);
+  });
+
   testWidgets('a message that can be undone stays longer than others', (tester) async {
     await show(tester);
     showMessage(messenger, FHUndoMessage('tofu added to Fwend', onUndo: () {}));

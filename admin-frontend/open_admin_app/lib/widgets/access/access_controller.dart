@@ -17,6 +17,17 @@ enum AccessLock {
   memberManagers
 }
 
+/// Permissions that can't be saved any more, as [lock] has come about since they were read. The server would answer that
+/// it had saved them, and leave them out.
+class AccessLocked implements Exception {
+  final AccessLock lock;
+
+  const AccessLocked(this.lock);
+}
+
+/// The names of those whose changes were [saved], and of those whose changes were dropped as they are [locked] now.
+typedef AccessSaved = ({List<String> saved, List<String> locked});
+
 /// A group or a service account.
 class AccessSubject {
   final String id;
@@ -51,6 +62,9 @@ abstract class AccessController extends ChangeNotifier {
   String? _openId;
   ({String subjectId, String environmentId})? _cell;
   int _reads = 0;
+
+  /// how many times each one has been read to be changed: only the answer to the last is used
+  final _draftReads = <String, int>{};
   bool _disposed = false;
 
   AccessController(this.bloc) {
@@ -76,9 +90,15 @@ abstract class AccessController extends ChangeNotifier {
   @protected
   Future<AccessDraft> readOne(String subjectId, String applicationId);
 
-  /// Saves the changes in [draft]. Errors are left to the caller.
+  /// Saves the changes in [draft], made to what [subjectId] may do now so that what someone else has changed since is
+  /// kept. That is read once, and what is sent is made from it and has its version: a change that someone else makes in
+  /// between is then refused by the server, not undone. Errors are left to the caller, with [AccessLocked] among them.
   @protected
   Future<void> write(String subjectId, String applicationId, AccessDraft draft);
+
+  /// Reads again what says whether each of them is locked.
+  @protected
+  Future<void> readLocks() async {}
 
   /// Tells the rest of the app that permissions have changed.
   @protected
@@ -97,13 +117,16 @@ abstract class AccessController extends ChangeNotifier {
 
   Future<void> refresh() async {
     final applicationId = bloc.applicationId;
-    if (applicationId == null || !canRead) return;
+    if (applicationId == null) return;
     if (applicationId != _applicationId) {
       _applicationId = applicationId;
       subjects = null;
       _cell = null;
       _drafts.clear();
+      _reads++;
+      _changed();
     }
+    if (!canRead) return;
     final read = ++_reads;
     failed = false;
     _changed();
@@ -121,13 +144,21 @@ abstract class AccessController extends ChangeNotifier {
       subjects = found;
       bool gone(String? id) => id != null && !found!.any((s) => s.id == id);
       if (gone(_openId)) _openId = null;
-      if (gone(_cell?.subjectId) || !environments.any((e) => e.id == _cell?.environmentId)) _cell = null;
-      _drafts.removeWhere((id, _) => gone(id));
-      final openId = _openId;
-      if (openId != null && !_drafts.containsKey(openId)) unawaited(_edit(openId));
+      if (gone(_cell?.subjectId) ||
+          subject(_cell?.subjectId)?.lock != null ||
+          !environments.any((e) => e.id == _cell?.environmentId)) _cell = null;
+      // one with no changes would hide what has just been read
+      _drafts.removeWhere((id, draft) =>
+          gone(id) || subject(id)?.lock != null || (draft.changes == 0 && id != _openId && id != _cell?.subjectId));
+      for (final id in _shown) {
+        unawaited(_edit(id));
+      }
     }
     _changed();
   }
+
+  /// those whose permissions can be changed on the page as it is
+  Set<String> get _shown => {_openId, _cell?.subjectId}.nonNulls.toSet();
 
   AccessSubject? subject(String? id) => subjects?.firstWhereOrNull((s) => s.id == id);
 
@@ -167,18 +198,23 @@ abstract class AccessController extends ChangeNotifier {
 
   int get changes => _drafts.values.map((d) => d.changes).sum;
 
+  int _nextDraftRead(String subjectId) => _draftReads[subjectId] = (_draftReads[subjectId] ?? 0) + 1;
+
   /// Reads what [subjectId] may do now, unless it is being changed already.
   Future<void> _edit(String subjectId) async {
     final applicationId = _applicationId;
     if (applicationId == null || subject(subjectId)?.lock != null || (_drafts[subjectId]?.changes ?? 0) > 0) return;
+    final read = _nextDraftRead(subjectId);
+    // it may have been saved, or read again, since
+    bool late() => _disposed || applicationId != _applicationId || read != _draftReads[subjectId];
     try {
-      final read = await readOne(subjectId, applicationId);
+      final found = await readOne(subjectId, applicationId);
       // it may have been changed while it was read again
-      if (_disposed || applicationId != _applicationId || (_drafts[subjectId]?.changes ?? 0) > 0) return;
-      _drafts[subjectId] = read;
+      if (late() || (_drafts[subjectId]?.changes ?? 0) > 0) return;
+      _drafts[subjectId] = found;
       _changed();
     } catch (e, s) {
-      if (!_disposed) unawaited(mrClient.dialogError(e, s));
+      if (!late()) unawaited(mrClient.dialogError(e, s));
     }
   }
 
@@ -197,36 +233,43 @@ abstract class AccessController extends ChangeNotifier {
     _changed();
   }
 
-  /// Saves every change and returns the names of those it saved. It stops at the first that is refused, saying why:
-  /// that one, and any after it, are left as changes.
-  Future<List<String>> save() async {
+  /// Saves every change. It stops at the first that is refused, saying why: that one, and any after it, are left as
+  /// changes. Changes to one that is locked now are dropped, as they can't be made, and the caller has to say so.
+  Future<AccessSaved> save() async {
     final applicationId = _applicationId;
-    if (saving || applicationId == null) return const [];
+    if (saving || applicationId == null) return const (saved: <String>[], locked: <String>[]);
     saving = true;
     _changed();
     final saved = <String>[];
+    final locked = <String>[];
     try {
       for (final MapEntry(key: id, value: draft) in [..._drafts.entries.where((d) => d.value.changes > 0)]) {
         final name = subject(id)?.name ?? '';
-        // made to what it may do now, so what someone else has changed since is kept
-        await write(id, applicationId, draft.madeTo(await readOne(id, applicationId)));
+        try {
+          await write(id, applicationId, draft);
+          saved.add(name);
+        } on AccessLocked {
+          locked.add(name);
+        }
+        // what was being read before this has the permissions from before it
+        _nextDraftRead(id);
         if (applicationId == _applicationId) _drafts.remove(id);
-        saved.add(name);
       }
     } catch (e, s) {
       if (!_disposed) unawaited(mrClient.dialogError(e, s));
     }
-    if (saved.isNotEmpty) {
-      unawaited(written());
+    if (saved.isNotEmpty) unawaited(written());
+    if (locked.isNotEmpty) await readLocks();
+    if (saved.isNotEmpty || locked.isNotEmpty) {
       await refresh();
       // still shown, so it can be changed again
-      for (final id in {_openId, _cell?.subjectId}.nonNulls) {
+      for (final id in _shown) {
         if (!_drafts.containsKey(id)) await _edit(id);
       }
     }
     saving = false;
     _changed();
-    return saved;
+    return (saved: saved, locked: locked);
   }
 }
 
@@ -249,8 +292,18 @@ class GroupAccessController extends AccessController {
     super.dispose();
   }
 
+  /// Every portfolio has its administrators' group: with none, they haven't been read yet.
   @override
-  bool get canRead => _groups != null;
+  bool get canRead => _groups?.isNotEmpty == true;
+
+  @override
+  Future<void> readLocks() => mrClient.streamValley.getCurrentPortfolioGroups(force: true);
+
+  static AccessLock? _lockOf(Group group) => group.admin == true
+      ? AccessLock.administrators
+      : group.portfolioRoles?.contains(PortfolioGroupRoleType.GROUP_MEMBER_MANAGER) == true
+          ? AccessLock.memberManagers
+          : null;
 
   @override
   Future<List<AccessSubject>> readAll(String applicationId) async {
@@ -259,11 +312,7 @@ class GroupAccessController extends AccessController {
     AccessSubject subject(Group group) => AccessSubject(
           id: group.id,
           name: group.name,
-          lock: group.admin == true
-              ? AccessLock.administrators
-              : group.portfolioRoles?.contains(PortfolioGroupRoleType.GROUP_MEMBER_MANAGER) == true
-                  ? AccessLock.memberManagers
-                  : null,
+          lock: _lockOf(group),
           roles: {
             for (final env in read)
               env.id: AccessDraft.withRead(
@@ -290,8 +339,10 @@ class GroupAccessController extends AccessController {
 
   @override
   Future<void> write(String subjectId, String applicationId, AccessDraft draft) async {
-    // saving needs the version it is now
     final group = await _read(subjectId, applicationId);
+    final lock = _lockOf(group);
+    if (lock != null) throw AccessLocked(lock);
+    final now = draft.madeTo(_draftOf(group, applicationId));
     await mrClient.groupServiceApi.updateGroupOnPortfolioV2(
         bloc.portfolio!.id,
         UpdateGroup(
@@ -299,17 +350,17 @@ class GroupAccessController extends AccessController {
           version: group.version,
           // an environment that isn't sent stays as it is
           environmentRoles: [
-            for (final MapEntry(key: id, value: roles) in draft.changedEnvironments.entries)
+            for (final MapEntry(key: id, value: roles) in now.changedEnvironments.entries)
               EnvironmentGroupRole(environmentId: id, groupId: subjectId, roles: roles.toList())
           ],
           applicationRoles: [
-            if (draft.applicationRoles.isNotEmpty)
-              ApplicationGroupRole(applicationId: applicationId, groupId: subjectId, roles: draft.applicationRoles)
+            if (now.applicationRoles.isNotEmpty)
+              ApplicationGroupRole(applicationId: applicationId, groupId: subjectId, roles: now.applicationRoles)
           ],
         ),
         applicationId: applicationId,
         updateEnvironmentGroupRoles: true,
-        updateApplicationGroupRoles: draft.applicationChanged);
+        updateApplicationGroupRoles: now.applicationChanged);
   }
 
   @override
@@ -341,22 +392,23 @@ class ServiceAccountAccessController extends AccessController {
   Future<ServiceAccount> _read(String id, String applicationId) => mrClient.serviceAccountServiceApi
       .getServiceAccount(id, includePermissions: true, byApplicationId: applicationId);
 
+  AccessDraft _draftOf(ServiceAccount account) => AccessDraft({
+        for (final env in environments)
+          env.id: account.permissions.where((p) => p.environmentId == env.id).expand((p) => p.permissions).toList()
+      });
+
   @override
-  Future<AccessDraft> readOne(String subjectId, String applicationId) async {
-    final account = await _read(subjectId, applicationId);
-    return AccessDraft({
-      for (final env in environments)
-        env.id: account.permissions.where((p) => p.environmentId == env.id).expand((p) => p.permissions).toList()
-    });
-  }
+  Future<AccessDraft> readOne(String subjectId, String applicationId) async =>
+      _draftOf(await _read(subjectId, applicationId));
 
   @override
   Future<void> write(String subjectId, String applicationId, AccessDraft draft) async {
     final account = await _read(subjectId, applicationId);
+    final now = draft.madeTo(_draftOf(account));
     // an environment of this application that isn't sent has its permissions taken away, so all of them are
     account.permissions = [
-      ...account.permissions.where((p) => !draft.environments.containsKey(p.environmentId)),
-      for (final MapEntry(key: id, value: roles) in draft.environments.entries)
+      ...account.permissions.where((p) => !now.environments.containsKey(p.environmentId)),
+      for (final MapEntry(key: id, value: roles) in now.environments.entries)
         ServiceAccountPermission(environmentId: id, permissions: roles.toList())
     ];
     await mrClient.serviceAccountServiceApi.updateServiceAccountOnPortfolio(bloc.portfolio!.id, account,

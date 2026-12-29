@@ -45,6 +45,22 @@ class _Server {
   /// what a save of a group waits for
   Future<void>? slow;
 
+  /// what the next read of one group, or of one service account, waits for: it is answered with what was there before
+  Future<void>? slowRead;
+
+  /// what someone else does just after the next read of one group, or of one service account, is answered
+  void Function()? afterRead;
+
+  Future<T> read<T>(T now) async {
+    final wait = slowRead;
+    slowRead = null;
+    await wait;
+    final then = afterRead;
+    afterRead = null;
+    then?.call();
+    return now;
+  }
+
   void maybeRefuse() {
     final e = refuses;
     if (e != null) throw e;
@@ -78,7 +94,7 @@ class _Groups implements GroupServiceApi {
 
   Group _now(String id) {
     final group = server.groups.firstWhere((g) => g.id == id);
-    return Group(id: id, name: group.name, version: group.version, environmentRoles: [
+    return Group(id: id, name: group.name, version: group.version, portfolioRoles: group.portfolioRoles, environmentRoles: [
       for (final MapEntry(key: env, value: roles) in (server.groupRoles[id] ?? {}).entries)
         EnvironmentGroupRole(environmentId: env, groupId: id, roles: [...roles])
     ], applicationRoles: [
@@ -90,7 +106,7 @@ class _Groups implements GroupServiceApi {
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final args = invocation.positionalArguments;
-    if (invocation.memberName == #getGroup) return Future<Group>.value(_now(args[0]));
+    if (invocation.memberName == #getGroup) return server.read<Group>(_now(args[0]));
     if (invocation.memberName == #updateGroupOnPortfolioV2) {
       return Future<Group>(() async {
         await server.slow;
@@ -130,12 +146,15 @@ class _Accounts implements ServiceAccountServiceApi {
       return Future<List<ServiceAccount>>.value([for (final a in server.accounts) _now(a)]);
     }
     if (invocation.memberName == #getServiceAccount) {
-      return Future<ServiceAccount>.value(_now(server.accounts.firstWhere((a) => a.id == args[0])));
+      return server.read<ServiceAccount>(_now(server.accounts.firstWhere((a) => a.id == args[0])));
     }
     if (invocation.memberName == #updateServiceAccountOnPortfolio) {
       return Future<ServiceAccount>(() {
         server.maybeRefuse();
         final update = args[1] as ServiceAccount;
+        final account = server.accounts.firstWhere((a) => a.id == update.id);
+        if (account.version != update.version) throw ApiException(422, 'version');
+        account.version = account.version! + 1;
         server.accountSaves.add(update);
         server.accountRoles[update.id] = {for (final p in update.permissions) p.environmentId: p.permissions};
         return _now(update);
@@ -146,6 +165,11 @@ class _Accounts implements ServiceAccountServiceApi {
 }
 
 class _Valley implements StreamValley {
+  /// reads the portfolio's groups again
+  Future<List<Group>> Function()? readGroups;
+
+  @override
+  Future<List<Group>> getCurrentPortfolioGroups({bool force = false}) => readGroups!();
   @override
   void triggerRocket() {}
   @override
@@ -161,7 +185,7 @@ class _Client implements ManagementRepositoryClientBloc {
   final errors = <Object?>[];
   final routes = BehaviorSubject<RouteChange?>();
   @override
-  final StreamValley streamValley = _Valley();
+  final _Valley streamValley = _Valley();
   @override
   late final EnvironmentServiceApi environmentServiceApi = _Environments(server);
   @override
@@ -187,6 +211,8 @@ class _Client implements ManagementRepositoryClientBloc {
   Future<void> dialogError(Object? e, StackTrace? s,
           {String? messageTitle, bool showDetails = true, String messageBody = ''}) async =>
       errors.add(e);
+  @override
+  void customError({String messageTitle = 'failure', String messageBody = ''}) => errors.add(messageTitle);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -206,7 +232,12 @@ class _Bloc implements ManageAppBloc {
   final environments = BehaviorSubject.seeded(_environments());
   late final groups = BehaviorSubject.seeded(mrClient.server.groups);
 
-  _Bloc(this.mrClient);
+  _Bloc(this.mrClient) {
+    mrClient.streamValley.readGroups = () async {
+      groups.add(mrClient.server.groups);
+      return mrClient.server.groups;
+    };
+  }
 
   @override
   String? applicationId = _app;
@@ -357,6 +388,87 @@ void main() {
       expect(said(tester, 'group-access-Omu&Co-kohn kaen'), 'Omu&Co in kohn kaen: View');
     });
 
+    testWidgets('a change someone else makes during the save refuses it, and is not undone by it', (tester) async {
+      await showGroups(tester);
+      server.applicationRoles['g-omu'] = [ApplicationRoleType.APP_STRATEGY_CREATE];
+      await tap(tester, 'group-access-open-Omu&Co');
+      await tap(tester, 'group-permissions-feature-role-create');
+      server.afterRead = () {
+        server.groups.first.version++;
+        server.applicationRoles['g-omu'] = [];
+      };
+      await tap(tester, 'group-permissions-update');
+      expect(client.errors, hasLength(1));
+      expect(server.applicationRoles['g-omu'], isEmpty);
+      expect(find.text('1 change'), findsOneWidget);
+
+      await tap(tester, 'group-permissions-update');
+      expect(server.applicationRoles['g-omu'], [ApplicationRoleType.FEATURE_CREATE]);
+    });
+
+    testWidgets('a group that has come to manage members is not said to be saved, and is shown as it is now',
+        (tester) async {
+      await showGroups(tester);
+      await tap(tester, 'group-access-Omu&Co-isaan');
+      await tap(tester, 'group-access-level-change');
+      await tap(tester, 'group-access-กรณ์นภัส-isaan');
+      await tap(tester, 'group-access-level-view');
+      server.groups[2] = Group(
+          id: 'g-orm', name: 'กรณ์นภัส', version: 2, portfolioRoles: {PortfolioGroupRoleType.GROUP_MEMBER_MANAGER});
+      await tap(tester, 'group-permissions-update');
+      expect(client.errors, ['Permissions not saved for กรณ์นภัส']);
+      expect(client.said, ["Group 'Omu&Co' updated!"]);
+      expect(server.groupSaves.map((s) => s.id), ['g-omu']);
+      expect(_id('group-permissions-update'), findsNothing);
+      await tester.tap(_id('group-access-กรณ์นภัส-isaan'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(said(tester, 'group-access-กรณ์นภัส-isaan'), 'กรณ์นภัส in isaan: No access');
+      expect(_id('group-access-level-view'), findsNothing);
+    });
+
+    testWidgets('what was read before a save does not replace what was saved', (tester) async {
+      await showGroups(tester);
+      await tap(tester, 'group-access-Omu&Co-isaan');
+      // opening another cell of the group reads it again: that answer is late
+      final late = Completer<void>();
+      server.slowRead = late.future;
+      await tap(tester, 'group-access-Omu&Co-kohn kaen');
+      await tap(tester, 'group-access-level-view');
+      await tap(tester, 'group-permissions-update');
+      late.complete();
+      await tester.pumpAndSettle();
+      expect(server.groupRoles['g-omu']!['e-kk'], [RoleType.READ]);
+      expect(said(tester, 'group-access-Omu&Co-kohn kaen'), 'Omu&Co in kohn kaen: View');
+    });
+
+    testWidgets('one looked at but not changed shows what it may do when everyone is read again', (tester) async {
+      await showGroups(tester);
+      await tap(tester, 'group-access-Omu&Co-isaan');
+      await tap(tester, 'group-access-กรณ์นภัส-isaan');
+      server.groupRoles['g-omu'] = {};
+      await tap(tester, 'group-access-level-view');
+      await tap(tester, 'group-permissions-update');
+      expect(said(tester, 'group-access-Omu&Co-isaan'), 'Omu&Co in isaan: No access');
+    });
+
+    testWidgets('changes are still there after looking at another tab', (tester) async {
+      client.routes.add(RouteChange('/app-settings', params: {'tab': ['group-permissions']}));
+      final tabs = TabController(length: 2, vsync: tester);
+      addTearDown(tabs.dispose);
+      await show(tester,
+          TabBarView(controller: tabs, children: const [GroupPermissionsWidget(), Center(child: Text('Fwend'))]));
+      await tap(tester, 'group-access-Omu&Co-isaan');
+      await tap(tester, 'group-access-level-change');
+      tabs.index = 1;
+      await tester.pumpAndSettle();
+      expect(find.text('Fwend'), findsOneWidget);
+      tabs.index = 0;
+      await tester.pumpAndSettle();
+      expect(find.text('1 change'), findsOneWidget);
+      await tap(tester, 'group-permissions-update');
+      expect(server.groupSaves.map((s) => s.id), ['g-omu']);
+    });
+
     testWidgets('discarding puts everything back', (tester) async {
       await showGroups(tester);
       await tap(tester, 'group-access-Omu&Co-isaan');
@@ -404,6 +516,15 @@ void main() {
   });
 
   group('one group', () {
+    testWidgets('named in the address is opened though the groups come after the page', (tester) async {
+      bloc.groups.add([]);
+      client.routes.add(RouteChange('/app-settings', params: {'tab': ['group-permissions'], 'group': ['g-orm']}));
+      Timer(const Duration(milliseconds: 500), () => bloc.groups.add(server.groups));
+      await show(tester, const GroupPermissionsWidget());
+      expect(said(tester, 'group-permissions-group'), contains('กรณ์นภัส'));
+      expect(client.currentRoute!.params['group'], ['g-orm']);
+    });
+
     testWidgets('is given single permissions, and read comes with them', (tester) async {
       await showGroups(tester);
       await tap(tester, 'group-access-open-กรณ์นภัส');
@@ -508,6 +629,22 @@ void main() {
         'e-kk': unorderedEquals([RoleType.READ, RoleType.CHANGE_VALUE]),
       });
       expect(client.said, ["Service account 'tofu' updated!"]);
+    });
+
+    testWidgets('access someone else takes away during the save is not given back', (tester) async {
+      client.routes.add(RouteChange('/app-settings', params: {'tab': ['service-accounts']}));
+      await show(tester, const ServiceAccountPermissionsWidget());
+      await tap(tester, 'sa-access-tofu-kohn kaen');
+      await tap(tester, 'sa-access-level-view');
+      server.afterRead = () {
+        server.accounts.single.version = 9;
+        server.accountRoles['sa-tofu'] = {};
+      };
+      await tap(tester, 'sa-permissions-update');
+      expect(client.errors, hasLength(1));
+      expect(server.accountRoles['sa-tofu'], isEmpty);
+      await tap(tester, 'sa-permissions-update');
+      expect(server.accountRoles['sa-tofu'], {'e-isaan': <RoleType>[], 'e-kk': [RoleType.READ]});
     });
 
     testWidgets('access someone else gave since the page was opened is kept by a save', (tester) async {

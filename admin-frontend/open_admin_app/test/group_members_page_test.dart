@@ -37,7 +37,7 @@ class _Groups implements GroupServiceApi {
 
   Group read(String id) => Group(
       id: id,
-      name: id == 'g-admin' ? 'LingOrm Administrators' : 'Omu&Co',
+      name: const {'g-admin': 'LingOrm Administrators', 'g-uni': 'uni'}[id] ?? 'Omu&Co',
       version: 1,
       admin: id == 'g-admin',
       portfolioId: 'p-omu',
@@ -47,6 +47,10 @@ class _Groups implements GroupServiceApi {
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final args = invocation.positionalArguments;
+    if (invocation.memberName == #createGroup) {
+      members['g-uni'] = [];
+      return Future.value(Group(id: 'g-uni', name: 'uni', version: 1, portfolioId: 'p-omu'));
+    }
     return Future<Group>(() async {
       final fails = refuses;
       if (fails != null && invocation.memberName != #getGroup) throw fails;
@@ -89,6 +93,12 @@ class _Valley implements StreamValley {
   Stream<List<Group>> get currentPortfolioGroupsStream => groups.stream;
 
   @override
+  Future<List<Group>> getCurrentPortfolioGroups({bool force = false}) async {
+    groups.add([...groups.value, Group(id: 'g-uni', name: 'uni', version: 1, portfolioId: 'p-omu')]);
+    return groups.value;
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -103,6 +113,8 @@ class _Client implements ManagementRepositoryClientBloc {
   @override
   final _People personServiceApi = _People();
 
+  @override
+  String? get currentPid => 'p-omu';
   @override
   bool isPortfolioOrSuperAdminForCurrentPid() => admin;
   @override
@@ -123,6 +135,7 @@ Finder _id(String id) =>
 
 void main() {
   late _Client client;
+  late GroupBloc bloc;
   setUp(() => client = _Client());
 
   Future<void> show(WidgetTester tester, {Size size = const Size(1300, 900), bool still = false, ThemeData? theme}) async {
@@ -137,7 +150,7 @@ void main() {
           MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: still), child: child!),
       home: Scaffold(
         body: BlocProvider<GroupBloc>(
-            creator: (_, _) => GroupBloc('g-omu', client),
+            creator: (_, _) => bloc = GroupBloc('g-omu', client),
             child: const SingleChildScrollView(child: ManageGroupRoute(createGroup: false))),
       ),
     ));
@@ -213,6 +226,39 @@ void main() {
     expect(message(), 'Orm Kornaphat added to Omu&Co');
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty, reason: 'ready for the next');
     expect(find.text('3 members'), findsOneWidget);
+  });
+
+  testWidgets('what is typed while someone is being added is kept, and so is the name of one who was refused',
+      (tester) async {
+    String typed() => tester.widget<TextField>(find.byType(TextField)).controller!.text;
+    await show(tester);
+    await look(tester, 'orm');
+    final slow = client.groupServiceApi.hold['g-omu'] = Completer();
+    await tester.tap(_id('group-member-add-orm@kwongpastry.example'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'หลิงหลิง');
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(client.groupServiceApi.members['g-omu'], ['ling', 'juad', 'orm']);
+    expect(typed(), 'หลิงหลิง');
+    expect(_id('group-member-add-lingorm@kwongpastry.example'), findsOneWidget);
+
+    client.groupServiceApi.refuses = ApiException(500, 'chago');
+    await tap(tester, 'group-member-add-lingorm@kwongpastry.example');
+    expect(typed(), 'หลิงหลิง');
+  });
+
+  testWidgets('a group just made can have people added to it', (tester) async {
+    await show(tester);
+    // the answer about the group shown before comes after the new one is made
+    final late = client.groupServiceApi.hold['g-omu'] = Completer();
+    await bloc.createGroup('uni');
+    late.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('No members yet'), findsWidgets);
+    await look(tester, 'orm');
+    await tap(tester, 'group-member-add-orm@kwongpastry.example');
+    expect(client.groupServiceApi.members['g-uni'], ['orm']);
   });
 
   testWidgets('enter adds the only one it can mean, and nobody when there are several', (tester) async {

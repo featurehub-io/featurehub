@@ -6897,6 +6897,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String accessNotSavedFor(String names) {
+    return 'Permissions not saved for $names';
+  }
+
+  @override
   String get accessLoadFailed => 'The permissions couldn\'t be read.';
 
   @override

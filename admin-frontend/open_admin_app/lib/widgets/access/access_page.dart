@@ -95,7 +95,11 @@ class AccessPage extends StatelessWidget {
       required this.empty});
 
   Future<void> _save(AppLocalizations l10n) async {
-    final saved = await controller.save();
+    final (:saved, :locked) = await controller.save();
+    if (locked.isNotEmpty) {
+      controller.mrClient.customError(
+          messageTitle: l10n.accessNotSavedFor(locked.join(', ')), messageBody: l10n.accessMemberManagersHelp);
+    }
     if (saved.isEmpty) return;
     controller.mrClient
         .addSnackbar(Text(saved.length == 1 ? words.saved(saved.single) : l10n.accessSavedSeveral(saved.join(', '))));
