@@ -6130,11 +6130,11 @@ abstract class AppLocalizations {
   /// **'Take ownership'**
   String get rolloutTakeOwnership;
 
-  /// What taking ownership of a scheduled rollout does
+  /// What taking ownership of a scheduled rollout does. The owner is a name, or “its owner”
   ///
   /// In en, this message translates to:
-  /// **'Its owner is no longer active. It becomes yours, and you choose who else can edit it. You need the permissions to make its changes. Its editors stay as they are.'**
-  String get rolloutTakeOwnershipHelp;
+  /// **'This rollout becomes yours, as {owner} is no longer active. You choose who else can edit it. You need the permissions to make its changes. Its editors stay as they are.'**
+  String rolloutTakeOwnershipHelp(String owner);
 
   /// Button that makes a scheduled rollout's changes be made in the name of the person pressing it, instead of whoever enabled it
   ///
@@ -6142,11 +6142,11 @@ abstract class AppLocalizations {
   /// **'Take over'**
   String get rolloutTakeOver;
 
-  /// What taking over a scheduled rollout from whoever enabled it does
+  /// What taking over a scheduled rollout from whoever enabled it does. The enabler is a name, or “whoever enabled it”
   ///
   /// In en, this message translates to:
-  /// **'Whoever enabled it can\'t make its changes any more. They will be made in your name instead, with your permissions. It stays paused until it is resumed.'**
-  String get rolloutTakeOverHelp;
+  /// **'This rollout\'s changes can\'t be made in the name of {enabler} any more. They will be made in your name instead, with your permissions. This rollout stays paused until someone resumes it.'**
+  String rolloutTakeOverHelp(String enabler);
 
   /// Menu entry, title and button that give a scheduled rollout to another person
   ///
@@ -7939,11 +7939,23 @@ abstract class AppLocalizations {
   /// **'Fill in a ramp'**
   String get rolloutFillRamp;
 
-  /// Scheduled rollouts
+  /// Button that fills in a ramp's points
   ///
   /// In en, this message translates to:
-  /// **'Fill in'**
+  /// **'Fill in ramp'**
   String get rolloutFill;
+
+  /// Button that sets what a scheduled rollout changes at a point
+  ///
+  /// In en, this message translates to:
+  /// **'Set change'**
+  String get rolloutSetChangeConfirm;
+
+  /// Button that moves every point not yet applied
+  ///
+  /// In en, this message translates to:
+  /// **'Move points'**
+  String get rolloutShiftConfirm;
 
   /// Scheduled rollouts
   ///
@@ -8098,7 +8110,7 @@ abstract class AppLocalizations {
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:
-  /// **'It will run at its times, and its changes will be made in your name.'**
+  /// **'This rollout will run at its times, and its changes will be made in your name.'**
   String get rolloutEnableHelp;
 
   /// Scheduled rollouts
@@ -8110,7 +8122,7 @@ abstract class AppLocalizations {
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:
-  /// **'It goes back to being a draft. Nothing has been changed yet.'**
+  /// **'This rollout goes back to being a draft. It hasn\'t changed anything yet.'**
   String get rolloutDisableHelp;
 
   /// Scheduled rollouts
@@ -8122,7 +8134,7 @@ abstract class AppLocalizations {
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:
-  /// **'Nothing more is changed until it is resumed. What it has changed stays.'**
+  /// **'This rollout changes nothing more until someone resumes it. What it has changed stays.'**
   String get rolloutPauseHelp;
 
   /// Scheduled rollouts
@@ -8131,22 +8143,22 @@ abstract class AppLocalizations {
   /// **'Resume'**
   String get rolloutResume;
 
-  /// Scheduled rollouts
+  /// What resuming a scheduled rollout does. The enabler is a name, or “whoever enabled it”
   ///
   /// In en, this message translates to:
-  /// **'It carries on at its next point, in the name of whoever enabled it.'**
-  String get rolloutResumeHelp;
+  /// **'This rollout carries on at its next point, in the name of {enabler}.'**
+  String rolloutResumeHelp(String enabler);
 
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:
-  /// **'Points have passed while it was stopped. Resume applies all of them now, then carries on. To run them later instead, edit it and move them first.'**
+  /// **'Points have passed while this rollout was stopped. Resume applies all of them now, then carries on. To run them later instead, edit the rollout and move them first.'**
   String get rolloutResumeOverdue;
 
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:
-  /// **'It was stepped back, so its points in the past have to be moved before it can resume. Edit it first.'**
+  /// **'This rollout was stepped back, so its points in the past have to be moved before it can resume. Edit the rollout first.'**
   String get rolloutResumeSteppedBack;
 
   /// Scheduled rollouts
@@ -8158,7 +8170,7 @@ abstract class AppLocalizations {
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:
-  /// **'Applies the changes that were skipped.'**
+  /// **'Applies the changes that this rollout skipped.'**
   String get rolloutRetryHelp;
 
   /// Scheduled rollouts
@@ -8167,11 +8179,11 @@ abstract class AppLocalizations {
   /// **'Finish now'**
   String get rolloutFinishNow;
 
-  /// Scheduled rollouts
+  /// What finishing a scheduled rollout now does. The enabler is a name, or “whoever enabled it”
   ///
   /// In en, this message translates to:
-  /// **'Applies every remaining point at once, in the name of whoever enabled it.'**
-  String get rolloutFinishNowHelp;
+  /// **'Applies every remaining point of this rollout at once, in the name of {enabler}.'**
+  String rolloutFinishNowHelp(String enabler);
 
   /// Scheduled rollouts
   ///
@@ -8179,10 +8191,34 @@ abstract class AppLocalizations {
   /// **'Cancel rollout'**
   String get rolloutCancel;
 
+  /// Button that closes the question of whether to cancel a scheduled rollout, without cancelling it
+  ///
+  /// In en, this message translates to:
+  /// **'Keep rollout'**
+  String get rolloutKeep;
+
+  /// Title above the reasons the server gave for refusing to pause, resume or otherwise change a scheduled rollout
+  ///
+  /// In en, this message translates to:
+  /// **'This couldn\'t be done'**
+  String get rolloutActionRefused;
+
+  /// In place of the name of whoever enabled a scheduled rollout, if it isn't known. It is part of a sentence
+  ///
+  /// In en, this message translates to:
+  /// **'whoever enabled it'**
+  String get rolloutItsEnabler;
+
+  /// In place of the name of a scheduled rollout's owner, if it isn't known. It is part of a sentence
+  ///
+  /// In en, this message translates to:
+  /// **'its owner'**
+  String get rolloutItsOwner;
+
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:
-  /// **'It stops for good unless someone resumes it. What it has changed stays.'**
+  /// **'This rollout stops for good unless someone resumes it. What it has changed stays.'**
   String get rolloutCancelHelp;
 
   /// Scheduled rollouts
@@ -8194,7 +8230,7 @@ abstract class AppLocalizations {
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:
-  /// **'It is hidden from the list unless archived ones are shown.'**
+  /// **'This rollout is hidden from the list unless archived ones are shown.'**
   String get rolloutArchiveHelp;
 
   /// Scheduled rollouts
@@ -8206,7 +8242,7 @@ abstract class AppLocalizations {
   /// Scheduled rollouts
   ///
   /// In en, this message translates to:
-  /// **'It goes back to how it was, and you become its owner.'**
+  /// **'This rollout goes back to how it was, and you become its owner.'**
   String get rolloutUnarchiveHelp;
 
   /// Scheduled rollouts
@@ -8248,7 +8284,7 @@ abstract class AppLocalizations {
   /// Explains Pause and step back
   ///
   /// In en, this message translates to:
-  /// **'It is paused as soon as you confirm, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.'**
+  /// **'This rollout is paused as soon as you confirm, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.'**
   String get rolloutPauseStepBackHelp;
 
   /// Status of a paused scheduled rollout on the step back screen

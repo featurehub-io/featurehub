@@ -7,6 +7,7 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/common/fh_notice.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_actions.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_draft.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_editor.dart';
@@ -301,6 +302,7 @@ class _Bloc implements ScheduledRolloutsBloc {
   }) async {
     caughtUp.add(catchUp);
     await slow?.future;
+    if (refuse != null) throw refuse!;
   }
 
   @override
@@ -1347,7 +1349,7 @@ void main() {
       );
       expect(field, findsOneWidget, reason: '$type');
       await tester.enterText(field, '35');
-      await tester.tap(find.text('OK'));
+      await tester.tap(find.text('Set change'));
       await tester.pumpAndSettle();
       final step = target.steps[_at(0)]!;
       type == ScheduledRolloutTargetType.FV_DEFAULT
@@ -1651,6 +1653,112 @@ void main() {
       await tester.pumpAndSettle();
       expect(bloc.caughtUp, [true]);
       expect(overlays.removed, 1);
+    });
+
+    Widget asking(
+      RolloutAction action, {
+      _Bloc? bloc,
+      ScheduledRollout? rollout,
+    }) => _dialog(
+      RolloutActionDialog(
+        bloc: bloc ?? _Bloc(),
+        rollout: rollout ?? _rollout(ScheduledRolloutStatus.PAUSED),
+        action: action,
+        now: () => _at(0),
+      ),
+    );
+
+    testWidgets('that is refused says why in a box in the dialog', (
+      tester,
+    ) async {
+      final overlays = _Overlays();
+      final bloc = _Bloc(overlays)
+        ..refuse = ApiException(
+          409,
+          jsonEncode({
+            'reasons': [
+              {'code': 'LOCKED', 'message': 'Kwong Pastry is locked'},
+            ],
+          }),
+        );
+      await tester.pumpWidget(asking(RolloutAction.retry, bloc: bloc));
+      final box = find.byType(FHNotice);
+      expect(box, findsNothing);
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FHNotice>(box).kind, FHNoticeKind.error);
+      for (final words in ["This couldn't be done", 'Kwong Pastry is locked']) {
+        expect(
+          find.descendant(of: box, matching: find.text(words)),
+          findsOneWidget,
+        );
+      }
+      expect(overlays.removed, 0);
+
+      // and what it said goes once it is tried again
+      final slow = bloc.slow = Completer();
+      await tester.tap(find.byType(FilledButton));
+      await tester.pump();
+      expect(box, findsNothing);
+      bloc.refuse = null;
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(overlays.removed, 1);
+    });
+
+    testWidgets('that fails without a reason says so there too', (
+      tester,
+    ) async {
+      final bloc = _Bloc()..refuse = ApiException(500, '');
+      await tester.pumpWidget(asking(RolloutAction.retry, bloc: bloc));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(FHNotice),
+          matching: find.text("That didn't work. Try again later."),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('of cancelling can be left by keeping the rollout', (
+      tester,
+    ) async {
+      await tester.pumpWidget(asking(RolloutAction.cancel));
+      expect(find.text('Keep rollout'), findsOneWidget);
+      expect(find.text('Close'), findsNothing);
+      await tester.pumpWidget(asking(RolloutAction.retry));
+      expect(find.text('Close'), findsOneWidget);
+    });
+
+    testWidgets('names whoever it is about, if they are known', (tester) async {
+      // none of its points has been missed
+      ScheduledRollout paused() =>
+          _rollout(ScheduledRolloutStatus.PAUSED, positionAt: _at(0));
+      ScheduledRollout known() => paused()
+        ..enabler = OptionalAnemicPerson(
+          id: 'orm',
+          name: 'Orm Kornnaphat',
+          type: PersonType.person,
+        )
+        ..owner = OptionalAnemicPerson(
+          id: 'ling',
+          name: 'Ling Kwong',
+          type: PersonType.person,
+        );
+      for (final (action, name, unknown) in [
+        (RolloutAction.resume, 'Orm Kornnaphat', 'whoever enabled it'),
+        (RolloutAction.finishNow, 'Orm Kornnaphat', 'whoever enabled it'),
+        (RolloutAction.takeOver, 'Orm Kornnaphat', 'whoever enabled it'),
+        (RolloutAction.takeOwnership, 'Ling Kwong', 'its owner'),
+      ]) {
+        await tester.pumpWidget(asking(action, rollout: known()));
+        expect(find.textContaining(name), findsOneWidget, reason: '$action');
+        expect(find.textContaining(unknown), findsNothing);
+        await tester.pumpWidget(asking(action, rollout: paused()));
+        expect(find.textContaining(unknown), findsOneWidget);
+      }
     });
 
     testWidgets('does not close a dialog opened after its own', (tester) async {

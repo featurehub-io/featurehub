@@ -3389,15 +3389,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rolloutTakeOwnership => '接管所有权';
 
   @override
-  String get rolloutTakeOwnershipHelp =>
-      '其所有者已不再处于活动状态。它将归您所有，由您决定还有谁可以编辑。您需要拥有进行其更改所需的权限。其编辑者保持不变。';
+  String rolloutTakeOwnershipHelp(String owner) {
+    return '$owner 已不再处于活动状态，因此此发布将归您所有。由您决定还有谁可以编辑。您需要拥有进行其更改所需的权限。其编辑者保持不变。';
+  }
 
   @override
   String get rolloutTakeOver => '接管执行';
 
   @override
-  String get rolloutTakeOverHelp =>
-      '启用它的人已无法再进行其更改。更改将改为以您的名义、使用您的权限进行。在恢复之前，它会保持暂停。';
+  String rolloutTakeOverHelp(String enabler) {
+    return '此发布的更改已无法再以 $enabler 的名义进行。更改将改为以您的名义、使用您的权限进行。在有人恢复之前，此发布会保持暂停。';
+  }
 
   @override
   String get rolloutTransfer => '转移所有权';
@@ -4640,7 +4642,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rolloutFillRamp => '填充渐进';
 
   @override
-  String get rolloutFill => '填充';
+  String get rolloutFill => '填充渐进';
+
+  @override
+  String get rolloutSetChangeConfirm => '设置更改';
+
+  @override
+  String get rolloutShiftConfirm => '移动时间点';
 
   @override
   String get rolloutStrategy => '策略';
@@ -4720,62 +4728,78 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rolloutEnable => '启用';
 
   @override
-  String get rolloutEnableHelp => '它将按设定时间运行，更改将以您的名义进行。';
+  String get rolloutEnableHelp => '此发布将按设定时间运行，更改将以您的名义进行。';
 
   @override
   String get rolloutDisable => '停用';
 
   @override
-  String get rolloutDisableHelp => '它将恢复为草稿。尚未进行任何更改。';
+  String get rolloutDisableHelp => '此发布将恢复为草稿。它尚未进行任何更改。';
 
   @override
   String get rolloutPause => '暂停';
 
   @override
-  String get rolloutPauseHelp => '恢复之前不会再有更改。已进行的更改将保留。';
+  String get rolloutPauseHelp => '在有人恢复之前，此发布不会再进行更改。已进行的更改将保留。';
 
   @override
   String get rolloutResume => '恢复';
 
   @override
-  String get rolloutResumeHelp => '它将在下一个时间点以启用者的名义继续。';
+  String rolloutResumeHelp(String enabler) {
+    return '此发布将在下一个时间点以 $enabler 的名义继续。';
+  }
 
   @override
   String get rolloutResumeOverdue =>
-      '停止期间已有时间点过去。恢复将立即应用它们，然后继续。如需稍后运行，请先编辑并移动它们。';
+      '此发布停止期间已有时间点过去。恢复将立即应用它们，然后继续。如需稍后运行，请先编辑此发布并移动它们。';
 
   @override
-  String get rolloutResumeSteppedBack => '它已被回退，因此必须先移动过去的时间点才能恢复。请先编辑。';
+  String get rolloutResumeSteppedBack => '此发布已被回退，因此必须先移动过去的时间点才能恢复。请先编辑此发布。';
 
   @override
   String get rolloutRetry => '立即重试';
 
   @override
-  String get rolloutRetryHelp => '应用被跳过的更改。';
+  String get rolloutRetryHelp => '应用此发布跳过的更改。';
 
   @override
   String get rolloutFinishNow => '立即完成';
 
   @override
-  String get rolloutFinishNowHelp => '以启用者的名义立即应用所有剩余时间点。';
+  String rolloutFinishNowHelp(String enabler) {
+    return '以 $enabler 的名义立即应用此发布的所有剩余时间点。';
+  }
 
   @override
   String get rolloutCancel => '取消发布';
 
   @override
-  String get rolloutCancelHelp => '除非有人恢复，否则它将永久停止。已进行的更改将保留。';
+  String get rolloutKeep => '保留发布';
+
+  @override
+  String get rolloutActionRefused => '无法执行此操作';
+
+  @override
+  String get rolloutItsEnabler => '启用者';
+
+  @override
+  String get rolloutItsOwner => '其所有者';
+
+  @override
+  String get rolloutCancelHelp => '除非有人恢复，否则此发布将永久停止。已进行的更改将保留。';
 
   @override
   String get rolloutArchive => '归档';
 
   @override
-  String get rolloutArchiveHelp => '除非显示已归档的发布，否则它将从列表中隐藏。';
+  String get rolloutArchiveHelp => '除非显示已归档的发布，否则此发布将从列表中隐藏。';
 
   @override
   String get rolloutUnarchive => '取消归档';
 
   @override
-  String get rolloutUnarchiveHelp => '它将恢复原状，您将成为其所有者。';
+  String get rolloutUnarchiveHelp => '此发布将恢复原状，您将成为其所有者。';
 
   @override
   String rolloutEditAction(String name) {
@@ -4801,7 +4825,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get rolloutPauseStepBackHelp =>
-      '确认后它将立即暂停，这样在您选择要撤销的内容时不会再有更改。在下一个页面确认之前，不会撤销任何内容。';
+      '确认后此发布将立即暂停，这样在您选择要撤销的内容时不会再有更改。在下一个页面确认之前，不会撤销任何内容。';
 
   @override
   String get rolloutPausedToStepBack => '已暂停以进行回退';

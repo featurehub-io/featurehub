@@ -3572,15 +3572,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rolloutTakeOwnership => 'Take ownership';
 
   @override
-  String get rolloutTakeOwnershipHelp =>
-      'Its owner is no longer active. It becomes yours, and you choose who else can edit it. You need the permissions to make its changes. Its editors stay as they are.';
+  String rolloutTakeOwnershipHelp(String owner) {
+    return 'This rollout becomes yours, as $owner is no longer active. You choose who else can edit it. You need the permissions to make its changes. Its editors stay as they are.';
+  }
 
   @override
   String get rolloutTakeOver => 'Take over';
 
   @override
-  String get rolloutTakeOverHelp =>
-      'Whoever enabled it can\'t make its changes any more. They will be made in your name instead, with your permissions. It stays paused until it is resumed.';
+  String rolloutTakeOverHelp(String enabler) {
+    return 'This rollout\'s changes can\'t be made in the name of $enabler any more. They will be made in your name instead, with your permissions. This rollout stays paused until someone resumes it.';
+  }
 
   @override
   String get rolloutTransfer => 'Transfer ownership';
@@ -4901,7 +4903,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rolloutFillRamp => 'Fill in a ramp';
 
   @override
-  String get rolloutFill => 'Fill in';
+  String get rolloutFill => 'Fill in ramp';
+
+  @override
+  String get rolloutSetChangeConfirm => 'Set change';
+
+  @override
+  String get rolloutShiftConfirm => 'Move points';
 
   @override
   String get rolloutStrategy => 'Strategy';
@@ -4989,70 +4997,85 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rolloutEnableHelp =>
-      'It will run at its times, and its changes will be made in your name.';
+      'This rollout will run at its times, and its changes will be made in your name.';
 
   @override
   String get rolloutDisable => 'Disable';
 
   @override
   String get rolloutDisableHelp =>
-      'It goes back to being a draft. Nothing has been changed yet.';
+      'This rollout goes back to being a draft. It hasn\'t changed anything yet.';
 
   @override
   String get rolloutPause => 'Pause';
 
   @override
   String get rolloutPauseHelp =>
-      'Nothing more is changed until it is resumed. What it has changed stays.';
+      'This rollout changes nothing more until someone resumes it. What it has changed stays.';
 
   @override
   String get rolloutResume => 'Resume';
 
   @override
-  String get rolloutResumeHelp =>
-      'It carries on at its next point, in the name of whoever enabled it.';
+  String rolloutResumeHelp(String enabler) {
+    return 'This rollout carries on at its next point, in the name of $enabler.';
+  }
 
   @override
   String get rolloutResumeOverdue =>
-      'Points have passed while it was stopped. Resume applies all of them now, then carries on. To run them later instead, edit it and move them first.';
+      'Points have passed while this rollout was stopped. Resume applies all of them now, then carries on. To run them later instead, edit the rollout and move them first.';
 
   @override
   String get rolloutResumeSteppedBack =>
-      'It was stepped back, so its points in the past have to be moved before it can resume. Edit it first.';
+      'This rollout was stepped back, so its points in the past have to be moved before it can resume. Edit the rollout first.';
 
   @override
   String get rolloutRetry => 'Retry now';
 
   @override
-  String get rolloutRetryHelp => 'Applies the changes that were skipped.';
+  String get rolloutRetryHelp =>
+      'Applies the changes that this rollout skipped.';
 
   @override
   String get rolloutFinishNow => 'Finish now';
 
   @override
-  String get rolloutFinishNowHelp =>
-      'Applies every remaining point at once, in the name of whoever enabled it.';
+  String rolloutFinishNowHelp(String enabler) {
+    return 'Applies every remaining point of this rollout at once, in the name of $enabler.';
+  }
 
   @override
   String get rolloutCancel => 'Cancel rollout';
 
   @override
+  String get rolloutKeep => 'Keep rollout';
+
+  @override
+  String get rolloutActionRefused => 'This couldn\'t be done';
+
+  @override
+  String get rolloutItsEnabler => 'whoever enabled it';
+
+  @override
+  String get rolloutItsOwner => 'its owner';
+
+  @override
   String get rolloutCancelHelp =>
-      'It stops for good unless someone resumes it. What it has changed stays.';
+      'This rollout stops for good unless someone resumes it. What it has changed stays.';
 
   @override
   String get rolloutArchive => 'Archive';
 
   @override
   String get rolloutArchiveHelp =>
-      'It is hidden from the list unless archived ones are shown.';
+      'This rollout is hidden from the list unless archived ones are shown.';
 
   @override
   String get rolloutUnarchive => 'Unarchive';
 
   @override
   String get rolloutUnarchiveHelp =>
-      'It goes back to how it was, and you become its owner.';
+      'This rollout goes back to how it was, and you become its owner.';
 
   @override
   String rolloutEditAction(String name) {
@@ -5078,7 +5101,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rolloutPauseStepBackHelp =>
-      'It is paused as soon as you confirm, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.';
+      'This rollout is paused as soon as you confirm, so that nothing more changes while you choose what to undo. Nothing is undone until you confirm it on the next screen.';
 
   @override
   String get rolloutPausedToStepBack => 'Paused for stepping back';
