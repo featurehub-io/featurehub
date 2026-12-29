@@ -126,20 +126,25 @@ class _PersonDetailsState extends State<PersonDetails> {
     return true;
   }
 
-  Future<bool> _leave(Group group) async {
-    if (!await widget.bloc.removeFromGroup(group, _person.id)) return false;
+  Future<bool> _leave(Group group, String stays) async {
+    final removal = await widget.bloc.removeFromGroup(group, _person.id);
+    if (removal == GroupRemoval.stays) _client.addSnackbar(Text(stays));
+    if (removal != GroupRemoval.removed) return false;
     _show([...?_groups?.where((g) => g.id != group.id)]);
     return true;
   }
 
   Future<void> _add(Group group) => _do(() async {
-        final done = AppLocalizations.of(context)!.membersAdded(_name, group.name);
-        if (await _join(group)) _client.addSnackbar(FHUndoMessage(done, onUndo: () => _leave(group)));
+        final l10n = AppLocalizations.of(context)!;
+        final stays = l10n.peopleStaysInGroup(_name, group.name);
+        final done = l10n.membersAdded(_name, group.name);
+        if (await _join(group)) _client.addSnackbar(FHUndoMessage(done, onUndo: () => _leave(group, stays)));
       });
 
   Future<void> _remove(Group group) => _do(() async {
-        final done = AppLocalizations.of(context)!.membersRemoved(_name, group.name);
-        if (await _leave(group)) _client.addSnackbar(FHUndoMessage(done, onUndo: () => _join(group)));
+        final l10n = AppLocalizations.of(context)!;
+        final done = l10n.membersRemoved(_name, group.name);
+        if (await _leave(group, l10n.peopleStaysInGroup(_name, group.name))) _client.addSnackbar(FHUndoMessage(done, onUndo: () => _join(group)));
       });
 
   Future<void> _setActive(bool active) => _do(() async {

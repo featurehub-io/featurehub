@@ -6653,6 +6653,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get peopleInNoGroups => '该用户不属于任何用户组。';
 
   @override
+  String peopleStaysInGroup(String name, String group) {
+    return '$name 仍在 $group 中，因为您的身份提供商将其加入了该用户组';
+  }
+
+  @override
   String get peopleAddToGroup => '添加到用户组';
 
   @override

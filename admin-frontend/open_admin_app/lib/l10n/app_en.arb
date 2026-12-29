@@ -4533,6 +4533,8 @@
   "@peopleLinkRenewed": {"description": "Message after making and copying a new registration link"},
   "peopleInNoGroups": "They aren't in any groups.",
   "@peopleInNoGroups": {"description": "Someone who is in no groups"},
+  "peopleStaysInGroup": "{name} stays in {group}, as your identity provider puts them there",
+  "@peopleStaysInGroup": {"description": "After trying to remove someone from a group that a directory group also puts them in", "placeholders": {"name": {"type": "String"}, "group": {"type": "String"}}},
   "peopleAddToGroup": "Add to a group",
   "@peopleAddToGroup": {"description": "Button: choose a group to put someone in"},
   "peopleRemoveFrom": "Remove from {group}",

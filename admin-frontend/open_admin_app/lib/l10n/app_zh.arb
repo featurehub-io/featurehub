@@ -1884,6 +1884,7 @@
   "peopleLinkCopied": "注册链接已复制",
   "peopleLinkRenewed": "新的注册链接已复制",
   "peopleInNoGroups": "该用户不属于任何用户组。",
+  "peopleStaysInGroup": "{name} 仍在 {group} 中，因为您的身份提供商将其加入了该用户组",
   "peopleAddToGroup": "添加到用户组",
   "peopleRemoveFrom": "从 {group} 中移除",
   "peopleSuperAdmin": "组织超级管理员",

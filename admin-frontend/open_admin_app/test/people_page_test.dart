@@ -30,7 +30,18 @@ class _Capabilities implements ServerCapabilities {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// a directory group puts Lingling Kwong in every group, so the server puts them back
+class _Groups implements GroupServiceApi {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<Group>.value(Group(id: 'g1', name: 'Bakers', version: 1, simpleMembers: [
+        if (invocation.namedArguments[#includeMembersV2] == true)
+          AnemicPerson(id: 'ling', name: 'Lingling Kwong', email: 'ling@omu.example', type: PersonType.person)
+      ]));
+}
+
 class _Client implements ManagementRepositoryClientBloc {
+  @override
+  final GroupServiceApi groupServiceApi = _Groups();
   @override
   final StreamValley streamValley = _Valley();
   @override
@@ -76,6 +87,9 @@ class _People extends ListUsersBloc {
   final asked = <({String? filter, PersonStatus? status, int? from})>[];
   final done = <String>[];
   bool refuses = false;
+
+  /// removing someone asks the server that puts them back
+  bool fromDirectory = false;
 
   /// what reading someone waits for
   Future<void>? slowRead;
@@ -157,8 +171,11 @@ class _People extends ListUsersBloc {
       _try('add $personId ${group.name}', () => groups[personId] = [...groups[personId]!, group]);
 
   @override
-  Future<bool> removeFromGroup(Group group, String personId) =>
-      _try('remove $personId ${group.name}', () => groups[personId]!.removeWhere((g) => g.id == group.id));
+  Future<GroupRemoval> removeFromGroup(Group group, String personId) async {
+    if (fromDirectory) return super.removeFromGroup(group, personId);
+    final done = await _try('remove $personId ${group.name}', () => groups[personId]!.removeWhere((g) => g.id == group.id));
+    return done ? GroupRemoval.removed : GroupRemoval.refused;
+  }
 
   @override
   Future<String> renewRegistration(String email) async {
@@ -314,6 +331,15 @@ void main() {
     await tap(tester, inside('person-remove-group-Bakers', find.byType(IconButton)));
     expect(id('person-remove-group-Bakers'), findsOneWidget);
     expect(client.said, isEmpty);
+  });
+
+  testWidgets('a group the identity provider puts them in is said to stay, with nothing to undo', (tester) async {
+    await show(tester);
+    people.fromDirectory = true;
+    await tap(tester, rowOf('ling'));
+    await tap(tester, inside('person-remove-group-Bakers', find.byType(IconButton)));
+    expect(id('person-remove-group-Bakers'), findsOneWidget);
+    expect((client.said.single as Text).data, contains('Lingling Kwong stays in Bakers'));
   });
 
   testWidgets("a superuser can't be taken out of an administrators group, or the superusers", (tester) async {
