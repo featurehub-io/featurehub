@@ -27,11 +27,11 @@ test('setup progress shows service account access as done once it is given', asy
   await expect(step6).toHaveAccessibleName(/indexed$/);
 
   // give the service account read access to the environment and save
-  await choose(page, 'sa-permissions-service-account', seeded.serviceAccount.name);
-  const read = page.getByTestId(`sa-permission-${seeded.environment.name}-READ`);
-  await expect(read).not.toBeChecked();
-  await read.click();
-  await expect(read).toBeChecked();
+  await page.getByTestId(`sa-access-open-${seeded.serviceAccount.name}`).click();
+  const view = page.getByTestId(`sa-level-${seeded.environment.name}-view`);
+  await expect(view).not.toBeChecked();
+  await view.click();
+  await expect(view).toBeChecked();
   await page.getByTestId('sa-permissions-update').click();
   await expect(page.getByText(`Service account '${seeded.serviceAccount.name}' updated`).first()).toBeVisible();
 

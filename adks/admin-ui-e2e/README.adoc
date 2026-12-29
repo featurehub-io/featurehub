@@ -80,11 +80,19 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
 * `setup-progress-open`, `setup-progress-close`
 * `setup-step-{application|group|service-account|environment|group-permission|service-account-permission|feature}`
 * `portfolio-selector`, `current-application-selector` (both in the top bar: use `selectPortfolio` and
-  `selectApplication`), `group-selector` (on the Groups page)
-* `sa-permissions-service-account`, `sa-permission-{environment name}-{READ|LOCK|UNLOCK|SET_VALUE|RETIRE|EXTENDED_DATA}`,
-  `sa-permissions-update`, `sa-permissions-cancel`
-* `group-permissions-group`, `group-permission-{environment name}-{role}`, `group-permissions-feature-role`,
-  `group-permissions-strategy-role`, `group-permissions-update`, `group-permissions-cancel`
+  `selectApplication`)
+* On the Groups page: `group-select-{group name}` (`group-selector`, a dropdown, in a narrow window),
+  `group-member-find`, `group-member-add-{email}`, `group-member-remove-{email, or an admin service account's name}`,
+  and `undo` in the message after either
+* Group permissions, and with `sa-` in place of `group-` service account permissions: the table of everyone has
+  `group-access-open-{group name}`, `group-access-{group name}-{environment name}` and, in the panel that opens beside it,
+  `group-access-level-{none|view|change|manage}`, `group-access-everything`, `group-access-close`. For one that is opened:
+  `group-access-back`, `group-permissions-group` (`sa-permissions-service-account`),
+  `group-level-{environment name}-{none|view|change|manage|custom}`, `group-permissions-more-{environment name}` (shows the
+  single permissions), `group-permission-{environment name}-{READ|LOCK|UNLOCK|SET_VALUE|RETIRE|EXTENDED_DATA}` and, for
+  groups
+  only, `group-permissions-feature-role-{none|create|all}`, `group-permissions-strategy-role-{none|create|all}`. In both,
+  once something has changed: `group-permissions-update`, `group-permissions-cancel`
 * `feature-value-{feature key}-{environment name}` (the cell in the features table), which opens
   `feature-value-editor` (the whole editor; wait for this rather than the side sheet's label), and in the editor
   `feature-value-{boolean|string|number}`, `feature-value-retired`, `feature-value-save`, `feature-value-cancel`

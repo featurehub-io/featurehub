@@ -11,6 +11,7 @@ import 'package:open_admin_app/maintenance/maintenance_mode_widget.dart';
 import 'package:open_admin_app/utils/custom_scroll_behavior.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/common/fh_appbar.dart';
+import 'package:open_admin_app/widgets/common/fh_undo_message.dart';
 import 'package:open_admin_app/widgets/stepper/stepper_container.dart';
 
 import 'fh_drawer.dart';
@@ -72,14 +73,12 @@ class _InternalFHScaffoldWidgetWidgetState extends StatelessWidget {
               stream: mrBloc.snackbarStream,
               builder: (BuildContext context, AsyncSnapshot<Widget?> snapshot) {
                 if (snapshot.hasData) {
-                  final snackBar = SnackBar(
-                    content: snapshot.data!,
-                  );
+                  final content = snapshot.data!;
                   // make async as calls another build
                   Timer(
                       const Duration(milliseconds: 1),
                       () =>
-                          ScaffoldMessenger.of(context).showSnackBar(snackBar));
+                          showMessage(ScaffoldMessenger.of(context), content));
                   //after snackbar message shows up - need to make sure it doesn't show up again
                   mrBloc.addSnackbar(null);
                 }

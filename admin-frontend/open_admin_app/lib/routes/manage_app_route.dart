@@ -169,8 +169,6 @@ class ManageAppWidgetState extends State<ManageAppWidget>
     final bloc = BlocProvider.of<ManageAppBloc>(context);
     this.bloc = bloc.mrClient;
     final ScrollController controllerTab1 = ScrollController();
-    final ScrollController controllerTab2 = ScrollController();
-    final ScrollController controllerTab3 = ScrollController();
     final ScrollController controllerTab4 = ScrollController(); // webhooks
 
     return Padding(
@@ -182,6 +180,9 @@ class ManageAppWidgetState extends State<ManageAppWidget>
             child: TabBar(
               indicatorSize: TabBarIndicatorSize.label,
               controller: _controller,
+              // in a narrow window they scroll, or their names would be broken in the middle of words
+              isScrollable: MediaQuery.of(context).size.width < FHWindow.medium,
+              tabAlignment: MediaQuery.of(context).size.width < FHWindow.medium ? TabAlignment.start : null,
               labelStyle: MediaQuery.of(context).size.width >= FHWindow.medium
                   ? const TextStyle(fontSize: 14.0, fontWeight: FontWeight.bold)
                   : const TextStyle(
@@ -230,28 +231,14 @@ class ManageAppWidgetState extends State<ManageAppWidget>
                 // Groups permissions
                 ScrollConfiguration(
                   behavior: CustomScrollBehavior(),
-                  child: SingleChildScrollView(
-                    physics: const ClampingScrollPhysics(),
-                    controller: controllerTab2,
-                    child: const Column(
-                      children: <Widget>[
-                        GroupPermissionsWidget(),
-                      ],
-                    ),
-                  ),
+                  // scrolls for itself, as its save bar stays put
+                  child: const GroupPermissionsWidget(),
                 ),
                 // Service accounts
                 ScrollConfiguration(
                   behavior: CustomScrollBehavior(),
-                  child: SingleChildScrollView(
-                    physics: const ClampingScrollPhysics(),
-                    controller: controllerTab3,
-                    child: const Column(
-                      children: <Widget>[
-                        ServiceAccountPermissionsWidget(),
-                      ],
-                    ),
-                  ),
+                  // scrolls for itself, as its save bar stays put
+                  child: const ServiceAccountPermissionsWidget(),
                 ),
                 if (bloc.mrClient.identityProviders.capabilityWebhooks)
                   ScrollConfiguration(

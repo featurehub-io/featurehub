@@ -11,6 +11,20 @@ import 'package:openapi_dart_common/openapi.dart';
 
 import 'group_bloc.dart';
 
+/// What the role is called, or that there is none.
+String portfolioRoleName(AppLocalizations l10n, PortfolioGroupRoleType? role) {
+  switch (role) {
+    case PortfolioGroupRoleType.GROUP_MEMBER_MANAGER:
+      return l10n.portfolioRoleGroupMemberManager;
+    case PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT:
+      return l10n.portfolioRolePortfolioStrategyEdit;
+    case PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT_AND_DELETE:
+      return l10n.portfolioRolePortfolioStrategyEditAndDelete;
+    case null:
+      return l10n.portfolioRoleNone;
+  }
+}
+
 class GroupUpdateDialogWidget extends StatefulWidget {
   final Group? group;
   final GroupBloc bloc;
@@ -35,19 +49,6 @@ class _GroupUpdateDialogWidgetState extends State<GroupUpdateDialogWidget>
     if (widget.group != null) {
       _groupName.text = widget.group!.name;
       _portfolioRole = widget.group!.portfolioRoles?.firstOrNull;
-    }
-  }
-
-  String _portfolioRoleName(AppLocalizations l10n, PortfolioGroupRoleType? role) {
-    switch (role) {
-      case PortfolioGroupRoleType.GROUP_MEMBER_MANAGER:
-        return l10n.portfolioRoleGroupMemberManager;
-      case PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT:
-        return l10n.portfolioRolePortfolioStrategyEdit;
-      case PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT_AND_DELETE:
-        return l10n.portfolioRolePortfolioStrategyEditAndDelete;
-      case null:
-        return l10n.portfolioRoleNone;
     }
   }
 
@@ -95,7 +96,7 @@ class _GroupUpdateDialogWidgetState extends State<GroupUpdateDialogWidget>
                         return DropdownMenuItem<PortfolioGroupRoleType?>(
                           value: role,
                           child: Text(
-                            _portfolioRoleName(l10n, role),
+                            portfolioRoleName(l10n, role),
                             style: Theme.of(context).textTheme.bodyMedium,
                             overflow: TextOverflow.ellipsis,
                           ),

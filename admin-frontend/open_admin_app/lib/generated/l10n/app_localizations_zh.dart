@@ -6384,4 +6384,227 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get featureRolloutBadgePaused => '发布已暂停';
+
+  @override
+  String get undo => '撤销';
+
+  @override
+  String get saving => '正在保存';
+
+  @override
+  String get accessGroupsIntro => '每个用户组在每个环境中可以做什么。点击某一项即可更改，或点击用户组以查看其全部权限。';
+
+  @override
+  String get accessServiceAccountsIntro =>
+      '每个服务账号在每个环境中可以做什么。点击某一项即可更改，或点击服务账号以查看其全部权限。';
+
+  @override
+  String get accessLevelNone => '无权限';
+
+  @override
+  String get accessLevelView => '查看';
+
+  @override
+  String get accessLevelChange => '修改';
+
+  @override
+  String get accessLevelManage => '管理';
+
+  @override
+  String get accessLevelCustom => '自定义';
+
+  @override
+  String get accessLevelNoneHelp => '无法看到此环境';
+
+  @override
+  String get accessLevelViewHelp => '可查看值，不能更改';
+
+  @override
+  String get accessLevelChangeHelp => '可修改和停用值';
+
+  @override
+  String get accessLevelManageHelp => '可修改、停用、锁定和解锁值';
+
+  @override
+  String get accessLevelCustomHelp => '单项权限的组合';
+
+  @override
+  String accessWithExtendedData(String access) {
+    return '$access，并可读取扩展数据';
+  }
+
+  @override
+  String accessInEnvironment(String environment) {
+    return '在 $environment 中';
+  }
+
+  @override
+  String accessCell(String name, String environment, String level) {
+    return '$name 在 $environment 中：$level';
+  }
+
+  @override
+  String accessTo(String environment) {
+    return '对 $environment 的权限';
+  }
+
+  @override
+  String get accessNotSaved => '未保存';
+
+  @override
+  String accessSinglePermissions(String environment) {
+    return '$environment 的单项权限';
+  }
+
+  @override
+  String get accessReadComesWith => '拥有任何其他权限时都会包含读取权限。';
+
+  @override
+  String get accessWholeApplication => '整个应用程序';
+
+  @override
+  String get accessFeatures => '功能';
+
+  @override
+  String get accessStrategies => '应用程序策略';
+
+  @override
+  String get accessApplicationNone => '无';
+
+  @override
+  String get accessApplicationCreate => '创建';
+
+  @override
+  String get accessApplicationAll => '创建、编辑、删除';
+
+  @override
+  String get accessAdministrators => '始终拥有全部权限';
+
+  @override
+  String get accessAdministratorsHelp => '此项目组合的管理员始终可以在每个应用程序中执行所有操作，因此无需设置。';
+
+  @override
+  String get accessMemberManagers => '仅管理用户组成员';
+
+  @override
+  String get accessMemberManagersHelp =>
+      '拥有“用户组成员管理员”角色的用户组不能被授予权限。请先在“用户组”页面移除该角色。';
+
+  @override
+  String accessProductionGroup(String name) {
+    return '这是生产环境。$name 中的所有人都将能够进行线上更改。';
+  }
+
+  @override
+  String accessProductionServiceAccount(String name) {
+    return '这是生产环境。任何使用 $name 密钥的程序都将能够进行线上更改。';
+  }
+
+  @override
+  String get accessAllGroups => '所有用户组';
+
+  @override
+  String get accessAllServiceAccounts => '所有服务账号';
+
+  @override
+  String accessEverything(String name) {
+    return '$name 的全部权限';
+  }
+
+  @override
+  String get accessFindGroup => '查找用户组';
+
+  @override
+  String get accessFindServiceAccount => '查找服务账号';
+
+  @override
+  String accessNoMatches(String query) {
+    return '没有与“$query”匹配的内容。';
+  }
+
+  @override
+  String get accessLoadFailed => '无法读取权限。';
+
+  @override
+  String get tryAgain => '重试';
+
+  @override
+  String get membersFindOrAdd => '按姓名或邮箱查找或添加人员';
+
+  @override
+  String membersCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 名成员',
+      zero: '还没有成员',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get membersAdd => '添加';
+
+  @override
+  String membersAddNamed(String name) {
+    return '添加 $name';
+  }
+
+  @override
+  String membersRemoveNamed(String name) {
+    return '移除 $name';
+  }
+
+  @override
+  String membersAdded(String name, String group) {
+    return '已将 $name 添加到 $group';
+  }
+
+  @override
+  String membersRemoved(String name, String group) {
+    return '已将 $name 从 $group 移除';
+  }
+
+  @override
+  String get membersMachine => '机器账号';
+
+  @override
+  String membersNoOneElse(String query) {
+    return '没有其他人与“$query”匹配。需要先在“用户”中创建该人员，才能添加。';
+  }
+
+  @override
+  String membersNoneMatch(String query) {
+    return '此用户组中没有人与“$query”匹配。';
+  }
+
+  @override
+  String get membersMorePeople => '还有更多匹配的人员。请输入更多姓名或邮箱以缩小范围。';
+
+  @override
+  String get membersShowMore => '显示更多';
+
+  @override
+  String get membersSuperuser => '超级用户';
+
+  @override
+  String get membersAdministrators => '项目组合管理员';
+
+  @override
+  String get membersSearchFailed => '无法搜索人员，请重试。';
+
+  @override
+  String accessChanges(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 项更改',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String accessSavedSeveral(String names) {
+    return '已保存 $names 的权限';
+  }
 }

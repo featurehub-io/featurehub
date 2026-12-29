@@ -52,14 +52,31 @@ class GroupBloc implements Bloc {
     }
   }
 
+  Group? _read;
+
+  /// Whether the members of [group] have been read. The portfolio's list of groups comes without them.
+  bool hasMembers(Group group) => identical(group, _read);
+
+  /// [read], which came with its members, is how that group is now
+  void _publish(Group read) {
+    // another group may have been picked while this one was read or changed
+    if (_groupSource.isClosed || read.id != groupId) return;
+    group = _read = read;
+    _groupSource.add(read);
+  }
+
+  /// Shows [picked], from the portfolio's list, at once: its members follow when they have been read.
+  Future<void> selectGroup(Group picked) {
+    groupId = picked.id;
+    group = picked;
+    _groupSource.add(picked);
+    return getGroup(picked.id);
+  }
+
   Future<void> getGroup(String? groupId) async {
     if (groupId != null && groupId.length > 1) {
       try {
-        final fetchedGroup =
-            await _groupServiceApi.getGroup(groupId, includeMembersV2: true);
-        // publish it out...
-        group = fetchedGroup;
-        _groupSource.add(fetchedGroup);
+        _publish(await _groupServiceApi.getGroup(groupId, includeMembersV2: true));
       } catch (e, s) {
         mrClient.dialogError(e, s);
       }
@@ -79,27 +96,34 @@ class GroupBloc implements Bloc {
     }
   }
 
-  Future<void> removeFromGroup(Group group, String personId) async {
-    var data = await _groupServiceApi
-        .deletePersonFromGroup(group.id, personId, includeMembersV2: true);
-    if (!_groupSource.isClosed) {
-      _groupSource.add(data);
+  /// Whether they were removed. If not, they have been told why.
+  Future<bool> removeFromGroup(Group group, String personId) async {
+    try {
+      _publish(await _groupServiceApi.deletePersonFromGroup(group.id, personId, includeMembersV2: true));
+      return true;
+    } catch (e, s) {
+      await mrClient.dialogError(e, s);
+      return false;
     }
   }
 
-  Future<bool> addUsersToGroup(Group group, List<Person> persons) async {
+  /// Whether they were added. If not, they have been told why.
+  Future<bool> addToGroup(Group group, String personId) async {
     try {
-      final fetchedGroup = await _groupServiceApi.addPersonsToGroup(group.id, personId: persons.map((p) => p.id!.id).toList(), includeMembersV2: true);
-      group = fetchedGroup;
-      _groupSource.add(fetchedGroup);
+      _publish(await _groupServiceApi.addPersonsToGroup(group.id, personId: [personId], includeMembersV2: true));
       return true;
     } catch (e, s) {
       await mrClient.dialogError(e, s,
           messageTitle: 'Failed to add users to group',
-          messageBody:
-          'Failed to update group because of a duplicate or other conflict.');
+          messageBody: 'Failed to update group because of a duplicate or other conflict.');
       return false;
     }
+  }
+
+  /// People whose name or email has [text] in it, and whether there are more of them. Errors are left to the caller.
+  Future<({List<Person> people, bool more})> findPeople(String text) async {
+    final found = await mrClient.personServiceApi.findPeople(filter: text, order: SortOrder.ASC);
+    return (people: found.people, more: found.max > found.people.length);
   }
 
   /// Whether it was saved. If not, they have been told why.
@@ -118,9 +142,8 @@ class GroupBloc implements Bloc {
       // tell the portfolio groups to update as the name has changed.
       await getGroups(focusGroup: groupToUpdate);
 
-      group = newGroup;
-      _groupSource.add(newGroup);
       groupId = groupToUpdate.id;
+      _publish(newGroup);
       return true;
     } catch (e, s) {
       await mrClient.dialogError(e, s,

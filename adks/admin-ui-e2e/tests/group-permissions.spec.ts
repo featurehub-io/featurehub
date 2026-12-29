@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Seeded, uniqueSuffix } from './support/mr';
-import { choose, idle, selectApplication, selectPortfolio, signIn } from './support/admin';
+import { idle, said, selectApplication, selectPortfolio, signIn } from './support/admin';
 
 let mr: MrApi;
 let seeded: Seeded;
@@ -16,34 +16,73 @@ test.afterAll(async () => {
   await mr?.dispose();
 });
 
-/** Presses the permissions of the group in the seeded environment, each of which was [before], and saves them. */
-async function press(page: Page, roles: string[], before: boolean) {
-  for (const role of roles) {
-    const box = page.getByTestId(`group-permission-${seeded.environment.name}-${role}`);
-    await expect(box).toBeChecked({ checked: before });
-    await box.click();
-    await expect(box).toBeChecked({ checked: !before });
-  }
-  await page.getByTestId('group-permissions-update').click();
-  await expect(page.getByText(`Group '${group.name}' updated`).first()).toBeVisible();
-}
-
-async function savedRoles(): Promise<string[]> {
-  return ((await mr.groupEnvironmentRoles(group.id))[seeded.environment.id] ?? []).sort();
-}
-
-test('a group is given read, set value and retire access to an environment, then only retire', async ({ page }) => {
+/** The permissions of the seeded application's groups, as a table of everyone. */
+async function openGroupPermissions(page: Page) {
   await signIn(page);
   await selectPortfolio(page, seeded.portfolio.name);
   await page.getByRole('button', { name: 'Group permissions', exact: true }).click();
   await selectApplication(page, seeded.application.name);
-  await choose(page, 'group-permissions-group', group.name);
   await idle(page);
+}
 
-  // setting values and retiring together are the one role that was there before them
-  await press(page, ['READ', 'SET_VALUE', 'RETIRE'], false);
-  await expect.poll(savedRoles).toEqual(['CHANGE_VALUE', 'READ']);
+function savedRoles(groupId: string) {
+  return expect.poll(async () => ((await mr.groupEnvironmentRoles(groupId))[seeded.environment.id] ?? []).sort());
+}
 
-  await press(page, ['SET_VALUE'], true);
-  await expect.poll(savedRoles).toEqual(['READ', 'RETIRE']);
+test('a group is given a level of access from the table of everyone, and it can be put back before it is saved', async ({ page }) => {
+  await openGroupPermissions(page);
+  const env = seeded.environment.name;
+  const cell = page.getByTestId(`group-access-${group.name}-${env}`);
+  await expect(cell).toHaveAccessibleName(`${group.name} in ${env}: No access`);
+  await cell.click();
+
+  await page.getByTestId('group-access-level-manage').click();
+  await expect(cell).toHaveAccessibleName(/: Manage\. Not saved$/);
+  await page.getByTestId('group-permissions-cancel').click();
+  await expect(cell).toHaveAccessibleName(/: No access$/);
+
+  await page.getByTestId('group-access-level-change').click();
+  await expect(page.getByTestId('group-access-level-change')).toBeChecked();
+  await page.getByTestId('group-permissions-update').click();
+  await expect(said(page, `Group '${group.name}' updated`)).toBeVisible();
+
+  await savedRoles(group.id).toEqual(['CHANGE_VALUE', 'READ']);
+  await expect(cell).toHaveAccessibleName(/: Change$/);
+});
+
+test('a group is given single permissions, and permissions across the application, twice over', async ({ page }) => {
+  const other = await mr.createGroup(seeded.portfolio.id, `Tofu ${uniqueSuffix()}`);
+  await openGroupPermissions(page);
+  const env = seeded.environment.name;
+  await page.getByTestId(`group-access-open-${other.name}`).click();
+  await page.getByTestId(`group-permissions-more-${env}`).click();
+
+  const read = page.getByTestId(`group-permission-${env}-READ`);
+  const lock = page.getByTestId(`group-permission-${env}-LOCK`);
+  await expect(read).not.toBeChecked();
+  await lock.click();
+  await expect(lock).toBeChecked();
+  await expect(read).toBeChecked(); // it comes with any other
+  await expect(page.getByTestId(`group-level-${env}-custom`)).toBeChecked();
+  await page.getByTestId('group-permissions-strategy-role-create').click();
+  const save = page.getByTestId('group-permissions-update');
+  await save.click();
+  await expect(save).toHaveCount(0);
+  await savedRoles(other.id).toEqual(['LOCK', 'READ']);
+  await expect.poll(() => mr.groupApplicationRoles(other.id)).toEqual(['APP_STRATEGY_CREATE']);
+
+  // the page still has what it saved, so a second change is seen as one
+  await page.getByTestId('group-permissions-strategy-role-all').click();
+  await save.click();
+  await expect(save).toHaveCount(0);
+  await expect.poll(() => mr.groupApplicationRoles(other.id)).toEqual(['APP_STRATEGY_CREATE', 'APP_STRATEGY_EDIT_AND_DELETE']);
+  await savedRoles(other.id).toEqual(['LOCK', 'READ']);
+});
+
+test("the administrators' access can't be changed", async ({ page }) => {
+  const admins = await mr.portfolioAdminGroup(seeded.portfolio.id);
+  await openGroupPermissions(page);
+  await expect(page.getByTestId(`group-access-${admins.name}-${seeded.environment.name}`)).toBeDisabled();
+  await page.getByTestId(`group-access-open-${admins.name}`).click();
+  await expect(page.getByText("This portfolio's administrators can always do everything")).toBeVisible();
 });

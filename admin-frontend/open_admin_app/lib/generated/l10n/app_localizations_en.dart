@@ -6755,4 +6755,233 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get featureRolloutBadgePaused => 'Rollout paused';
+
+  @override
+  String get undo => 'Undo';
+
+  @override
+  String get saving => 'Saving';
+
+  @override
+  String get accessGroupsIntro =>
+      'What each group can do in each environment. Pick one to change it, or pick a group to see everything it can do.';
+
+  @override
+  String get accessServiceAccountsIntro =>
+      'What each service account can do in each environment. Pick one to change it, or pick a service account to see everything it can do.';
+
+  @override
+  String get accessLevelNone => 'No access';
+
+  @override
+  String get accessLevelView => 'View';
+
+  @override
+  String get accessLevelChange => 'Change';
+
+  @override
+  String get accessLevelManage => 'Manage';
+
+  @override
+  String get accessLevelCustom => 'Custom';
+
+  @override
+  String get accessLevelNoneHelp => 'Can\'t see this environment';
+
+  @override
+  String get accessLevelViewHelp => 'Sees values, changes nothing';
+
+  @override
+  String get accessLevelChangeHelp => 'Changes and retires values';
+
+  @override
+  String get accessLevelManageHelp =>
+      'Changes, retires, locks and unlocks values';
+
+  @override
+  String get accessLevelCustomHelp => 'A mix of single permissions';
+
+  @override
+  String accessWithExtendedData(String access) {
+    return '$access, and reads extended data';
+  }
+
+  @override
+  String accessInEnvironment(String environment) {
+    return 'in $environment';
+  }
+
+  @override
+  String accessCell(String name, String environment, String level) {
+    return '$name in $environment: $level';
+  }
+
+  @override
+  String accessTo(String environment) {
+    return 'Access to $environment';
+  }
+
+  @override
+  String get accessNotSaved => 'Not saved';
+
+  @override
+  String accessSinglePermissions(String environment) {
+    return 'Single permissions for $environment';
+  }
+
+  @override
+  String get accessReadComesWith => 'Read comes with every other permission.';
+
+  @override
+  String get accessWholeApplication => 'Across the whole application';
+
+  @override
+  String get accessFeatures => 'Features';
+
+  @override
+  String get accessStrategies => 'Application strategies';
+
+  @override
+  String get accessApplicationNone => 'None';
+
+  @override
+  String get accessApplicationCreate => 'Create';
+
+  @override
+  String get accessApplicationAll => 'Create, edit, delete';
+
+  @override
+  String get accessAdministrators => 'Always full access';
+
+  @override
+  String get accessAdministratorsHelp =>
+      'This portfolio\'s administrators can always do everything in every application, so there is nothing to set.';
+
+  @override
+  String get accessMemberManagers => 'Manages group members only';
+
+  @override
+  String get accessMemberManagersHelp =>
+      'A group with the Group Member Manager role can\'t be given permissions. Take that role away on the Groups page first.';
+
+  @override
+  String accessProductionGroup(String name) {
+    return 'This is production. Everyone in $name would be able to make live changes.';
+  }
+
+  @override
+  String accessProductionServiceAccount(String name) {
+    return 'This is production. Anything using $name\'s keys would be able to make live changes.';
+  }
+
+  @override
+  String get accessAllGroups => 'All groups';
+
+  @override
+  String get accessAllServiceAccounts => 'All service accounts';
+
+  @override
+  String accessEverything(String name) {
+    return 'Everything $name can do';
+  }
+
+  @override
+  String get accessFindGroup => 'Find a group';
+
+  @override
+  String get accessFindServiceAccount => 'Find a service account';
+
+  @override
+  String accessNoMatches(String query) {
+    return 'Nothing matches \"$query\".';
+  }
+
+  @override
+  String get accessLoadFailed => 'The permissions couldn\'t be read.';
+
+  @override
+  String get tryAgain => 'Try again';
+
+  @override
+  String get membersFindOrAdd => 'Find or add someone by name or email';
+
+  @override
+  String membersCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count members',
+      one: '1 member',
+      zero: 'No members yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get membersAdd => 'Add';
+
+  @override
+  String membersAddNamed(String name) {
+    return 'Add $name';
+  }
+
+  @override
+  String membersRemoveNamed(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String membersAdded(String name, String group) {
+    return '$name added to $group';
+  }
+
+  @override
+  String membersRemoved(String name, String group) {
+    return '$name removed from $group';
+  }
+
+  @override
+  String get membersMachine => 'Machine';
+
+  @override
+  String membersNoOneElse(String query) {
+    return 'No one else matches \"$query\". A person has to be created in Users before they can be added.';
+  }
+
+  @override
+  String membersNoneMatch(String query) {
+    return 'Nobody in this group matches \"$query\".';
+  }
+
+  @override
+  String get membersMorePeople =>
+      'More people match. Type more of the name or email to narrow it down.';
+
+  @override
+  String get membersShowMore => 'Show more';
+
+  @override
+  String get membersSuperuser => 'Superuser';
+
+  @override
+  String get membersAdministrators => 'Portfolio administrators';
+
+  @override
+  String get membersSearchFailed => 'People couldn\'t be searched. Try again.';
+
+  @override
+  String accessChanges(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes',
+      one: '1 change',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String accessSavedSeveral(String names) {
+    return 'Permissions saved for $names';
+  }
 }
