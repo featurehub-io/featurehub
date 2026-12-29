@@ -404,6 +404,7 @@ open class PersonSqlApi @Inject constructor(
     } else if (onePerson.whenArchived != null) {
       onePerson.whenArchived = null
       onePerson.token = UUID.randomUUID().toString() // ensures it gets past registration again
+      onePerson.tokenExpiry = now.plusDays(7) // registering cleared it, or it is from the first time they were added
       onePerson.name = name
       onePerson.isPasswordRequiresReset = true
       if (created != null) {

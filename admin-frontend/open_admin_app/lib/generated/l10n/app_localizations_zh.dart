@@ -228,9 +228,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get manageUsersDocumentation => '用户管理文档';
 
   @override
-  String get createNewUser => '创建新用户';
-
-  @override
   String get columnName => '姓名';
 
   @override
@@ -257,9 +254,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String userDeactivated(String name) {
     return '用户「$name」已停用！';
   }
-
-  @override
-  String get registrationUrl => '注册链接';
 
   @override
   String get copyUrlToClipboard => '复制链接到剪贴板';
@@ -566,34 +560,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get createAdminServiceAccount => '创建管理员服务账号';
 
   @override
-  String get createUserInstructions => '请先提供新用户的电子邮件地址以创建用户';
-
-  @override
   String get invalidEmailAddress => '请输入有效的电子邮件地址';
 
   @override
-  String get addUserToGroupsHint => '将用户添加到项目组合用户组，或留空稍后再添加';
-
-  @override
-  String get userCreated => '用户已创建！';
-
-  @override
-  String get sendRegistrationUrlInstructions =>
-      '您需要将此链接通过电子邮件发送给新用户，以便他们完成注册并设置密码。';
-
-  @override
-  String get userCanSignIn => '该用户现在可以登录并访问系统。';
-
-  @override
   String get close => '关闭';
-
-  @override
-  String get createAnotherUser => '再创建一个用户';
-
-  @override
-  String userEmailAlreadyExists(String email) {
-    return '电子邮件为「$email」的用户已存在';
-  }
 
   @override
   String get appSettingsTitle => '应用程序设置';
@@ -6693,4 +6663,94 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get peopleKeepActive => '保持启用';
+
+  @override
+  String get addPeople => '添加用户';
+
+  @override
+  String get addPeopleWho => '添加谁？';
+
+  @override
+  String get addPeopleWhoHelp => '输入邮箱地址并按回车键，或粘贴多个地址。';
+
+  @override
+  String get addPeopleEmails => '邮箱地址';
+
+  @override
+  String get addPeopleNotAnEmail => '这似乎不是有效的邮箱地址';
+
+  @override
+  String get addPeopleGroups => '加入哪些用户组？';
+
+  @override
+  String get addPeopleGroupsHelp => '您也可以稍后再设置。';
+
+  @override
+  String get addPeopleSuperAdminOn => '他们将能管理所有项目组合、用户和设置。';
+
+  @override
+  String get addPeopleSuperAdminOff => '已关闭。他们只拥有所属用户组的权限。';
+
+  @override
+  String addPeopleProgress(String done, String total) {
+    return '已添加 $done / $total';
+  }
+
+  @override
+  String get addPeopleSendLinks =>
+      '请将链接分别发送给每个人。对方可通过该链接设置账户，链接 7 天内有效。您可以在用户页面再次复制。';
+
+  @override
+  String get addPeopleCanSignIn => '他们现在可以登录了。';
+
+  @override
+  String get addPeopleAlready => '该用户已存在。';
+
+  @override
+  String get addPeopleNotAdded => '无法添加该用户。';
+
+  @override
+  String addPeopleNotAddedWhy(String reason) {
+    return '无法添加该用户：$reason';
+  }
+
+  @override
+  String get addPeopleCopied => '已复制';
+
+  @override
+  String get addPeopleMore => '继续添加';
+
+  @override
+  String get addPeopleFinish => '完成';
+
+  @override
+  String addPeopleCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '添加 $count 位用户',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String addPeopleDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已添加 $count 位用户',
+      zero: '未添加任何用户',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String addPeopleRetry(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '重试失败的 $count 位',
+    );
+    return '$_temp0';
+  }
 }

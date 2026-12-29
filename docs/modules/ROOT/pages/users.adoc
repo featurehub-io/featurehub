@@ -5,9 +5,9 @@ Anyone with an email can be added to your organization. We encourage everyone in
 FeatureHub provides granular user permissions which can be assigned per application and even per environment through user groups and permissions.
 
 == Users
-Users can be added to an organization by members with "Super Admin" permission. Once user is added, they can be assigned a group or multiple groups. User can also be assigned a "Super Admin" role. Only "Super Admins" can deactivate users. Users with the "Portfolio Admin" role can assign users to their portfolio's groups or remove them from those groups. They can also edit a user's details or reset their password, but only for users who belong to no groups outside the portfolios they administer (see <<portfolio-admin-people>>).
+Users can be added to an organization by members with "Super Admin" permission. On the *Users* page, select *Add people* and enter their email addresses: one, or a list you paste. You can choose groups for them at the same time, or later. User can also be assigned a "Super Admin" role. Only "Super Admins" can deactivate users. Users with the "Portfolio Admin" role can assign users to their portfolio's groups or remove them from those groups. They can also edit a user's details or reset their password, but only for users who belong to no groups outside the portfolios they administer (see <<portfolio-admin-people>>).
 
-image::fh_add_user.png[Group permissions, 600]
+image::fh_add_user.png[Adding people, 600]
 
 A user with "Super Admin" role cannot delete themselves from an organization. This is done for security reasons.
 
@@ -23,11 +23,11 @@ Pick a user to see their details beside the list. There you can:
 * deactivate or activate them
 
 === Registering for FeatureHub (only for non-SSO, SAML or social logins)
-If you are using default identity option with the self-hosted FeatureHub instance, after you add a new user to the organization, you should copy the registration link and share it with the added user. They will be able to set their password and complete the registration.
+If you are using default identity option with the self-hosted FeatureHub instance, after you add people to the organization, copy each person's registration link and share it with them. They will be able to set their password and complete the registration.
 
 If they lose the link, pick them on the *Users* page and select *Copy link*. A link works for 7 days. After that, select *Renew and copy link* to make a new one.
 
-image::fh_add_user_link.png[Registration link, 600]
+image::fh_add_user_link.png[Registration links, 600]
 
 === Deactivating a user
 If you would like to cancel user access to your FeatureHub app, pick the user on the *Users* page and select *Deactivate*. Note, a user will be removed from all the groups once deactivated. If you decide to provide access to the same user again (with previously used email address), show the deactivated users, pick the user and select *Activate*. They will be able to log in with their previous credentials, or you can use reset password option to set a temporary password.

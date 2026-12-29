@@ -41,7 +41,7 @@ class ManageUsersRoute extends StatelessWidget {
               FHTestId('people-create',
                   child: FilledButton.icon(
                     icon: const Icon(Icons.add),
-                    label: Text(AppLocalizations.of(context)!.createNewUser),
+                    label: Text(AppLocalizations.of(context)!.addPeople),
                     onPressed: () {
                       ManagementRepositoryClientBloc.router
                           .navigateTo('/create-user');

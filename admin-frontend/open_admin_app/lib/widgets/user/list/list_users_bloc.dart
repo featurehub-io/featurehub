@@ -113,6 +113,12 @@ class ListUsersBloc implements Bloc {
     return await _personServiceApi.getPerson(id, includeGroups: true);
   }
 
+  /// Adds someone, and gives the token they register with. It throws if they can't be added.
+  Future<String> addPerson(String email, List<String> groupIds) async =>
+      (await mrClient.personServiceApi.createPerson(
+              CreatePersonDetails(email: email, personType: PersonType.person, groupIds: groupIds)))
+          .token;
+
   /// The portfolios this person may put people in the groups of, with those groups.
   Future<List<Portfolio>> findPortfoliosWithGroups() async {
     final found = await mrClient.portfolioServiceApi.findPortfolios(includeGroups: true, order: SortOrder.ASC);
