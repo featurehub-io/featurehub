@@ -391,7 +391,7 @@ class _RolloutTransferDialogState extends State<RolloutTransferDialog> {
   bool get _losesEdit {
     final bloc = widget.bloc;
     return bloc.owns(widget.rollout) &&
-        !bloc.mrClient.userIsCurrentPortfolioAdmin &&
+        widget.rollout.callerIsAdmin != true &&
         !(_editors ?? const []).any(
           (e) => e.id == bloc.mrClient.person.id?.id,
         );

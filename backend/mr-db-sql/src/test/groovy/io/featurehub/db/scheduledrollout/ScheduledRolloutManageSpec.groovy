@@ -5,6 +5,8 @@ import io.ebean.test.LoggedSql
 import io.featurehub.db.api.Opts
 import io.featurehub.db.api.ScheduledRolloutApi
 import io.featurehub.db.model.DbAcl
+import io.featurehub.db.model.DbGroupMember
+import io.featurehub.db.model.DbGroupMemberKey
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.services.ScheduledRollouts
@@ -25,6 +27,7 @@ import io.featurehub.mr.model.ScheduledRolloutImpact
 import io.featurehub.mr.model.ScheduledRolloutImpactRequest
 import io.featurehub.mr.model.ScheduledRolloutPauseReason
 import io.featurehub.mr.model.ScheduledRolloutPreviewRequest
+import io.featurehub.mr.model.ScheduledRolloutProblemCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutStatus
 import io.featurehub.mr.model.ScheduledRolloutStep
@@ -781,6 +784,63 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
     then:
       refusal { api.takeOwnership(r.id, reader.id) } == ["NO_PERMISSION", "NO_PERMISSION"]
       api.takeOwnership(r.id, orm.id).owner.id == orm.id
+  }
+
+  def "a draft whose owner has gone says so to anyone who can see it, until someone takes it (archived: #archived)"() {
+    given:
+      def orm = person("Ormkorn")
+      def r = draft([values([(10): "a"])])
+      def gone = { UUID by = orm.id ->
+        def one = api.get(r.id, by).problems.findAll { it.code == ScheduledRolloutProblemCode.OWNER_ARCHIVED }
+        assert api.list(env1.id, true, by).find { it.id == r.id }.problems.count { it.code == ScheduledRolloutProblemCode.OWNER_ARCHIVED } == one.size()
+        return one*.detail
+      }
+    expect:
+      gone() == []
+    when:
+      if (archived) personSqlApi.delete(ling.email, true) else organisations.disabledPeople.add(ling.id)
+    then:
+      gone() == ["Lingling Kwong"]
+      gone(superuser) == ["Lingling Kwong"]
+    when: "whoever unarchives it is its owner, so an archived one doesn't need one"
+      def old = stored(r)
+      ScheduledRollouts.INSTANCE.archive(old, ScheduledRolloutArchiveReason.AUTO, clock.at)
+      db.save(old)
+    then:
+      gone() == []
+    when:
+      r = api.unarchive(r.id, superuser)
+      r = api.transfer(r.id, orm.id, superuser)
+    then:
+      gone() == []
+    where:
+      archived << [true, false]
+  }
+
+  def "one that is live says once that its owner has gone"() {
+    given:
+      def r = enabled([values([(10): "a"])])
+    when:
+      personSqlApi.delete(ling.email, true)
+    then:
+      api.get(r.id, superuser).problems*.code.count(ScheduledRolloutProblemCode.OWNER_ARCHIVED) == 1
+  }
+
+  def "it says whether the caller is an admin of its portfolio, as a superuser is"() {
+    given:
+      def fwend = portfolioAdmin("Fwend")
+      def sirilak = person("Sirilak", [] as Set)
+      // not in the portfolio's own group
+      db.save(new DbGroupMember(new DbGroupMemberKey(sirilak.id, convertUtils.getSuperuserGroup(Opts.empty()).id)))
+      def r = draft([values([(10): "a"])])
+    expect:
+      !api.get(r.id, ling.id).callerIsAdmin
+      api.get(r.id, fwend.id).callerIsAdmin
+      api.get(r.id, sirilak.id).callerIsAdmin
+      api.list(env1.id, false, fwend.id).find { it.id == r.id }.callerIsAdmin
+      api.checkOwner(r.id, ling.id, sirilak.id) != null
+    cleanup: "other specs count the superusers"
+      groupSqlApi.deletePersonFromGroup(convertUtils.getSuperuserGroup(Opts.empty()).id, sirilak.id, Opts.empty())
   }
 
   def "who is to be given it can be checked first, and nothing is changed"() {

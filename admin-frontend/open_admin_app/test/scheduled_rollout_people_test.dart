@@ -284,6 +284,7 @@ ScheduledRollout _rollout({
   DateTime? archivedAt,
   ScheduledRolloutStatus status = ScheduledRolloutStatus.PAUSED,
   String? enabler,
+  bool admin = false,
 }) => ScheduledRollout(
   id: 'r',
   version: 7,
@@ -302,6 +303,7 @@ ScheduledRollout _rollout({
     if (problem != null) ScheduledRolloutProblem(code: problem, since: _ten),
   ],
   canEdit: canEdit,
+  callerIsAdmin: admin,
   whenCreated: _ten,
   whenUpdated: _ten,
   featureValues: [
@@ -426,7 +428,16 @@ void main() {
       await tester.tapAt(Offset.zero);
       await tester.pumpAndSettle();
 
+      // an administrator of the portfolio on show isn't always one of its own
       client.userIsCurrentPortfolioAdmin = true;
+      await tap(tester, find.byTooltip('Actions for Always Wonder'));
+      expect(find.text(transfer), findsNothing);
+    });
+
+    testWidgets('is for an admin of its own portfolio, or a superuser', (
+      tester,
+    ) async {
+      await open(tester, _rollout(owner: 'Orm', admin: true));
       await tap(tester, find.byTooltip('Actions for Always Wonder'));
       expect(find.text(transfer), findsOneWidget);
     });
@@ -561,8 +572,7 @@ void main() {
       });
 
       testWidgets('but not a portfolio admin', (tester) async {
-        client.userIsCurrentPortfolioAdmin = true;
-        await open(tester, _rollout());
+        await open(tester, _rollout(admin: true));
         await choose(tester, transfer);
         expect(loses, findsNothing);
       });
@@ -794,8 +804,7 @@ void main() {
     testWidgets('can only be looked at by others, admins included', (
       tester,
     ) async {
-      client.userIsCurrentPortfolioAdmin = true;
-      await open(tester, _rollout(owner: 'Fiona'));
+      await open(tester, _rollout(owner: 'Fiona', admin: true));
       await choose(tester, 'Editors');
       expect(find.text('Orm'), findsOneWidget);
       expect(
@@ -900,6 +909,25 @@ void main() {
       expect(find.textContaining('Owner: Ling'), findsOneWidget);
       expect(find.text('Take ownership'), findsNothing);
       expect(find.text('Resume'), findsOneWidget);
+    });
+
+    testWidgets('is offered when the owner of a draft goes meanwhile', (
+      tester,
+    ) async {
+      ScheduledRollout draft({ScheduledRolloutProblemCode? problem}) =>
+          _rollout(
+            owner: 'Orm',
+            canEdit: false,
+            status: ScheduledRolloutStatus.DRAFT,
+            problem: problem,
+          );
+      await open(tester, draft());
+      expect(find.text('Take ownership'), findsNothing);
+      // someone going doesn't change what they own
+      api.rollout = draft(problem: ScheduledRolloutProblemCode.OWNER_ARCHIVED);
+      await tester.pump(const Duration(minutes: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Take ownership'), findsOneWidget);
     });
 
     testWidgets('says why it was refused', (tester) async {

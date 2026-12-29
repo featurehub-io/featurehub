@@ -1679,6 +1679,10 @@ components:
         canEdit:
           type: boolean
           description: "Whether the caller may edit and control it"
+        callerIsAdmin:
+          type: boolean
+          nullable: true
+          description: "Whether the caller is an admin of its portfolio, as every superuser is. They can edit it and give it to someone else, whoever owns it"
         upstream:
           nullable: true
           description: "What it was copied from and is still linked to, if anything"

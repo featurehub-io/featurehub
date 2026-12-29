@@ -4,6 +4,7 @@ import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbScheduledRollout
 import io.featurehub.db.services.Conversions
+import io.featurehub.db.services.RolloutProblem
 import io.featurehub.db.services.ScheduledRolloutSteps
 import io.featurehub.db.services.ScheduledRollouts
 import io.featurehub.db.services.StepChange
@@ -16,6 +17,7 @@ import io.featurehub.mr.model.ScheduledRolloutLinked
 import io.featurehub.mr.model.ScheduledRolloutPercentageChange
 import io.featurehub.mr.model.ScheduledRolloutPauseReason
 import io.featurehub.mr.model.ScheduledRolloutProblem
+import io.featurehub.mr.model.ScheduledRolloutProblemCode
 import io.featurehub.mr.model.ScheduledRolloutStatus
 import io.featurehub.mr.model.ScheduledRolloutStep
 import io.featurehub.mr.model.ScheduledRolloutTarget
@@ -51,12 +53,31 @@ class ScheduledRolloutConverter @Inject constructor(
   /** asks once whether [by] can see each of the environments that the originals of these are in */
   fun toApi(rollouts: List<DbScheduledRollout>, by: UUID): List<ScheduledRollout> {
     val seen = mutableMapOf<UUID, Boolean>()
+    val administered = mutableMapOf<UUID, Boolean>()
+    val active = mutableMapOf<UUID, Boolean>()
     return rollouts.map { rollout ->
-      toApi(rollout, by) { environment -> seen.getOrPut(environment.id) { permissions.canView(environment, by) } }
+      val application = rollout.environment.parentApplication.id
+      toApi(rollout, by, administered.getOrPut(application) { permissions.isAdmin(application, by) },
+        active.getOrPut(rollout.owner.id) { permissions.isActive(rollout.owner, rollout.organizationId) }
+      ) { environment -> seen.getOrPut(environment.id) { permissions.canView(environment, by) } }
     }
   }
 
-  private fun toApi(rollout: DbScheduledRollout, by: UUID, canView: (DbEnvironment) -> Boolean): ScheduledRollout {
+  /**
+   * What needs attention. Only one that is live is told when its owner goes, but anyone who can see one, such as a
+   * draft, can take it from an owner who has gone.
+   */
+  private fun problems(rollout: DbScheduledRollout, ownerIsActive: Boolean): List<RolloutProblem> {
+    val problems = ScheduledRollouts.problems(rollout)
+    return if (ownerIsActive || rollout.archivedAt != null || problems.any { it.code == ScheduledRolloutProblemCode.OWNER_ARCHIVED })
+      problems
+    else problems + RolloutProblem(ScheduledRolloutProblemCode.OWNER_ARCHIVED, null, null,
+      instant(rollout.owner.whenArchived ?: rollout.whenUpdated), rollout.owner.name)
+  }
+
+  private fun toApi(
+    rollout: DbScheduledRollout, by: UUID, admin: Boolean, ownerIsActive: Boolean, canView: (DbEnvironment) -> Boolean
+  ): ScheduledRollout {
     val parts = ScheduledRolloutParts(rollout)
     val keys = parts.featureValues.associate { Pair(it.featureValue.id, it.featureValue.feature.key) }
     return ScheduledRollout()
@@ -80,12 +101,13 @@ class ScheduledRolloutConverter @Inject constructor(
       .positionAt(utc(rollout.positionAt))
       .points(parts.points.map { utc(it)!! })
       .nextPointAt(utc(parts.pointsLeft.firstOrNull()))
-      .problems(ScheduledRollouts.problems(rollout).map { problem ->
+      .problems(problems(rollout, ownerIsActive).map { problem ->
         ScheduledRolloutProblem().code(problem.code).featureValueId(problem.featureValueId)
           .featureKey(problem.featureValueId?.let { keys[it] }).targetId(problem.targetId)
           .since(utc(problem.since)!!).detail(problem.detail)
       })
-      .canEdit(permissions.canEdit(rollout, by))
+      .canEdit(permissions.canEdit(rollout, by, admin))
+      .callerIsAdmin(admin)
       .upstream(rollout.upstream?.let { link(rollout, it, canView) })
       .enabledAt(utc(rollout.enabledAt))
       .completedAt(utc(rollout.completedAt))

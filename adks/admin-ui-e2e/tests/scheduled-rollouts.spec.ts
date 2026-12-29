@@ -201,7 +201,11 @@ test('its owner gives it to someone, who then chooses its editors', async ({ pag
     await own.getByRole('button', { name: 'Actions for Keep Silent hours' }).click();
     await own.getByRole('menuitem', { name: 'Editors' }).click();
     await own.getByRole('button', { name: `Remove ${fiona.name}` }).click();
-    await typeInto(own, own.getByTestId('rollout-person-search'), tofu.name);
+    // what is typed while the dialog is still changing can be lost
+    await expect(async () => {
+      await typeInto(own, own.getByTestId('rollout-person-search'), tofu.name);
+      await expect(own.getByRole('button', { name: tofu.name })).toBeVisible({ timeout: 5000 });
+    }).toPass();
     await own.getByRole('button', { name: tofu.name }).click();
     await own.getByTestId('rollout-editors-ok').click();
     await expect.poll(editors).toEqual([tofu.id]);
@@ -255,6 +259,30 @@ test('someone takes over one whose enabler has gone, and takes it when its owner
   await page.getByTestId('rollout-action-ok').click();
   await expect.poll(async () => (await rollouts(seeded))[0].owner.email).toBe(superuser.email);
   await expect(page.getByText('Owner: Superuser')).toBeVisible();
+  await expect(taken).toHaveCount(0);
+});
+
+test('a draft whose owner has gone can be taken', async ({ page, baseURL }) => {
+  const seeded = await seedFeature('Rollout draft left');
+  const { orm } = await seedPeople(seeded);
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const theirs = await MrApi.connectAs(baseURL!, orm);
+  const created = await theirs.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Khon Kaen hours', featureValues: [{
+      featureValueId: value.id, unlock: true,
+      targets: [{ type: 'FV_DEFAULT', steps: [{ at: '2099-01-04T10:00:00Z', value: { set: 'juad' } }] }],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  await theirs.dispose();
+  expect((await mr.send('DELETE', `/person/${orm.id}`)).ok()).toBeTruthy();
+
+  await openRollouts(page, seeded);
+  await page.getByRole('button', { name: 'View Khon Kaen hours' }).click();
+  const taken = page.getByTestId('rollout-view-takeOwnership');
+  await taken.click();
+  await page.getByTestId('rollout-action-ok').click();
+  await expect.poll(async () => (await rollouts(seeded))[0].owner.email).toBe(superuser.email);
   await expect(taken).toHaveCount(0);
 });
 
