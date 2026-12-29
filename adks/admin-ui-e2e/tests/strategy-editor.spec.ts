@@ -146,6 +146,28 @@ test.describe('a custom key', () => {
     });
   }
 
+  for (const [what, becomes] of [['becomes a well-known name', 'country'], ['stays one', 'market_code']]) {
+    test(`that ${what} is saved with a value that was typed but not added`, async ({ page }) => {
+      const name = await page.getByRole('textbox', { name: 'Split strategy name' }).inputValue();
+      await typeKey(page, 'market');
+      await pickFromMenu(page, page.getByRole('button', { name: 'Select value type' }), 'string');
+      await pickFromMenu(page, page.getByRole('button', { name: 'Select condition' }), 'equals');
+      const value = page.getByRole('textbox', { name: 'Custom value(s)' });
+      await typeInto(page, value, 'thailand');
+      await page.getByRole('button', { name: 'Add', exact: true }).first().click();
+      await expect(page.getByRole('checkbox', { name: 'thailand' })).toBeVisible();
+      await typeInto(page, value, 'vietnam');
+      await expect(value).toHaveValue('vietnam');
+
+      await typeInto(page, key(page), becomes);
+      await expect(key(page)).toHaveValue(becomes);
+      await press(page, save(page));
+      expect(await savedRules(name)).toEqual([expect.objectContaining({
+        fieldName: becomes, type: 'STRING', conditional: 'EQUALS', values: ['thailand', 'vietnam'],
+      })]);
+    });
+  }
+
   test('that is a well-known name can be left by clicking any other control', async ({ page }) => {
     await typeKey(page, 'country');
     await press(page, page.getByRole('button', { name: '+ DEVICE' }));
