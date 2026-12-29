@@ -4054,6 +4054,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String rolloutHistoryIncomplete(String at) {
+    return 'Ended $at, but not everything was undone';
+  }
+
+  @override
   String get rolloutHistoryNotDone => 'Not finished yet';
 
   @override

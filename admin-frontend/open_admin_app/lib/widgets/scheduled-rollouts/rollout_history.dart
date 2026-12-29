@@ -9,7 +9,7 @@ import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_table.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 
 /// What a scheduled rollout did at each point, and each time it was stepped back, newest first. It is only read once
-/// it is opened, and again when the scheduled rollout has changed.
+/// it is opened, and then as often as the scheduled rollout is: what it did can change without it changing.
 class RolloutHistory extends StatefulWidget {
   /// how many are shown at first, and how many more each time more are asked for
   static const page = 20;
@@ -17,7 +17,15 @@ class RolloutHistory extends StatefulWidget {
   final ScheduledRollout rollout;
   final Future<ScheduledRolloutLog> Function() read;
 
-  const RolloutHistory({super.key, required this.rollout, required this.read});
+  /// how many times [rollout] has been read
+  final int looks;
+
+  const RolloutHistory({
+    super.key,
+    required this.rollout,
+    required this.read,
+    required this.looks,
+  });
 
   @override
   State<RolloutHistory> createState() => _RolloutHistoryState();
@@ -35,7 +43,7 @@ class _RolloutHistoryState extends State<RolloutHistory> {
   @override
   void didUpdateWidget(RolloutHistory old) {
     super.didUpdateWidget(old);
-    if (_open && old.rollout.version != widget.rollout.version) _read();
+    if (_open && old.looks != widget.looks) _read();
   }
 
   /// What was read before stays until there is something newer to show. An answer that comes after it was asked for
@@ -139,6 +147,8 @@ class _RolloutHistoryState extends State<RolloutHistory> {
             [
               done == null
                   ? l10n.rolloutHistoryNotDone
+                  : entry.incomplete == true
+                  ? l10n.rolloutHistoryIncomplete(pointText(done))
                   : l10n.rolloutHistoryDone(pointText(done)),
               if (who != null) l10n.rolloutHistoryBy(who),
               if (undone != null) l10n.rolloutHistoryUndone(pointText(undone)),

@@ -180,6 +180,7 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       fv(feature).defaultValue == null
       fv(feature).rolloutStrategies*.percentage == [percentage]
       api.log(r.id, ling.id).entries[0].stepBack
+      !api.log(r.id, ling.id).entries[0].incomplete
       api.log(r.id, ling.id).entries[0].results*.result as Set == [ScheduledRolloutResult.UNDONE, conflict] as Set
     where:
       overwrite | percentage | conflict
@@ -315,6 +316,7 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       r.status == ScheduledRolloutStatus.STEP_BACK_INCOMPLETE
       r.problems*.code == [ScheduledRolloutProblemCode.STEP_BACK_INCOMPLETE]
       r.problems[0].detail.contains(second.key)
+      api.log(r.id, ling.id).entries[0].with { it.whenDone != null && it.incomplete }
       fv(first).defaultValue == "a"
       fv(second).defaultValue == "y"
     when: "it is run again"
@@ -483,6 +485,7 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       thrown(Error)
       get(r).status == ScheduledRolloutStatus.STEPPING_BACK
       fv(first).defaultValue == null
+      api.log(r.id, ling.id).entries[0].with { it.stepBack && it.whenDone == null && !it.incomplete }
     when: "it might still be going"
       updates.before = { DbFeatureValue existing -> }
       maintenance.lookAfter([org.id])
@@ -496,6 +499,7 @@ class ScheduledRolloutStepBackSpec extends ScheduledRolloutSpecification {
       r.status == ScheduledRolloutStatus.STEP_BACK_INCOMPLETE
       r.problems*.code == [ScheduledRolloutProblemCode.STEP_BACK_INCOMPLETE]
       told(r).contains("step-back-incomplete Lingling Kwong")
+      api.log(r.id, ling.id).entries[0].with { it.whenDone != null && it.incomplete }
     when:
       r = stepBack(r, null)
     then:

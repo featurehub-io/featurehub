@@ -1182,6 +1182,7 @@
   "rolloutHistoryStepBack": "回退到 {point}",
   "rolloutHistoryStepBackStart": "回退到开始之前",
   "rolloutHistoryDone": "完成于 {at}",
+  "rolloutHistoryIncomplete": "结束于 {at}，但未能全部撤销",
   "rolloutHistoryNotDone": "尚未完成",
   "rolloutHistoryBy": "操作人：{name}",
   "rolloutHistoryUndone": "撤销于 {at}",

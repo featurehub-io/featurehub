@@ -152,6 +152,9 @@ class _RolloutViewerState extends State<RolloutViewer> {
   int _linkReads = 0;
   int _looks = 0;
 
+  /// how many of those have been answered
+  int _looked = 0;
+
   RolloutDraft get _draft => _edit.draft;
   ScheduledRollout get _rollout => _draft.existing!;
   List<DateTime> get _points => _draft.points;
@@ -207,6 +210,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
       setState(() {
         _stale = false;
         _checked = widget.now();
+        _looked++;
       });
     } catch (_) {
       if (dropped()) return;
@@ -418,6 +422,7 @@ class _RolloutViewerState extends State<RolloutViewer> {
           RolloutHistory(
             rollout: _rollout,
             read: () => widget.bloc.history(_rollout.id),
+            looks: _looked,
           ),
         ],
       ],

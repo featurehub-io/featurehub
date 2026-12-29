@@ -177,8 +177,10 @@ ScheduledRolloutLogEntry _entry({
 ScheduledRolloutLogEntry _back(
   List<ScheduledRolloutLogResult> results, {
   DateTime? to,
+  bool incomplete = false,
 }) => ScheduledRolloutLogEntry(
   id: 'back',
+  incomplete: incomplete,
   stepBack: true,
   pointAt: to,
   fromAt: _at(1),
@@ -363,6 +365,20 @@ void main() {
     );
   });
 
+  testWidgets('a step back that failed or stopped does not say it finished', (
+    tester,
+  ) async {
+    await view(tester, [_back([], incomplete: true)]);
+    expect(
+      find.text(
+        'Ended ${pointText(_at(4))}, but not everything was undone'
+        ' · By Ormkorn',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Finished'), findsNothing);
+  });
+
   testWidgets('older entries are shown when they are asked for', (
     tester,
   ) async {
@@ -377,15 +393,43 @@ void main() {
     expect(find.text('Show more'), findsNothing);
   });
 
-  testWidgets('it is read again when the rollout has changed', (tester) async {
-    await view(tester, [_entry()]);
+  testWidgets('it is read again though the rollout has not changed', (
+    tester,
+  ) async {
+    await view(tester, [_entry(done: false)]);
+    expect(find.text('Not finished yet'), findsOneWidget);
+    api.entries = [_entry()];
     await tester.pump(RolloutViewer.idle);
     await tester.pumpAndSettle();
-    expect(api.reads, 1);
+    expect(find.text('Not finished yet'), findsNothing);
+    expect(find.text('Finished ${pointText(_at(3))}'), findsOneWidget);
+    // a retry that changes nothing is only in the history
+    api.entries = [
+      _entry(id: 'n', kind: ScheduledRolloutTickKind.RETRY),
+      _entry(),
+    ];
+    await tester.pump(RolloutViewer.idle);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Retry of Point 1 · ${pointText(_at(0))}'),
+      findsOneWidget,
+    );
+    // nothing is read for one that is closed
+    await tester.tap(find.text('Hide history'));
+    await tester.pumpAndSettle();
+    final reads = api.reads;
+    await tester.pump(RolloutViewer.idle);
+    await tester.pumpAndSettle();
+    expect(api.reads, reads);
+  });
+
+  testWidgets('it is read again when the rollout has changed', (tester) async {
+    await view(tester, [_entry()]);
     api.rollout = _rollout(version: 8);
     api.entries = [_entry(id: 'n', pointAt: _at(1)), _entry()];
     await tester.pump(RolloutViewer.idle);
     await tester.pumpAndSettle();
+    // once, not once for the look and again for the change
     expect(api.reads, 2);
     expect(find.text('Point 2 · ${pointText(_at(1))}'), findsOneWidget);
   });

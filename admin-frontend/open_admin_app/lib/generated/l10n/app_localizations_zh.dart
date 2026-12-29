@@ -3838,6 +3838,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String rolloutHistoryIncomplete(String at) {
+    return '结束于 $at，但未能全部撤销';
+  }
+
+  @override
   String get rolloutHistoryNotDone => '尚未完成';
 
   @override

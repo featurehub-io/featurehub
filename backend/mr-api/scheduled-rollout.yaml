@@ -2267,6 +2267,10 @@ components:
           format: date-time
           nullable: true
           description: "When it finished"
+        incomplete:
+          type: boolean
+          nullable: true
+          description: "For a step back, whether it ended without undoing everything it was to, as something failed or the server doing it stopped"
         undoneAt:
           type: string
           format: date-time
