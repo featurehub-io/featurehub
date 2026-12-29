@@ -119,8 +119,6 @@
   "portfolioUpdated": "项目组合「{name}」已更新！",
   "portfolioDeleted": "项目组合「{name}」已删除！",
   "portfolioAlreadyExists": "项目组合「{name}」已存在",
-  "portfolioThingLabel": "项目组合「{name}」",
-  "portfolioDeleteContent": "属于此项目组合的所有用户组、功能标志、环境和应用程序都将被删除。\n\n此操作无法撤销！",
   "searchPortfolios": "搜索项目组合",
   "republishSystemCache": "重新发布系统缓存",
   "republishEntireCacheWarningContent": "您确定要重新发布整个系统缓存吗？",
@@ -1878,5 +1876,13 @@
   "saNoAccessYet": "尚无访问权限，点击添加",
   "saNewClientKeys": "{name} 已有新的客户端密钥",
   "saNewServerKeys": "{name} 已有新的服务端密钥",
-  "saSeeKeys": "查看 API 密钥"
+  "saSeeKeys": "查看 API 密钥",
+  "portfolioNoneFound": "没有与“{find}”匹配的项目组合",
+  "portfolioDeleteQuestion": "要删除它及其中的所有内容吗？",
+  "portfolioDeleteDetail": "{applications}和{groups}以及其中的环境和功能也会被删除。此操作无法撤销。",
+  "portfolioTypeName": "输入项目组合的名称以确认",
+  "portfolioDeleteForGood": "永久删除",
+  "portfolioKeepIt": "保留",
+  "portfolioApplicationCount": "{count}个应用程序",
+  "portfolioGroupCount": "{count}个用户组"
 }

@@ -7,6 +7,12 @@ Portfolios can only be created and edited with "Super Admin" permission.
 
 image::fh_portfolios.png[Portfolios,1500]
 
+Each portfolio says how many applications and groups it has. Select either to switch to that portfolio and open its
+applications or groups. With more than ten portfolios there is a field to find one.
+
+To delete a portfolio, select its bin, then type its name to confirm. Its applications, groups, environments and features
+are deleted with it, and this cannot be undone.
+
 The diagram below representing a Portfolio structure and components, such as Application, Environments and Features that belong within a portfolio
 
 image::fh_overview.svg[Overview,500]

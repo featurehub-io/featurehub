@@ -453,15 +453,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String portfolioThingLabel(String name) {
-    return '项目组合「$name」';
-  }
-
-  @override
-  String get portfolioDeleteContent =>
-      '属于此项目组合的所有用户组、功能标志、环境和应用程序都将被删除。\n\n此操作无法撤销！';
-
-  @override
   String get searchPortfolios => '搜索项目组合';
 
   @override
@@ -6640,4 +6631,36 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get saSeeKeys => '查看 API 密钥';
+
+  @override
+  String portfolioNoneFound(String find) {
+    return '没有与“$find”匹配的项目组合';
+  }
+
+  @override
+  String get portfolioDeleteQuestion => '要删除它及其中的所有内容吗？';
+
+  @override
+  String portfolioDeleteDetail(String applications, String groups) {
+    return '$applications和$groups以及其中的环境和功能也会被删除。此操作无法撤销。';
+  }
+
+  @override
+  String get portfolioTypeName => '输入项目组合的名称以确认';
+
+  @override
+  String get portfolioDeleteForGood => '永久删除';
+
+  @override
+  String get portfolioKeepIt => '保留';
+
+  @override
+  String portfolioApplicationCount(int count) {
+    return '$count个应用程序';
+  }
+
+  @override
+  String portfolioGroupCount(int count) {
+    return '$count个用户组';
+  }
 }

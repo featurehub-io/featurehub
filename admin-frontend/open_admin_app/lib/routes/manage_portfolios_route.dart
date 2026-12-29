@@ -54,31 +54,14 @@ class PortfolioRoute extends StatelessWidget {
         const SizedBox(height: 8.0),
         const FHPageDivider(),
         const SizedBox(height: 8.0),
-        Row(
-          children: [
-            Container(
-              constraints: const BoxConstraints(maxWidth: 300),
-              child: TextField(
-                decoration: InputDecoration(
-                    hintText: AppLocalizations.of(context)!.searchPortfolios, icon: const Icon(Icons.search)),
-                onChanged: (val) => bloc.triggerSearch(val),
-              ),
-            ),
-            if (bloc.mrClient.identityProviders.dacha1Enabled &&
-                bloc.mrClient.personState.userIsSuperAdmin)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 8.0),
-                  child: Align(
-                      alignment: Alignment.topRight,
-                      child: OutlinedButton.icon(
-                          onPressed: () => _refreshWholeCacheConfirm(bloc),
-                          icon: const Icon(Icons.cached),
-                          label: Text(AppLocalizations.of(context)!.republishSystemCache))),
-                ),
-              )
-          ],
-        ),
+        if (bloc.mrClient.identityProviders.dacha1Enabled &&
+            bloc.mrClient.personState.userIsSuperAdmin)
+          Align(
+              alignment: Alignment.topRight,
+              child: OutlinedButton.icon(
+                  onPressed: () => _refreshWholeCacheConfirm(bloc),
+                  icon: const Icon(Icons.cached),
+                  label: Text(AppLocalizations.of(context)!.republishSystemCache))),
         const SizedBox(height: 16.0),
         const PortfolioListWidget(),
       ],

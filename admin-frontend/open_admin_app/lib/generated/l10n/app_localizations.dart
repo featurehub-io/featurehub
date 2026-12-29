@@ -875,18 +875,6 @@ abstract class AppLocalizations {
   /// **'Portfolio \'{name}\' already exists'**
   String portfolioAlreadyExists(String name);
 
-  /// The 'thing' label for the delete dialog for a portfolio
-  ///
-  /// In en, this message translates to:
-  /// **'portfolio \'{name}\''**
-  String portfolioThingLabel(String name);
-
-  /// Warning in the dialog to delete a portfolio
-  ///
-  /// In en, this message translates to:
-  /// **'All Groups, Features, Environments and Applications belonging to this portfolio will be deleted \n\nThis cannot be undone!'**
-  String get portfolioDeleteContent;
-
   /// Hint text in the portfolio search field
   ///
   /// In en, this message translates to:
@@ -10944,6 +10932,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'See API keys'**
   String get saSeeKeys;
+
+  /// Said when nothing matches what was typed
+  ///
+  /// In en, this message translates to:
+  /// **'No portfolio matches \"{find}\"'**
+  String portfolioNoneFound(String find);
+
+  /// Asked before a portfolio is deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Delete it and everything in it?'**
+  String get portfolioDeleteQuestion;
+
+  /// What goes with a portfolio. applications and groups are portfolioApplicationCount and portfolioGroupCount
+  ///
+  /// In en, this message translates to:
+  /// **'{applications} and {groups} go too, with their environments and features. This can\'t be undone.'**
+  String portfolioDeleteDetail(String applications, String groups);
+
+  /// Label of the field that the name is typed into before a portfolio can be deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Type the portfolio\'s name to confirm'**
+  String get portfolioTypeName;
+
+  /// Button that deletes a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'Delete for good'**
+  String get portfolioDeleteForGood;
+
+  /// Button that leaves the portfolio as it is
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it'**
+  String get portfolioKeepIt;
+
+  /// How many applications are in a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 application} other{{count} applications}}'**
+  String portfolioApplicationCount(int count);
+
+  /// How many groups are in a portfolio
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 group} other{{count} groups}}'**
+  String portfolioGroupCount(int count);
 }
 
 class _AppLocalizationsDelegate

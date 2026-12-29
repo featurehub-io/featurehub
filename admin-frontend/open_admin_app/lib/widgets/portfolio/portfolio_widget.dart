@@ -1,13 +1,21 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
-import 'package:open_admin_app/widgets/common/fh_delete_thing.dart';
+import 'package:open_admin_app/theme/fh_motion.dart';
+import 'package:open_admin_app/theme/theme_data.dart';
+import 'package:open_admin_app/widgets/common/fh_inline_confirm.dart';
+import 'package:open_admin_app/widgets/common/fh_shape_avatar.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
+import 'package:open_admin_app/widgets/navigation/global_search_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/portfolio_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
 
@@ -15,126 +23,254 @@ import '../common/fh_loading_indicator.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/theme/fh_sizes.dart';
 
-class PortfolioListWidget extends StatelessWidget {
+/// Above this many, there is a field to find one.
+const _findAbove = 10;
+
+/// A card for each portfolio, with what is in it. Deleting one is asked about in its card.
+class PortfolioListWidget extends StatefulWidget {
   const PortfolioListWidget({super.key});
+
+  @override
+  State<PortfolioListWidget> createState() => _PortfolioListState();
+}
+
+class _PortfolioListState extends State<PortfolioListWidget> {
+  late final TextEditingController _find;
+
+  /// the one that is being asked about: only one at a time
+  String? _askingId;
+
+  @override
+  void initState() {
+    super.initState();
+    _find = TextEditingController(text: BlocProvider.of<PortfolioBloc>(context).search);
+  }
+
+  @override
+  void dispose() {
+    _find.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final bloc = BlocProvider.of<PortfolioBloc>(context);
-    final mrBloc = BlocProvider.of<ManagementRepositoryClientBloc>(context);
-
+    final l10n = AppLocalizations.of(context)!;
     return StreamBuilder<List<Portfolio>>(
         stream: bloc.portfolioSearch,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const FHLoadingIndicator();
-          } else if (snapshot.connectionState == ConnectionState.active ||
-              snapshot.connectionState == ConnectionState.done) {
-            if (snapshot.hasError) {
-              return const FHLoadingError();
-            } else if (snapshot.hasData) {
-              return ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: snapshot.data!.length,
-                  itemBuilder: (context, index) {
-                    final portfolio = snapshot.data![index];
-                    return _PortfolioWidget(
+          if (snapshot.hasError) return const FHLoadingError();
+          final all = snapshot.data;
+          if (all == null) return const FHLoadingIndicator();
+          final canFind = all.length > _findAbove;
+          final find = canFind ? _find.text.trim().toLowerCase() : '';
+          final shown = all.where((p) => '${p.name} ${p.description ?? ''}'.toLowerCase().contains(find)).toList();
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (canFind)
+              Padding(
+                padding: const EdgeInsets.only(bottom: FHSpace.medium),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 360.0),
+                  child: FHTestId('portfolio-find',
+                      child: TextField(
+                        controller: _find,
+                        decoration:
+                            InputDecoration(labelText: l10n.searchPortfolios, prefixIcon: const Icon(Icons.search)),
+                        onChanged: (_) => setState(() {}),
+                      )),
+                ),
+              ),
+            if (shown.isEmpty && find.isNotEmpty) Text(l10n.portfolioNoneFound(_find.text.trim())),
+            LayoutBuilder(builder: (context, box) {
+              final columns = max(1, (box.maxWidth + FHSpace.medium) ~/ (330.0 + FHSpace.medium));
+              final width = (box.maxWidth - FHSpace.medium * (columns - 1)) / columns;
+              return Wrap(spacing: FHSpace.medium, runSpacing: FHSpace.medium, children: [
+                for (final portfolio in shown)
+                  SizedBox(
+                    key: ValueKey(portfolio.id),
+                    width: width,
+                    child: _PortfolioCard(
                       portfolio: portfolio,
-                      mr: mrBloc,
                       bloc: bloc,
-                    );
-                  });
-            }
-          }
-          return const SizedBox.shrink();
+                      asking: _askingId == portfolio.id,
+                      onAsk: () =>
+                          setState(() => _askingId = _askingId == portfolio.id ? null : portfolio.id),
+                      onKeep: () => setState(() => _askingId = null),
+                    ),
+                  ),
+              ]);
+            }),
+          ]);
         });
   }
 }
 
-class _PortfolioWidget extends StatelessWidget {
+class _PortfolioCard extends StatefulWidget {
   final Portfolio portfolio;
-  final ManagementRepositoryClientBloc mr;
   final PortfolioBloc bloc;
+  final bool asking;
+  final VoidCallback onAsk;
+  final VoidCallback onKeep;
 
-  const _PortfolioWidget(
-      {required this.portfolio, required this.mr, required this.bloc});
+  const _PortfolioCard({
+    required this.portfolio,
+    required this.bloc,
+    required this.asking,
+    required this.onAsk,
+    required this.onKeep,
+  });
 
   @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(8.0),
-        child: Row(
-          children: <Widget>[
-            Expanded(
-                child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(portfolio.name),
-                Text(
-                  portfolio.description ?? '',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            )),
-            mr.userIsSuperAdmin
-                ? Row(
-                    children: <Widget>[
-                      FHIconButton(
-                          tooltip: AppLocalizations.of(context)!.editNamed(portfolio.name),
-                          icon: const Icon(Icons.edit),
-                          onPressed: () =>
-                              bloc.mrClient.addOverlay((BuildContext context) {
-                                return PortfolioUpdateDialogWidget(
-                                    bloc: bloc, portfolio: portfolio);
-                              })),
-                      if (mr.userIsSuperAdmin)
-                        FHIconButton(
-                            tooltip: AppLocalizations.of(context)!.deleteNamed(portfolio.name),
-                            icon: const Icon(Icons.delete),
-                            onPressed: () => bloc.mrClient
-                                    .addOverlay((BuildContext context) {
-                                  return PortfolioDeleteDialogWidget(
-                                    portfolio: portfolio,
-                                    bloc: bloc,
-                                  );
-                                }))
-                    ],
-                  )
-                : Container(),
-          ],
-        ),
-      ),
-    );
-  }
+  State<_PortfolioCard> createState() => _PortfolioCardState();
 }
 
-class PortfolioDeleteDialogWidget extends StatelessWidget {
-  final Portfolio portfolio;
-  final PortfolioBloc bloc;
+class _PortfolioCardState extends State<_PortfolioCard> {
+  final _typed = TextEditingController();
+  bool _busy = false;
+  bool _hovered = false;
 
-  const PortfolioDeleteDialogWidget(
-      {super.key, required this.portfolio, required this.bloc});
+  Portfolio get _portfolio => widget.portfolio;
+
+  @override
+  void didUpdateWidget(_PortfolioCard old) {
+    super.didUpdateWidget(old);
+    // asked again, it has to be typed again
+    if (!widget.asking && old.asking) _typed.clear();
+  }
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
+
+  bool get _isNamed => _typed.text.trim() == _portfolio.name.trim();
+
+  Future<void> _delete() async {
+    if (_busy || !_isNamed) return;
+    final l10n = AppLocalizations.of(context)!;
+    final client = widget.bloc.mrClient;
+    setState(() => _busy = true);
+    try {
+      await widget.bloc.deletePortfolio(_portfolio.id, true, true);
+      client.addSnackbar(Text(l10n.portfolioDeleted(_portfolio.name)));
+      await widget.bloc.refresh();
+    } catch (e, s) {
+      await client.dialogError(e, s);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Switches to the portfolio, then goes to the page of it that [route] is.
+  Future<void> _open(String route) async {
+    final l10n = AppLocalizations.of(context)!;
+    final client = widget.bloc.mrClient;
+    try {
+      await switchTo(client, _portfolio.id, null);
+      ManagementRepositoryClientBloc.router.navigateTo(route);
+    } on PortfolioUnavailable {
+      client.customError(messageTitle: l10n.searchCannotOpenTitle, messageBody: l10n.searchCannotOpen);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return FHDeleteThingWarningWidget(
-      bloc: bloc.mrClient,
-      content: l10n.portfolioDeleteContent,
-      thing: l10n.portfolioThingLabel(portfolio.name),
-      deleteSelected: () async {
-        try {
-          await bloc.deletePortfolio(portfolio.id, true, true);
-          bloc.triggerSearch('');
-          bloc.mrClient
-              .addSnackbar(Text(l10n.portfolioDeleted(portfolio.name)));
-          return true;
-        } catch (e, s) {
-          await bloc.mrClient.dialogError(e, s);
-          return false;
-        }
-      },
+    final theme = Theme.of(context);
+    final motion = FHMotion.fast(context);
+    final applications = l10n.portfolioApplicationCount(_portfolio.applications.length);
+    final groups = l10n.portfolioGroupCount(_portfolio.groups.length);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedSlide(
+        duration: motion.duration,
+        curve: motion.curve,
+        offset: Offset(0.0, _hovered && !widget.asking ? -0.015 : 0.0),
+        child: Card(
+          margin: EdgeInsets.zero,
+          color: widget.asking ? theme.colorScheme.surfaceContainerHigh : null,
+          shape: RoundedRectangleBorder(borderRadius: widget.asking ? FHRadius.extraLarge : FHRadius.large),
+          child: Padding(
+            padding: const EdgeInsets.all(FHSpace.medium),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                FHShapeAvatar.place(_portfolio.name, size: 48.0),
+                const Spacer(),
+                if (widget.bloc.mrClient.userIsSuperAdmin) ...[
+                  FHTestId('portfolio-edit-${_portfolio.name}',
+                      child: FHIconButton(
+                          tooltip: l10n.editNamed(_portfolio.name),
+                          icon: const Icon(Icons.edit),
+                          onPressed: () => widget.bloc.mrClient.addOverlay((BuildContext context) =>
+                              PortfolioUpdateDialogWidget(bloc: widget.bloc, portfolio: _portfolio)))),
+                  FHTestId('portfolio-delete-${_portfolio.name}',
+                      child: FHIconButton(
+                          tooltip: l10n.deleteNamed(_portfolio.name),
+                          icon: const Icon(Icons.delete),
+                          onPressed: () {
+                            if (!_busy) widget.onAsk();
+                          })),
+                ],
+              ]),
+              const SizedBox(height: FHSpace.medium),
+              SelectionArea(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_portfolio.name, style: theme.textTheme.titleLarge),
+                  if (_portfolio.description?.isNotEmpty == true)
+                    Text(_portfolio.description!, style: theme.textTheme.bodyMedium),
+                ]),
+              ),
+              const SizedBox(height: FHSpace.medium),
+              Wrap(spacing: FHSpace.small, runSpacing: FHSpace.small, children: [
+                FHTestId('portfolio-applications-${_portfolio.name}',
+                    child: ActionChip(
+                        avatar: const Icon(Icons.apps),
+                        label: Text(applications),
+                        onPressed: () => _open('/applications'))),
+                FHTestId('portfolio-groups-${_portfolio.name}',
+                    child: ActionChip(
+                        avatar: const Icon(Icons.people_outline),
+                        label: Text(groups),
+                        onPressed: () => _open('/groups'))),
+              ]),
+              FHInlineConfirm(
+                open: widget.asking,
+                title: l10n.portfolioDeleteQuestion,
+                detail: l10n.portfolioDeleteDetail(applications, groups),
+                busy: _busy,
+                actions: [
+                  FHConfirmAction(
+                      testId: 'portfolio-confirm-delete',
+                      label: l10n.portfolioDeleteForGood,
+                      onPressed: _isNamed ? _delete : null)
+                ],
+                keep: l10n.portfolioKeepIt,
+                onKeep: widget.onKeep,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  ExcludeSemantics(
+                      child: Text(l10n.portfolioTypeName,
+                          style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onErrorContainer))),
+                  const SizedBox(height: FHSpace.small),
+                  FHTestId('portfolio-confirm-name',
+                      child: Semantics(
+                        label: l10n.portfolioTypeName,
+                        child: TextField(
+                          controller: _typed,
+                          autofocus: true,
+                          enabled: !_busy,
+                          decoration: InputDecoration(filled: true, fillColor: theme.colorScheme.surface),
+                          onChanged: (_) => setState(() {}),
+                          onSubmitted: (_) => _delete(),
+                        ),
+                      )),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -277,7 +413,7 @@ class _PortfolioUpdateDialogWidgetState
           // only this dialog: it may have been closed, and another opened, while it saved
           if (mounted) widget.bloc.mrClient.removeOverlay();
           // force list update
-          widget.bloc.triggerSearch('');
+          unawaited(widget.bloc.refresh());
           widget.bloc.mrClient.addSnackbar(Text(portfolio == null
               ? l10n.portfolioCreated(name)
               : l10n.portfolioUpdated(name)));

@@ -415,11 +415,7 @@
   "portfolioAlreadyExists": "Portfolio '{name}' already exists",
   "@portfolioAlreadyExists": {"description": "Error when a portfolio is given a name another one has", "placeholders": {"name": {"type": "String"}}},
 
-  "portfolioThingLabel": "portfolio '{name}'",
-  "@portfolioThingLabel": {"description": "The 'thing' label for the delete dialog for a portfolio", "placeholders": {"name": {"type": "String"}}},
 
-  "portfolioDeleteContent": "All Groups, Features, Environments and Applications belonging to this portfolio will be deleted \n\nThis cannot be undone!",
-  "@portfolioDeleteContent": {"description": "Warning in the dialog to delete a portfolio"},
 
   "searchPortfolios": "Search portfolios",
   "@searchPortfolios": { "description": "Hint text in the portfolio search field" },
@@ -4537,5 +4533,21 @@
   "saNewServerKeys": "{name} has new server keys",
   "@saNewServerKeys": {"description": "Said once the server evaluated API keys were reset", "placeholders": {"name": {"type": "String"}}},
   "saSeeKeys": "See API keys",
-  "@saSeeKeys": {"description": "Button that goes to the API keys page"}
+  "@saSeeKeys": {"description": "Button that goes to the API keys page"},
+  "portfolioNoneFound": "No portfolio matches \"{find}\"",
+  "@portfolioNoneFound": {"description": "Said when nothing matches what was typed", "placeholders": {"find": {"type": "String"}}},
+  "portfolioDeleteQuestion": "Delete it and everything in it?",
+  "@portfolioDeleteQuestion": {"description": "Asked before a portfolio is deleted"},
+  "portfolioDeleteDetail": "{applications} and {groups} go too, with their environments and features. This can't be undone.",
+  "@portfolioDeleteDetail": {"description": "What goes with a portfolio. applications and groups are portfolioApplicationCount and portfolioGroupCount", "placeholders": {"applications": {"type": "String"}, "groups": {"type": "String"}}},
+  "portfolioTypeName": "Type the portfolio's name to confirm",
+  "@portfolioTypeName": {"description": "Label of the field that the name is typed into before a portfolio can be deleted"},
+  "portfolioDeleteForGood": "Delete for good",
+  "@portfolioDeleteForGood": {"description": "Button that deletes a portfolio"},
+  "portfolioKeepIt": "Keep it",
+  "@portfolioKeepIt": {"description": "Button that leaves the portfolio as it is"},
+  "portfolioApplicationCount": "{count, plural, =1{1 application} other{{count} applications}}",
+  "@portfolioApplicationCount": {"description": "How many applications are in a portfolio", "placeholders": {"count": {"type": "int"}}},
+  "portfolioGroupCount": "{count, plural, =1{1 group} other{{count} groups}}",
+  "@portfolioGroupCount": {"description": "How many groups are in a portfolio", "placeholders": {"count": {"type": "int"}}}
 }

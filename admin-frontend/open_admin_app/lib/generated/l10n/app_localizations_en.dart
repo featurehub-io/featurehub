@@ -469,15 +469,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String portfolioThingLabel(String name) {
-    return 'portfolio \'$name\'';
-  }
-
-  @override
-  String get portfolioDeleteContent =>
-      'All Groups, Features, Environments and Applications belonging to this portfolio will be deleted \n\nThis cannot be undone!';
-
-  @override
   String get searchPortfolios => 'Search portfolios';
 
   @override
@@ -7016,4 +7007,48 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get saSeeKeys => 'See API keys';
+
+  @override
+  String portfolioNoneFound(String find) {
+    return 'No portfolio matches \"$find\"';
+  }
+
+  @override
+  String get portfolioDeleteQuestion => 'Delete it and everything in it?';
+
+  @override
+  String portfolioDeleteDetail(String applications, String groups) {
+    return '$applications and $groups go too, with their environments and features. This can\'t be undone.';
+  }
+
+  @override
+  String get portfolioTypeName => 'Type the portfolio\'s name to confirm';
+
+  @override
+  String get portfolioDeleteForGood => 'Delete for good';
+
+  @override
+  String get portfolioKeepIt => 'Keep it';
+
+  @override
+  String portfolioApplicationCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count applications',
+      one: '1 application',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String portfolioGroupCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count groups',
+      one: '1 group',
+    );
+    return '$_temp0';
+  }
 }
