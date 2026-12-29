@@ -2065,8 +2065,8 @@
   "strategyArrayAttributeNoValues": "Please provide at least one value for this rule",
   "@strategyArrayAttributeNoValues": { "description": "Validation: array attribute rule has no values" },
 
-  "strategyAttrInvalidWellKnownEnum": "Please select a value for this rule",
-  "@strategyAttrInvalidWellKnownEnum": { "description": "Validation: well-known enum attribute rule has invalid value" },
+  "strategyAttrInvalidWellKnownEnum": "This rule has a value that isn't in its list. Remove it, and select from the list instead.",
+  "@strategyAttrInvalidWellKnownEnum": { "description": "Validation: a country, device or platform rule has a value that isn't one of the choices, typed while its key was a custom one" },
 
   "strategyAttrMissingValue": "Please provide a value for this rule",
   "@strategyAttrMissingValue": { "description": "Validation: attribute rule is missing a value" },

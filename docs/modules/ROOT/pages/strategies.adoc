@@ -159,6 +159,10 @@ To create a custom rule, select "Add split targeting rules" from the Feature edi
 
 image::fh_split_targeting_custom.png[Split targeting custom rule,1500]
 
+NOTE: The keys `country`, `device`, `platform`, `userkey` and `version` belong to the preset rules. If you enter one of
+them as a custom key, the rule becomes that preset rule when you leave the field or press Enter, and its type is set for
+you. Longer keys that start with one of them, such as `country_code`, are ordinary custom keys.
+
 When you need to evaluate a user in the SDK, you can pass the "custom key" and user attributes (in this case language attribute values), e.g. in JS SDK:
 
 [source]

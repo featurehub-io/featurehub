@@ -1,0 +1,389 @@
+import 'package:bloc_provider/bloc_provider.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mrapi/api.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/generated/l10n/app_localizations_en.dart';
+import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
+import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
+import 'package:open_admin_app/widgets/common/fh_outline_button.dart';
+import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.dart';
+import 'package:open_admin_app/widgets/strategyeditor/individual_strategy_bloc.dart';
+import 'package:open_admin_app/widgets/strategyeditor/matchers.dart';
+import 'package:open_admin_app/widgets/strategyeditor/strategy_editing_widget.dart';
+import 'package:open_admin_app/widgets/strategyeditor/strategy_editor_provider.dart';
+
+typedef C = RolloutStrategyAttributeConditional;
+typedef T = RolloutStrategyFieldType;
+typedef W = StrategyAttributeWellKnownNames;
+
+final l10n = AppLocalizationsEn();
+
+final wellKnownLabels = {
+  W.country: l10n.wellKnownCountry,
+  W.device: l10n.wellKnownDevice,
+  W.platform: l10n.wellKnownPlatform,
+  W.version: l10n.wellKnownVersion,
+  W.userkey: l10n.wellKnownUserKey,
+};
+
+class _Saves extends StrategyEditorProvider {
+  final List<EditingRolloutStrategy> saved = [];
+
+  @override
+  Future<RolloutStrategyValidationResponse?> validateStrategy(EditingRolloutStrategy rs) async =>
+      RolloutStrategyValidationResponse(customStategyViolations: [], sharedStrategyViolations: [], violations: []);
+
+  @override
+  Future<bool> updateStrategy(EditingRolloutStrategy rs) async {
+    saved.add(rs);
+    return true;
+  }
+}
+
+late _Saves _provider;
+late StrategyEditorBloc bloc;
+
+EditingRolloutStrategyAttribute get rule => bloc.currentAttributes.first;
+
+/// Opens the editor, on a route of its own so that it can close, with one custom rule.
+Future<void> _open(WidgetTester tester,
+    {String? key, T? type, C? conditional, List<dynamic> values = const []}) async {
+  tester.view.physicalSize = const Size(1440, 1600);
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.reset);
+
+  _provider = _Saves();
+  bloc = StrategyEditorBloc(
+      EditingRolloutStrategy(id: 'orm', saved: false, name: 'kwong pastry', attributes: [
+        EditingRolloutStrategyAttribute(
+            id: 'ling', fieldName: key, type: type, conditional: conditional, values: [...values])
+      ]),
+      _provider);
+
+  await tester.pumpWidget(MaterialApp(
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: Builder(
+        builder: (context) => TextButton(
+            onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => Scaffold(
+                          body: BlocProvider.builder(
+                            creator: (c, b) => bloc,
+                            builder: (c, b) => StrategyEditingWidget(bloc: b, editable: true),
+                          ),
+                        ))),
+            child: const Text('open'))),
+  ));
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+}
+
+final keyField = find.widgetWithText(TextFormField, l10n.customKey);
+final typeDropdown = find.byType(DropdownButton<T>);
+final conditionDropdown = find.byType(DropdownButton<C>);
+final editor = find.byType(StrategyEditingWidget);
+
+/// Types [text] as someone does, a character at a time with the page drawn in between. The field has to stay.
+Future<void> _type(WidgetTester tester, String text) async {
+  await tester.showKeyboard(keyField);
+  for (var end = 1; end <= text.length; end++) {
+    tester.testTextInput.enterText(text.substring(0, end));
+    await tester.pumpAndSettle();
+    expect(keyField, findsOneWidget, reason: 'the field went after "${text.substring(0, end)}"');
+  }
+}
+
+/// Clicks with a mouse that is held down for a moment, so the page is drawn between the press and the release.
+Future<void> _click(WidgetTester tester, Finder what, {PointerDeviceKind kind = PointerDeviceKind.mouse}) async {
+  final mouse = await tester.startGesture(tester.getCenter(what), kind: kind);
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump(const Duration(milliseconds: 50));
+  await mouse.up();
+  await tester.pumpAndSettle();
+}
+
+List<C?> _conditions(WidgetTester tester) =>
+    tester.widget<DropdownButton<C>>(conditionDropdown).items!.map((i) => i.value).toList();
+
+/// The test font is wider than the real one, so the row of "add rule" buttons overflows with it: overflow is all that is
+/// ignored, any other error still fails the test.
+void testEditor(String description, Future<void> Function(WidgetTester) body) {
+  testWidgets(description, (tester) async {
+    final original = FlutterError.onError;
+    FlutterError.onError = (details) {
+      if (!details.exceptionAsString().contains('overflowed')) {
+        original?.call(details);
+      }
+    };
+    try {
+      await body(tester);
+    } finally {
+      FlutterError.onError = original;
+    }
+  });
+}
+
+void main() {
+  for (final key in ['country_code', 'device-owner', 'versions', 'session', 'session_id']) {
+    testEditor('$key can be typed as a custom key', (tester) async {
+      await _open(tester);
+      await _type(tester, key);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextFormField>(keyField).controller!.text, key);
+      expect(rule.fieldName, key);
+      expect(rule.wellKnown, isNull);
+      expect(tester.widget<DropdownButton<T>>(typeDropdown).onChanged, isNotNull);
+    });
+  }
+
+  for (final MapEntry(key: wellKnown, value: label) in wellKnownLabels.entries) {
+    testEditor('leaving the field with ${wellKnown.name} in it gives what its button gives', (tester) async {
+      await _open(tester);
+      await _type(tester, wellKnown.name!);
+      expect(find.text(label), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+
+      expect(keyField, findsNothing);
+      expect(find.text(label), findsOneWidget);
+      final (type, conditions) = (rule.type, _conditions(tester));
+      final button = find.widgetWithText(FHOutlineButton, '+ ${wellKnown.name}'.toUpperCase());
+      expect(button, findsNothing,
+          reason: 'there is one of these rules now');
+
+      bloc.deleteAttribute(rule);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(type, rule.type);
+      expect(conditions, _conditions(tester));
+    });
+  }
+
+  for (final (how, leave) in [
+    ('Enter', (WidgetTester tester) => tester.testTextInput.receiveAction(TextInputAction.next)),
+    ('Tab', (WidgetTester tester) => tester.sendKeyEvent(LogicalKeyboardKey.tab)),
+  ]) {
+    testEditor('$how goes from a well-known name to its condition', (tester) async {
+      await _open(tester);
+      await _type(tester, 'country');
+      await leave(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.wellKnownCountry), findsOneWidget);
+      expect(tester.widget<DropdownButton<C>>(conditionDropdown).focusNode!.hasPrimaryFocus, isTrue);
+    });
+
+    testEditor('$how goes from a custom key to its type', (tester) async {
+      await _open(tester);
+      await _type(tester, 'chago');
+      await leave(tester);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<DropdownButton<T>>(typeDropdown).focusNode!.hasPrimaryFocus, isTrue);
+    });
+  }
+
+  for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+    group('leaving a well-known name with a ${kind.name} for', () {
+      testEditor('the type: it is there, and is the one the rule has', (tester) async {
+        await _open(tester);
+        await _type(tester, 'version');
+        final before = tester.getRect(typeDropdown);
+        await _click(tester, typeDropdown, kind: kind);
+
+        expect(find.text(l10n.wellKnownVersion), findsOneWidget);
+        expect(tester.getRect(typeDropdown), before);
+        final type = tester.widget<DropdownButton<T>>(typeDropdown);
+        expect((type.value, type.onChanged), (T.SEMANTIC_VERSION, null));
+        expect(find.text('number'), findsNothing, reason: 'no menu of types is left open');
+      });
+
+      testEditor('the condition: its menu has the conditions of the rule', (tester) async {
+        await _open(tester, key: 'chago', type: T.STRING);
+        await _type(tester, 'country');
+        await _click(tester, conditionDropdown, kind: kind);
+
+        expect(find.text('regex'), findsNothing);
+        await tester.tap(find.text('equals').last);
+        await tester.pumpAndSettle();
+        expect((rule.wellKnown, rule.conditional), (W.country, C.EQUALS));
+      });
+
+      testEditor('another rule: it is added', (tester) async {
+        await _open(tester);
+        await _type(tester, 'country');
+        await _click(tester, find.widgetWithText(FHOutlineButton, '+ DEVICE'), kind: kind);
+
+        expect(bloc.currentAttributes.map((a) => a.fieldName), ['country', 'device']);
+      });
+
+      testEditor('deleting the rule: it goes', (tester) async {
+        await _open(tester);
+        await _type(tester, 'country');
+        await _click(tester, find.byTooltip(l10n.deleteRule), kind: kind);
+
+        expect(bloc.currentAttributes, isEmpty);
+      });
+
+      testEditor('adding a value: it is added', (tester) async {
+        await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS);
+        await tester.enterText(find.widgetWithText(TextFormField, l10n.customValues), 'thailand');
+        await _type(tester, 'country');
+        await _click(tester, find.byTooltip(l10n.addValue), kind: kind);
+        bloc.settleKeys(); // a touch leaves the field only when something else takes the focus
+        await tester.pumpAndSettle();
+
+        expect(rule.wellKnown, W.country);
+        expect(rule.values, ['thailand']);
+        expect(find.widgetWithText(Chip, 'Thailand'), findsOneWidget);
+      });
+
+      testEditor('removing a value: that one goes', (tester) async {
+        await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS, values: ['tofu', 'thailand']);
+        await _type(tester, 'country');
+        await _click(
+            tester,
+            find.descendant(of: find.widgetWithText(Chip, 'tofu'), matching: find.byIcon(Icons.cancel)),
+            kind: kind);
+
+        expect(rule.values, ['thailand']);
+      });
+
+      testEditor('Save: the rule is saved', (tester) async {
+        await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS, values: ['thailand']);
+        await _type(tester, 'country');
+        await _click(tester, find.byType(FHFlatButton), kind: kind);
+
+        final saved = _provider.saved.single.attributes.single;
+        expect((saved.fieldName, saved.type, saved.conditional), ('country', T.STRING, C.EQUALS));
+        expect(saved.values, ['thailand']);
+        expect(editor, findsNothing);
+      });
+
+      testEditor('Cancel: it closes, saving nothing', (tester) async {
+        await _open(tester);
+        await _type(tester, 'country');
+        await _click(tester, find.byType(FHFlatButtonTransparent), kind: kind);
+
+        expect(editor, findsNothing);
+        expect(_provider.saved, isEmpty);
+      });
+    });
+  }
+
+  testEditor('a screen reader opening the types from the field leaves no menu of them open', (tester) async {
+    final handle = tester.ensureSemantics();
+    await _open(tester);
+    await _type(tester, 'country');
+    // it presses the control without a pointer, and before the focus has moved
+    tester.semantics.tap(find.semantics.byLabel(l10n.selectValueType).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.wellKnownCountry), findsOneWidget);
+    expect(find.text('number'), findsNothing);
+    handle.dispose();
+  });
+
+  testEditor('saving while still in the field saves what leaving it first does', (tester) async {
+    await _open(tester, key: 'chago', type: T.DATE, conditional: C.EQUALS, values: ['1.2.0']);
+    await _type(tester, 'version');
+    expect(rule.type, T.DATE, reason: 'they have not left the field');
+    tester.widget<FHFlatButton>(find.byType(FHFlatButton)).onPressed();
+    await tester.pumpAndSettle();
+
+    final saved = _provider.saved.single.attributes.single;
+    expect((saved.type, saved.conditional), (T.SEMANTIC_VERSION, C.EQUALS));
+    expect(saved.values, ['1.2.0']);
+  });
+
+  testEditor('saving a well-known name with nothing else says what is missing, which can be given', (tester) async {
+    await _open(tester);
+    await _type(tester, 'device');
+    await _click(tester, find.byType(FHFlatButton));
+
+    expect(_provider.saved, isEmpty);
+    expect(find.text(l10n.strategyAttrMissingConditional), findsOneWidget);
+    expect(rule.type, T.STRING);
+    expect(defineMatchers(T.STRING, W.device), _conditions(tester));
+  });
+
+  testEditor('values the rule can\'t have are kept and shown, and are not saved', (tester) async {
+    await _open(tester, key: 'chago', type: T.STRING, conditional: C.REGEX, values: ['tofu', 'thailand']);
+    await _type(tester, 'country');
+    await _click(tester, find.text(l10n.splitStrategyNameExample));
+
+    expect(rule.values, ['tofu', 'thailand']);
+    expect(rule.conditional, isNull, reason: 'a country rule has no regular expressions');
+    expect(find.widgetWithText(Chip, 'tofu'), findsOneWidget);
+    expect(find.widgetWithText(Chip, 'Thailand'), findsOneWidget);
+
+    await _click(tester, conditionDropdown);
+    await tester.tap(find.text('equals').last);
+    await tester.pumpAndSettle();
+    await _click(tester, find.byType(FHFlatButton));
+    expect(_provider.saved, isEmpty);
+    expect(find.text(l10n.strategyAttrInvalidWellKnownEnum), findsOneWidget);
+
+    tester.widget<Chip>(find.widgetWithText(Chip, 'tofu')).onDeleted!();
+    await tester.pumpAndSettle();
+    await _click(tester, find.byType(FHFlatButton));
+    expect(_provider.saved.single.attributes.single.values, ['thailand']);
+  });
+
+  testEditor('numbers become text for a user key', (tester) async {
+    await _open(tester, key: 'chago', type: T.NUMBER, conditional: C.EQUALS, values: [5.5]);
+    await _type(tester, 'userkey');
+    await _click(tester, find.byType(FHFlatButton));
+
+    final saved = _provider.saved.single.attributes.single;
+    expect(saved.type, T.STRING);
+    expect(saved.values, ['5.5']);
+  });
+
+  testEditor('a value typed but not added is kept when its field goes', (tester) async {
+    await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS);
+    await tester.enterText(find.widgetWithText(TextFormField, l10n.customValues), 'tofu');
+    await _type(tester, 'country');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(Chip, 'tofu'), findsOneWidget);
+  });
+
+  testEditor('going to another window and back doesn\'t end the typing', (tester) async {
+    await _open(tester);
+    await _type(tester, 'country');
+    for (final state in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+      await tester.pumpAndSettle();
+      expect(keyField, findsOneWidget);
+    }
+    await _type(tester, 'country_code');
+    expect(rule.fieldName, 'country_code');
+  });
+
+  testEditor('choosing another type clears the condition that is saved, as well as the one shown', (tester) async {
+    await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS, values: ['5']);
+    await _click(tester, typeDropdown);
+    await tester.tap(find.text('semantic version').last);
+    await tester.pumpAndSettle();
+    await _click(tester, find.byType(FHFlatButton));
+
+    expect(_provider.saved, isEmpty);
+    expect(find.text(l10n.strategyAttrMissingConditional), findsOneWidget);
+  });
+
+  test('a platform saved through the API that is not in the list can still be saved', () {
+    final attribute = RolloutStrategyAttribute(
+            id: 'ling', fieldName: 'platform', type: T.STRING, conditional: C.EQUALS, values: ['kwong-os']);
+    expect(EditingRolloutStrategyAttribute.fromRolloutStrategyAttribute(attribute).violations(), isEmpty);
+  });
+}

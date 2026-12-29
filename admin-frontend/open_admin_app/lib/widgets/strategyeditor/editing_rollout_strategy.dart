@@ -29,6 +29,14 @@ class EditingRolloutStrategyAttribute {
   /* A temporary id used only when validating. Saving strips these out as they are not otherwise necessary */
   String id;
 
+  /// the well-known rule this is, null for a custom one. It is what the rule was made or saved as: a custom rule whose
+  /// key has become a well-known name (they may still be typing it) is a custom one until [settleKey].
+  StrategyAttributeWellKnownNames? get wellKnown => _wellKnown;
+  StrategyAttributeWellKnownNames? _wellKnown;
+
+  /// whether it was a custom rule until [settleKey], so its values were typed for that
+  bool _wasCustom = false;
+
   @override
   String toString() {
     return "ersa: field $fieldName, values: $values, type: $type, id: $id, conditional: $conditional";
@@ -39,7 +47,27 @@ class EditingRolloutStrategyAttribute {
       this.fieldName,
       required this.values,
       this.type,
-      required this.id});
+      required this.id})
+      : _wellKnown = wellKnownRule(fieldName);
+
+  /// Makes a custom rule whose key is a well-known name that well-known rule, as its button would have, and answers
+  /// whether it did. Call it once they have finished typing the key.
+  ///
+  /// It gets the rule's type. It keeps its condition if the rule offers it, else they have to choose one. It keeps all
+  /// of its values, as text: they can see any the rule can't have, and [violations] has them removed before it is saved.
+  bool settleKey() {
+    final settled = wellKnownRule(fieldName);
+    if (_wellKnown != null || settled == null) return false;
+
+    _wellKnown = settled;
+    _wasCustom = true;
+    type = wellKnownFieldType(settled);
+    values = values.map((v) => v.toString()).toList();
+    if (!defineMatchers(type, settled).contains(conditional)) {
+      conditional = null;
+    }
+    return true;
+  }
 
   RolloutStrategyAttribute? toRolloutStrategyAttribute() {
     if (conditional == null || fieldName == null || type == null) return null;
@@ -57,7 +85,9 @@ class EditingRolloutStrategyAttribute {
         fieldName: fieldName,
         values: values.toList(),
         type: type,
-        id: id);
+        id: id)
+      .._wellKnown = _wellKnown
+      .._wasCustom = _wasCustom;
   }
 
   List<RolloutStrategyViolation> violations() {
@@ -81,6 +111,12 @@ class EditingRolloutStrategyAttribute {
     if (values.isEmpty) {
       violations.add(RolloutStrategyViolation(
           violation: RolloutStrategyViolationType.attrMissingValue, id: id));
+    }
+    // one saved with such a value through the API is left alone: it does match people sent with it
+    if (_wasCustom && values.any((v) => !wellKnownValueIsListed(_wellKnown, v))) {
+      violations.add(RolloutStrategyViolation(
+          violation: RolloutStrategyViolationType.attrInvalidWellKnownEnum,
+          id: id));
     }
     if (conditionalNeverMatches(type, conditional)) {
       violations.add(RolloutStrategyViolation(

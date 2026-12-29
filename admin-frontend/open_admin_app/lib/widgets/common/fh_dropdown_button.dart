@@ -16,6 +16,7 @@ class FHDropdownButton<T> extends StatelessWidget {
   /// as wide as what it is in, rather than as its longest choice
   final bool isExpanded;
   final bool autofocus;
+  final FocusNode? focusNode;
 
   /// false for one that is in a box already, or in a line of text
   final bool bordered;
@@ -29,6 +30,7 @@ class FHDropdownButton<T> extends StatelessWidget {
     this.disabledHint,
     this.isExpanded = false,
     this.autofocus = false,
+    this.focusNode,
     this.bordered = true,
   });
 
@@ -46,6 +48,7 @@ class FHDropdownButton<T> extends StatelessWidget {
         disabledHint: disabledHint,
         isExpanded: isExpanded,
         autofocus: autofocus,
+        focusNode: focusNode,
         isDense: true,
         style: theme.textTheme.bodyMedium,
         icon: const Icon(Icons.arrow_drop_down),
