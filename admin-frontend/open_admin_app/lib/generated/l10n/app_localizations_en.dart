@@ -6919,6 +6919,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String membersStay(String name, String group) {
+    return '$name stays in $group, as your identity provider puts them there';
+  }
+
+  @override
   String get membersMachine => 'Machine';
 
   @override

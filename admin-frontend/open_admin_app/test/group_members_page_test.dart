@@ -35,6 +35,9 @@ class _Groups implements GroupServiceApi {
   final hold = <String, Completer<void>>{};
   Object? refuses;
 
+  /// who a directory group puts in every group: the server puts them back
+  String? fromDirectory;
+
   Group read(String id) => Group(
       id: id,
       name: const {'g-admin': 'LingOrm Administrators', 'g-uni': 'uni'}[id] ?? 'Omu&Co',
@@ -56,7 +59,7 @@ class _Groups implements GroupServiceApi {
       if (fails != null && invocation.memberName != #getGroup) throw fails;
       final id = args[0] as String;
       await hold[id]?.future;
-      if (invocation.memberName == #deletePersonFromGroup) members[id]!.remove(args[1]);
+      if (invocation.memberName == #deletePersonFromGroup && args[1] != fromDirectory) members[id]!.remove(args[1]);
       if (invocation.memberName == #addPersonsToGroup) {
         members[id]!.addAll(invocation.namedArguments[#personId] as List<String>);
       }
@@ -259,6 +262,23 @@ void main() {
     await look(tester, 'orm');
     await tap(tester, 'group-member-add-orm@kwongpastry.example');
     expect(client.groupServiceApi.members['g-uni'], ['orm']);
+  });
+
+  testWidgets('someone the identity provider puts in the group is said to stay, with nothing to undo', (tester) async {
+    await show(tester);
+    client.groupServiceApi.fromDirectory = 'ling';
+    await tap(tester, 'group-member-remove-ling@kwongpastry.example');
+    expect((client.said.single as Text).data, contains('Lingling Kwong stays in Omu&Co'));
+    expect(_id('group-member-remove-ling@kwongpastry.example'), findsOneWidget);
+  });
+
+  testWidgets('a group that is made after the page is left is not shown', (tester) async {
+    await show(tester);
+    final making = bloc.createGroup('uni');
+    // what leaving the page does, before the server has answered
+    bloc.dispose();
+    await expectLater(making, completes);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('enter adds the only one it can mean, and nobody when there are several', (tester) async {

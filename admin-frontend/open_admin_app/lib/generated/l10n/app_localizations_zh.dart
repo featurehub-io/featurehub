@@ -6544,6 +6544,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String membersStay(String name, String group) {
+    return '$name 仍在 $group 中，因为您的身份提供商将其加入了该用户组';
+  }
+
+  @override
   String get membersMachine => '机器账号';
 
   @override

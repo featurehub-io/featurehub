@@ -6,6 +6,10 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:rxdart/rxdart.dart';
 
+/// What came of removing someone from a group: one who a directory group also puts in it [stays], as the server puts them
+/// back. Adding them again, to undo it, would then keep them in it after the identity provider has taken them out.
+enum Removal { removed, stays, refused }
+
 class GroupBloc implements Bloc {
   String? groupId;
   Group? group;
@@ -96,14 +100,15 @@ class GroupBloc implements Bloc {
     }
   }
 
-  /// Whether they were removed. If not, they have been told why.
-  Future<bool> removeFromGroup(Group group, String personId) async {
+  /// If it is refused, whoever is removing them has been told why.
+  Future<Removal> removeFromGroup(Group group, String personId) async {
     try {
-      _publish(await _groupServiceApi.deletePersonFromGroup(group.id, personId, includeMembersV2: true));
-      return true;
+      final now = await _groupServiceApi.deletePersonFromGroup(group.id, personId, includeMembersV2: true);
+      _publish(now);
+      return now.simpleMembers.any((m) => m.id == personId) ? Removal.stays : Removal.removed;
     } catch (e, s) {
       await mrClient.dialogError(e, s);
-      return false;
+      return Removal.refused;
     }
   }
 
@@ -159,6 +164,8 @@ class GroupBloc implements Bloc {
     final createdGroup = await _groupServiceApi.createGroup(mrClient.currentPid!,
         CreateGroup(name: name, portfolioRoles: portfolioRoles ?? {}));
     await getGroups(focusGroup: createdGroup);
+    // the page may have been left while it was made
+    if (_groupSource.isClosed) return;
     // read as well, as neither the answer to creating it nor the list of groups says who is in it
     unawaited(selectGroup(createdGroup));
   }

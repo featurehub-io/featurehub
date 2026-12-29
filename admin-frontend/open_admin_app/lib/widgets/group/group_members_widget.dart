@@ -102,13 +102,21 @@ class _GroupMembersState extends State<GroupMembersWidget> {
     return changed;
   }
 
+  Future<bool> _leave(Group group, String id, String name, AppLocalizations l10n) async {
+    final client = widget.bloc.mrClient;
+    final removal = await widget.bloc.removeFromGroup(group, id);
+    if (removal == Removal.stays) client.addSnackbar(Text(l10n.membersStay(name, group.name)));
+    return removal == Removal.removed;
+  }
+
   Future<void> _add(Person person) async {
+    final l10n = AppLocalizations.of(context)!;
     final group = widget.group;
     final id = person.id!.id;
     final name = person.name ?? person.email ?? '';
     final typed = _find.text;
-    final added = await _change(id, () => widget.bloc.addToGroup(group, id), AppLocalizations.of(context)!.membersAdded(name, group.name),
-        () => widget.bloc.removeFromGroup(group, id));
+    final added = await _change(id, () => widget.bloc.addToGroup(group, id), l10n.membersAdded(name, group.name),
+        () => _leave(group, id, name, l10n));
     // someone else may have been typed meanwhile, and one who wasn't added is still wanted
     if (!added || !mounted || group.id != widget.group.id || _find.text != typed) return;
     // ready for the next one
@@ -119,10 +127,11 @@ class _GroupMembersState extends State<GroupMembersWidget> {
 
   void _remove(AnemicPerson member) {
     final group = widget.group;
+    final l10n = AppLocalizations.of(context)!;
     _change(
         member.id,
-        () => widget.bloc.removeFromGroup(group, member.id),
-        AppLocalizations.of(context)!.membersRemoved(member.name, group.name),
+        () => _leave(group, member.id, member.name, l10n),
+        l10n.membersRemoved(member.name, group.name),
         () => widget.bloc.addToGroup(group, member.id));
   }
 

@@ -10807,6 +10807,12 @@ abstract class AppLocalizations {
   /// **'{name} removed from {group}'**
   String membersRemoved(String name, String group);
 
+  /// After trying to remove someone from a group that a directory group also puts them in
+  ///
+  /// In en, this message translates to:
+  /// **'{name} stays in {group}, as your identity provider puts them there'**
+  String membersStay(String name, String group);
+
   /// Marks a group member that is an admin service account, not a person
   ///
   /// In en, this message translates to:

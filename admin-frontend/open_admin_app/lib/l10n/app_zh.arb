@@ -1856,6 +1856,7 @@
   "membersRemoveNamed": "移除 {name}",
   "membersAdded": "已将 {name} 添加到 {group}",
   "membersRemoved": "已将 {name} 从 {group} 移除",
+  "membersStay": "{name} 仍在 {group} 中，因为您的身份提供商将其加入了该用户组",
   "membersMachine": "机器账号",
   "membersNoOneElse": "没有其他人与“{query}”匹配。需要先在“用户”中创建该人员，才能添加。",
   "membersNoneMatch": "此用户组中没有人与“{query}”匹配。",
