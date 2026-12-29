@@ -4506,6 +4506,8 @@
   "@membersAdded": {"description": "After adding someone to a group", "placeholders": {"name": {"type": "String"}, "group": {"type": "String"}}},
   "membersRemoved": "{name} removed from {group}",
   "@membersRemoved": {"description": "After removing someone from a group", "placeholders": {"name": {"type": "String"}, "group": {"type": "String"}}},
+  "membersStay": "{name} stays in {group}, as your identity provider puts them there",
+  "@membersStay": {"description": "After trying to remove someone from a group that a directory group also puts them in", "placeholders": {"name": {"type": "String"}, "group": {"type": "String"}}},
   "membersMachine": "Machine",
   "@membersMachine": {"description": "Marks a group member that is an admin service account, not a person"},
   "membersNoOneElse": "No one else matches \"{query}\". A person has to be created in Users before they can be added.",
