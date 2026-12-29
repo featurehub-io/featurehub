@@ -1001,6 +1001,31 @@ void main() {
       expect(bloc.deleted, ['env-isaan']);
     });
 
+    testWidgets('a click on Delete as soon as the page has scrolled to it is not lost', (tester) async {
+      // too short for the panel, so the page scrolls to the question
+      await pumpPage(tester, size: const Size(1600, 500));
+      await _tap(tester, _id('environment-open-isaan'));
+      await tester.ensureVisible(_id('environment-delete'));
+      await tester.pumpAndSettle();
+      final scroll = tester.state<ScrollableState>(
+          find.ancestor(of: _id('environment-delete'), matching: find.byType(Scrollable)).first);
+      // so the question, which is above Delete, is off the top
+      scroll.position.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pump();
+      final before = scroll.position.pixels;
+
+      await tester.tap(_id('environment-delete'));
+      await tester.pump();
+      for (var frames = 0; frames < 30; frames++) {
+        await tester.pump(const Duration(milliseconds: 10));
+        if (tester.getCenter(_id('confirm-delete')).dy case > 0 && < 500) break;
+      }
+      expect(scroll.position.pixels, isNot(before), reason: 'the page had to scroll');
+      await tester.tap(_id('confirm-delete'), warnIfMissed: false);
+      await _settle(tester);
+      expect(bloc.deleted, ['env-isaan']);
+    });
+
     testWidgets('an environment that could not be deleted stays open, and it says so', (tester) async {
       bloc.deletes = false;
       await pumpPage(tester);

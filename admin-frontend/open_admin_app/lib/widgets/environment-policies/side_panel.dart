@@ -33,18 +33,20 @@ class ListAndPanel extends StatelessWidget {
       );
 }
 
-/// Scrolls to the panel with this key once it is drawn, if its top isn't on the screen.
+/// Scrolls to the panel with this key once it is drawn, if its top isn't on the screen. At once, not animated: while a
+/// page is animated, a click on it does nothing.
 void showPanel(GlobalKey panel) => WidgetsBinding.instance.addPostFrameCallback((_) {
       final context = panel.currentContext;
       if (context == null) return;
       final box = context.findRenderObject() as RenderBox;
       final top = box.localToGlobal(Offset.zero).dy;
       if (top < 0 || top > MediaQuery.sizeOf(context).height * 0.7) {
-        Scrollable.ensureVisible(context, duration: const Duration(milliseconds: 200));
+        Scrollable.ensureVisible(context);
       }
     });
 
-/// Scrolls just far enough to show all of [child] when it first appears.
+/// Scrolls just far enough to show all of [child] when it first appears. At once, as [showPanel] does, so a click on it
+/// isn't lost.
 class ScrolledTo extends StatefulWidget {
   final Widget child;
 
@@ -60,8 +62,7 @@ class _ScrolledToState extends State<ScrolledTo> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || Scrollable.maybeOf(context) == null) return;
-      Scrollable.ensureVisible(context,
-          duration: const Duration(milliseconds: 200), alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+      Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
     });
   }
 
