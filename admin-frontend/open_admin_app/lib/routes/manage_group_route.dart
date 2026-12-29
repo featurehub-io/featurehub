@@ -104,7 +104,11 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
                             child: Align(alignment: Alignment.centerLeft, child: create)),
                       if (groups.isEmpty) Text(l10n.noGroupsFound),
                       for (final g in groups)
-                        _GroupTile(group: g, picked: g.id == group?.id, onPicked: () => bloc!.selectGroup(g)),
+                        _GroupTile(
+                            group: g,
+                            members: bloc!.memberCount(g),
+                            picked: g.id == group?.id,
+                            onPicked: () => bloc!.selectGroup(g)),
                     ],
                   ),
                 ),
@@ -226,10 +230,13 @@ class ManageGroupRouteState extends State<ManageGroupRoute> {
 /// A group in the list. The one that is picked rounds out.
 class _GroupTile extends StatelessWidget {
   final Group group;
+
+  /// how many there are, or null if that isn't known
+  final int? members;
   final bool picked;
   final VoidCallback onPicked;
 
-  const _GroupTile({required this.group, required this.picked, required this.onPicked});
+  const _GroupTile({required this.group, required this.members, required this.picked, required this.onPicked});
 
   @override
   Widget build(BuildContext context) {
@@ -240,11 +247,10 @@ class _GroupTile extends StatelessWidget {
     final radius = picked ? FHRadius.extraLarge : FHRadius.small;
     final foreground = picked ? scheme.onSecondaryContainer : scheme.onSurface;
     final role = group.portfolioRoles?.firstOrNull;
-    final about = group.admin == true
-        ? l10n.membersAdministrators
-        : role == null
-            ? null
-            : portfolioRoleName(l10n, role);
+    final about = [
+      if (members != null) l10n.membersCount(members!),
+      if (group.admin == true) l10n.membersAdministrators else if (role != null) portfolioRoleName(l10n, role),
+    ];
     return FHTestId('group-select-${group.name}',
         child: Semantics(
           button: true,
@@ -269,8 +275,8 @@ class _GroupTile extends StatelessWidget {
                             style: theme.textTheme.titleSmall?.copyWith(color: foreground),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis),
-                        if (about != null)
-                          Text(about, style: theme.textTheme.bodySmall?.copyWith(color: foreground)),
+                        if (about.isNotEmpty)
+                          Text(about.join(' · '), style: theme.textTheme.bodySmall?.copyWith(color: foreground)),
                       ]),
                     ),
                   ]),

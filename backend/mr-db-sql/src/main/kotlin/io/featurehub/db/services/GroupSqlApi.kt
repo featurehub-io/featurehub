@@ -1073,9 +1073,24 @@ open class GroupSqlApi @Inject constructor(
       gFinder = gFinder.whenArchived.isNull
     }
 
-    return gFinder.findList()
+    val groups = gFinder.findList()
       .map { g: DbGroup? -> convertUtils.toGroup(g, opts)!! }
+
+    if (opts.contains(FillOpts.CountMembers) && groups.isNotEmpty()) {
+      val counts = memberCounts(portfolioId)
+      groups.forEach { it.memberCount = counts[it.id] ?: 0 }
+    }
+
+    return groups
   }
+
+  /** How many active members each group of the portfolio has. Those with none are not in it. */
+  private fun memberCounts(portfolioId: UUID): Map<UUID, Int> =
+    QGroupMembersAgg()
+      .select(QGroupMembersAgg.Alias.groupId, QGroupMembersAgg.Alias.counter)
+      .groupId.isIn(QDbGroup().select(QDbGroup.Alias.id).owningPortfolio.id.eq(portfolioId).query())
+      .person.whenArchived.isNull
+      .findList().associate { it.groupId to it.counter }
 
   override fun updateAdminGroupForPortfolio(portfolioId: UUID, name: String) {
     QDbGroup()

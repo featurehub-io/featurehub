@@ -88,8 +88,8 @@ class _People implements PersonServiceApi {
 
 class _Valley implements StreamValley {
   final groups = BehaviorSubject<List<Group>>.seeded([
-    Group(id: 'g-omu', name: 'Omu&Co', version: 1, portfolioId: 'p-omu'),
-    Group(id: 'g-admin', name: 'LingOrm Administrators', version: 1, admin: true, portfolioId: 'p-omu'),
+    Group(id: 'g-omu', name: 'Omu&Co', version: 1, portfolioId: 'p-omu', memberCount: 2),
+    Group(id: 'g-admin', name: 'LingOrm Administrators', version: 1, admin: true, portfolioId: 'p-omu', memberCount: 9),
   ]);
 
   @override
@@ -173,9 +173,30 @@ void main() {
 
   String message() => (client.said.last as FHUndoMessage).message;
 
+  testWidgets('the list says how many are in each group, and keeps up with changes made here', (tester) async {
+    await show(tester);
+    Finder inTile(String group, String words) => find.descendant(of: _id('group-select-$group'), matching: find.text(words));
+    expect(inTile('Omu&Co', '2 members'), findsOneWidget);
+    // not read yet, so it is as many as the list came with
+    expect(inTile('LingOrm Administrators', '9 members · Portfolio administrators'), findsOneWidget);
+
+    await tap(tester, 'group-member-remove-ling@kwongpastry.example');
+    expect(inTile('Omu&Co', '1 member'), findsOneWidget);
+    await tap(tester, 'group-select-LingOrm Administrators');
+    expect(inTile('LingOrm Administrators', '2 members · Portfolio administrators'), findsOneWidget);
+    expect(inTile('Omu&Co', '1 member'), findsOneWidget, reason: 'it stays right once another is picked');
+
+    // the list is read again
+    client.streamValley.groups.add([
+      for (final g in client.streamValley.groups.value) g.copyWith(memberCount: 5)
+    ]);
+    await tester.pumpAndSettle();
+    expect(inTile('Omu&Co', '5 members'), findsOneWidget);
+  });
+
   testWidgets('shows who is in the group, telling machines from people', (tester) async {
     await show(tester);
-    expect(find.text('2 members'), findsOneWidget);
+    expect(find.text('2 members'), findsNWidgets(2), reason: 'over the group and in the list');
     expect(find.text('ling@kwongpastry.example'), findsOneWidget);
     expect(find.text('Machine'), findsOneWidget);
   });
@@ -187,7 +208,7 @@ void main() {
       await tap(tester, 'group-member-remove-ling@kwongpastry.example');
       expect(client.groupServiceApi.members['g-omu'], ['juad']);
       expect(find.text('Lingling Kwong'), findsNothing);
-      expect(find.text('1 member'), findsOneWidget);
+      expect(find.text('1 member'), findsNWidgets(2), reason: 'over the group and in the list');
       expect(message(), 'Lingling Kwong removed from Omu&Co');
 
       (client.said.last as FHUndoMessage).onPressed();
@@ -228,7 +249,7 @@ void main() {
     expect(client.groupServiceApi.members['g-omu'], ['ling', 'juad', 'orm']);
     expect(message(), 'Orm Kornaphat added to Omu&Co');
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty, reason: 'ready for the next');
-    expect(find.text('3 members'), findsOneWidget);
+    expect(find.text('3 members'), findsNWidgets(2), reason: 'over the group and in the list');
   });
 
   testWidgets('what is typed while someone is being added is kept, and so is the name of one who was refused',

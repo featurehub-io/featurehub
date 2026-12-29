@@ -23,12 +23,15 @@ import io.featurehub.mr.model.EnvironmentGroupRole
 import io.featurehub.mr.model.Group
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
+import io.featurehub.mr.model.PersonType
 import io.featurehub.mr.model.Portfolio
 import io.featurehub.mr.model.PortfolioGroupRoleType
 import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.SortOrder
 import io.featurehub.mr.model.UpdateGroup
 import spock.lang.Shared
+
+import java.time.LocalDateTime
 
 class GroupSpec extends BaseSpec {
   @Shared PortfolioSqlApi portfolioApi
@@ -425,6 +428,41 @@ class GroupSpec extends BaseSpec {
       groupsP2Just3.size() == 1
       groupsP2*.name == ['group 3', 'group 2', 'group 1']
       groupsP2Just3*.name == ['group 3']
+  }
+
+  def "groups come with how many active members they have, when it is asked for"() {
+    given: "two portfolios, with a group that has nobody in it, and one of two people and a service account"
+      def bakery = portfolioApi.createPortfolio(new CreatePortfolio().name("kwong pastry counts").description("x"), Opts.empty(), superuser)
+      def other = portfolioApi.createPortfolio(new CreatePortfolio().name("omu&co counts").description("x"), Opts.empty(), superuser)
+      def bakers = groupSqlApi.createGroup(bakery.id, new CreateGroup().name("bakers"), superPerson)
+      groupSqlApi.createGroup(bakery.id, new CreateGroup().name("nobody yet"), superPerson)
+      def elsewhere = groupSqlApi.createGroup(other.id, new CreateGroup().name("bakers"), superPerson)
+      def ling = member("ling-counts"), orm = member("orm-counts"), juad = member("juad-counts", PersonType.SERVICEACCOUNT)
+      groupSqlApi.addPersonsToGroup(bakers.id, [ling.id, orm.id, juad.id], superuser, Opts.empty())
+      groupSqlApi.addPersonsToGroup(elsewhere.id, [ling.id], superuser, Opts.empty())
+      def counts = { UUID id, String filter = null ->
+        groupSqlApi.findGroups(id, filter, SortOrder.ASC, Opts.opts(FillOpts.CountMembers))
+          .findAll { !it.admin }.collectEntries { [it.name, it.memberCount] }
+      }
+    expect:
+      counts(bakery.id) == ['bakers': 3, 'nobody yet': 0]
+      counts(bakery.id, 'baker') == ['bakers': 3]
+      counts(other.id) == ['bakers': 1]
+      groupSqlApi.findGroups(bakery.id, null, SortOrder.ASC, Opts.empty())*.memberCount.every { it == null }
+    and: "it is as many as the group has when it is read on its own"
+      groupSqlApi.getGroup(bakers.id, Opts.opts(FillOpts.MembersV2), superPerson).simpleMembers.size() == 3
+    when: "one is deactivated but still in the group"
+      orm.whenArchived = LocalDateTime.now()
+      database.save(orm)
+    then:
+      counts(bakery.id) == ['bakers': 2, 'nobody yet': 0]
+      groupSqlApi.getGroup(bakers.id, Opts.opts(FillOpts.MembersV2), superPerson).simpleMembers.size() == 2
+  }
+
+  private DbPerson member(String name, PersonType type = PersonType.PERSON) {
+    def person = new DbPerson.Builder().email("${name}@kwongpastry.example").name(name).personType(type).build()
+    database.save(person)
+    return person
   }
 
   def "I create four groups of which two are admin and add a person to one admin and one non admin group and they should have 1 admin group"() {
