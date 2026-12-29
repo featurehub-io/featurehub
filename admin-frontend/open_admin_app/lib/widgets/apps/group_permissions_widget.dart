@@ -438,6 +438,8 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                       )),
                       FHTestId('group-permissions-update', child: FHFlatButton(
                           onPressed: () async {
+                            final saving = currentGroup;
+                            final savingAppId = applicationId;
                             final newList = <EnvironmentGroupRole>[];
                             newEnvironmentRoles.forEach((key, value) {
                               newList.add(value);
@@ -477,12 +479,20 @@ class _GroupPermissionDetailState extends State<_GroupPermissionDetailWidget> {
                                 .then((group) {
                               // refused, and the bloc has said so: keep what was chosen
                               if (group == null) return;
-                              currentGroup = group;
-                              originalAppFeatureRole = _discoverAdminRoleType(
-                                  currentGroup!, widget.bloc.applicationId!);
-                              originalAppStrategyRole =
-                                  _discoverAppStrategyRoleType(currentGroup!,
-                                      widget.bloc.applicationId!);
+                              if (identical(currentGroup, saving)) {
+                                currentGroup = group;
+                                originalAppFeatureRole = _discoverAdminRoleType(
+                                    group, savingAppId!);
+                                originalAppStrategyRole =
+                                    _discoverAppStrategyRoleType(
+                                        group, savingAppId);
+                              } else if (mounted &&
+                                  currentGroup?.id == group.id &&
+                                  applicationId == savingAppId) {
+                                // chosen again since, and perhaps read before
+                                // this was saved: show what was saved
+                                setState(() => currentGroup = null);
+                              }
                               if (context.mounted) {
                                 widget.bloc.mrClient.addSnackbar(Text(
                                     AppLocalizations.of(context)!.groupUpdated(

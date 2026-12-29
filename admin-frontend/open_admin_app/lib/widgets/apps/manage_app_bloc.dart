@@ -255,21 +255,27 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
         applicationId == null) {
       _groupWithRolesPS.add(null);
     } else {
+      final appId = applicationId!;
       try {
         final group = await _groupServiceApi.getGroup(groupId,
-            includeGroupRoles: true, byApplicationId: applicationId);
+            includeGroupRoles: true, byApplicationId: appId);
 
         // the downstream needs to know which application this group is paired with
         // so it knows when to refresh its internal state
-        if (!_groupWithRolesPS.isClosed) {
-          _groupWithRolesPS.add(ApplicationGroupRoles(group, applicationId!));
+        if (_isShownGroup(groupId, appId)) {
+          _groupWithRolesPS.add(ApplicationGroupRoles(group, appId));
         }
       } catch (e) {
         // print("this group has failed");
-        _groupWithRolesPS.add(null);
+        if (_isShownGroup(groupId, appId)) _groupWithRolesPS.add(null);
       }
     }
   }
+
+  /// Whether the group is still the one chosen, in the same application: another may have been chosen while the server
+  /// was answering, and its permissions must not be replaced by this one's.
+  bool _isShownGroup(String groupId, String appId) =>
+      !_groupWithRolesPS.isClosed && groupId == _selectedGroupId && appId == applicationId;
 
   void resetGroup(Group group) {
     _getGroupRoles(group.id);
@@ -292,17 +298,19 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
   }
 
   Future<Group?> updateGroupWithEnvironmentRoles(String? gid, Group group) async {
+    final appId = applicationId!;
     try {
       final updatedGroup = await _groupServiceApi
           .updateGroupOnPortfolioV2(portfolio!.id, UpdateGroup(id: group.id, version: group.version,
           applicationRoles: group.applicationRoles, environmentRoles: group.environmentRoles),
           includeGroupRoles: true,
-          applicationId: applicationId,
+          applicationId: appId,
           updateApplicationGroupRoles: true,
           updateEnvironmentGroupRoles: true);
 
-      _groupWithRolesPS
-          .add(ApplicationGroupRoles(updatedGroup, applicationId!));
+      if (_isShownGroup(updatedGroup.id, appId)) {
+        _groupWithRolesPS.add(ApplicationGroupRoles(updatedGroup, appId));
+      }
 
       // we need to do this to ensure the list of environments has the right set of ACLs
       if (_mrClient.rocketOpened) {
@@ -319,6 +327,7 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
 
   Future<ServiceAccount?> updateServiceAccountPermissions(
       String sid, ServiceAccount serviceAccount, String? appId) async {
+    final shownAppId = applicationId;
     try {
       final updatedServiceAccount =
           await _serviceAccountServiceApi.updateServiceAccountOnPortfolio(
@@ -328,7 +337,12 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
         appId: appId
       );
 
-      _serviceAccountPS.add(updatedServiceAccount);
+      // another, or another application, may have been chosen while this was saved
+      if (!_serviceAccountPS.isClosed &&
+          updatedServiceAccount.id == currentServiceAccountId &&
+          shownAppId == applicationId) {
+        _serviceAccountPS.add(updatedServiceAccount);
+      }
 
       unawaited(
           _mrClient.streamValley.getEnvironmentServiceAccountPermissions());

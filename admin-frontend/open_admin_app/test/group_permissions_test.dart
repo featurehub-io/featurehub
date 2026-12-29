@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:bloc_provider/bloc_provider.dart';
@@ -21,14 +22,20 @@ import 'package:rxdart/rxdart.dart';
 const _pastry = 'app-kwong-pastry';
 const _isaan = 'env-isaan';
 const _fwend = 'g-fwend';
+const _uni = 'g-uni';
 
-/// The server, with one group and one service account. It keeps their roles as they are sent, and answers with what it
-/// kept.
+/// The server, with a group and a service account, and another of each when [other] and [otherAccount] are set. It keeps
+/// their roles as they are sent, and answers with what it kept.
 class _Server extends ApiClient {
   Group group = Group(id: _fwend, name: 'Fwend', version: 1, portfolioId: 'p-omu');
+  Group? other;
   bool refuse = false;
 
   ServiceAccount account = ServiceAccount(id: 'sa-chago', name: 'Chago', version: 1, permissions: []);
+  ServiceAccount? otherAccount;
+
+  /// what a request waits for before it is answered, by its method and the end of its path
+  final holds = <String, Completer<void>>{};
 
   set groupRoles(List<RoleType> roles) =>
       group.environmentRoles = [EnvironmentGroupRole(environmentId: _isaan, groupId: _fwend, roles: roles)];
@@ -44,28 +51,42 @@ class _Server extends ApiClient {
   @override
   Future<ApiResponse> invokeAPI(String path, Iterable<QueryParam> queryParams, Object? body, List<String> authNames,
       Options options) async {
+    for (final MapEntry(:key, :value) in holds.entries.toList()) {
+      if ('${options.method} $path'.endsWith(key)) await value.future;
+    }
     final Object json;
     if (path.contains('/application/')) {
       json = Application(id: _pastry, name: 'kwong pastry', description: 'char-siu', portfolioId: 'p-omu', version: 1,
           environments: [Environment(id: _isaan, name: 'isaan', applicationId: _pastry, version: 1)]);
     } else if (path.endsWith('/portfolio/p-omu/service-account')) {
       if (options.method == 'PUT') {
-        account = ServiceAccount.fromJson(jsonDecode(jsonEncode(body)));
-        json = account;
+        final sent = ServiceAccount.fromJson(jsonDecode(jsonEncode(body)));
+        if (sent.id == otherAccount?.id) {
+          otherAccount = sent;
+        } else {
+          account = sent;
+        }
+        json = sent;
       } else {
-        json = [account];
+        json = [account, ?otherAccount];
       }
     } else if (path.contains('/service-account/')) {
-      json = account;
+      json = path.endsWith('/${otherAccount?.id}') ? otherAccount! : account;
     } else if (path.endsWith('/v2/group')) {
       if (refuse) return ApiResponse(403, {}, Stream.value(utf8.encode('{}')));
       final sent = UpdateGroup.fromJson(jsonDecode(jsonEncode(body)));
-      expect(sent.version, group.version);
-      group = Group(id: _fwend, name: 'Fwend', version: group.version + 1, portfolioId: 'p-omu',
+      final was = sent.id == _uni ? other! : group;
+      expect(sent.version, was.version);
+      final saved = Group(id: was.id, name: was.name, version: was.version + 1, portfolioId: 'p-omu',
           applicationRoles: sent.applicationRoles, environmentRoles: sent.environmentRoles);
-      json = group;
+      if (sent.id == _uni) {
+        other = saved;
+      } else {
+        group = saved;
+      }
+      json = saved;
     } else if (path.contains('/group/')) {
-      json = group;
+      json = path.endsWith('/$_uni') ? other! : group;
     } else {
       json = [];
     }
@@ -75,6 +96,15 @@ class _Server extends ApiClient {
 
 class _Valley implements StreamValley {
   final groups = BehaviorSubject<List<Group>>();
+
+  /// what reading the environments again waits for
+  Completer<void>? environments;
+
+  @override
+  Future<List<Environment>> getCurrentApplicationEnvironments() async {
+    await environments?.future;
+    return [];
+  }
 
   @override
   Stream<List<Group>> get currentPortfolioGroupsStream => groups.stream;
@@ -116,7 +146,7 @@ class _Client implements ManagementRepositoryClientBloc {
   @override
   bool get userIsCurrentPortfolioAdmin => true;
   @override
-  bool get rocketOpened => false;
+  bool rocketOpened = false;
   @override
   bool isPortfolioOrSuperAdminForCurrentPid() => true;
   @override
@@ -243,6 +273,135 @@ void main() {
       expect(client.said, hasLength(1));
       expect(client.apiClient.appRoles, {ApplicationRoleType.FEATURE_CREATE, ApplicationRoleType.APP_STRATEGY_CREATE});
       expect(client.apiClient.environmentRoles, {RoleType.READ});
+    });
+  });
+
+  group('choosing another while an update is still being saved', () {
+    bool ticked(WidgetTester tester, String id) =>
+        tester.widget<Checkbox>(find.descendant(of: _id(id), matching: find.byType(Checkbox))).value!;
+
+    Future<void> press(WidgetTester tester, String id) async {
+      await tester.tap(_id(id));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pick(WidgetTester tester, String dropdown, String name) async {
+      await press(tester, dropdown);
+      await tester.tap(find.text(name).last);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> show(WidgetTester tester, Widget page) async {
+      client.streamValley.groups.add([client.apiClient.group, ?client.apiClient.other]);
+      final bloc = ManageAppBloc(client);
+      await tester.runAsync(pumpEventQueue);
+      await _show(
+          tester,
+          BlocProvider<ManagementRepositoryClientBloc>.fromBloc(
+              bloc: client, child: BlocProvider<ManageAppBloc>(creator: (_, _) => bloc, child: page)));
+    }
+
+    group('group', () {
+      const selector = 'group-permissions-group';
+      const update = 'group-permissions-update';
+      const read = 'group-permission-isaan-READ';
+      const lock = 'group-permission-isaan-LOCK';
+      const strategies = 'group-permissions-strategy-role';
+
+      setUp(() => client.apiClient.other = Group(id: _uni, name: 'Uni', version: 7, portfolioId: 'p-omu'));
+
+      Set<RoleType> uniRoles() => {for (final r in client.apiClient.other!.environmentRoles) ...r.roles};
+      Set<ApplicationRoleType> uniAppRoles() =>
+          {for (final r in client.apiClient.other!.applicationRoles) ...r.roles};
+
+      Completer<void> slowSave() => client.apiClient.holds['PUT /mr-api/portfolio/p-omu/v2/group'] = Completer();
+      Completer<void> slowEnvironments() {
+        client.rocketOpened = true;
+        return client.streamValley.environments = Completer();
+      }
+
+      for (final (what, slow) in [
+        ('the update', slowSave),
+        ('reading the environments after it', slowEnvironments),
+      ]) {
+        testWidgets('shows and saves the one chosen, when $what is slow', (tester) async {
+          await show(tester, const GroupPermissionsWidget());
+          await press(tester, read);
+          await pick(tester, strategies, 'Create app strategy');
+          final held = slow();
+          await press(tester, update);
+          await pick(tester, selector, 'Uni');
+
+          held.complete();
+          client.apiClient.holds.clear();
+          await tester.pumpAndSettle();
+          expect(client.said, ["Group 'Fwend' updated!"]);
+          expect(ticked(tester, read), isFalse, reason: 'Uni may not read');
+          expect(find.text('No app strategy permissions'), findsOneWidget);
+
+          await press(tester, lock);
+          await press(tester, update);
+          expect(client.said.last, "Group 'Uni' updated!");
+          expect(uniRoles(), {RoleType.LOCK});
+          expect(uniAppRoles(), isEmpty);
+          expect(client.apiClient.environmentRoles, {RoleType.READ});
+          expect(client.apiClient.appRoles, {ApplicationRoleType.APP_STRATEGY_CREATE});
+        });
+      }
+
+      testWidgets('shows what was saved, when it is chosen again before the update is done', (tester) async {
+        await show(tester, const GroupPermissionsWidget());
+        await press(tester, read);
+        final held = slowSave();
+        await press(tester, update);
+        await pick(tester, selector, 'Uni');
+        await pick(tester, selector, 'Fwend');
+        expect(ticked(tester, read), isFalse, reason: 'not saved yet');
+
+        held.complete();
+        client.apiClient.holds.clear();
+        await tester.pumpAndSettle();
+        expect(ticked(tester, read), isTrue);
+
+        await press(tester, lock);
+        await press(tester, update);
+        expect(client.apiClient.environmentRoles, {RoleType.READ, RoleType.LOCK});
+      });
+
+      testWidgets('shows the one chosen last, when one chosen before it is read later', (tester) async {
+        client.apiClient.groupRoles = [RoleType.READ];
+        await show(tester, const GroupPermissionsWidget());
+        final held = client.apiClient.holds['/group/$_uni'] = Completer();
+        await pick(tester, selector, 'Uni');
+        await pick(tester, selector, 'Fwend');
+
+        held.complete();
+        await tester.pumpAndSettle();
+        expect(ticked(tester, read), isTrue);
+        await press(tester, update);
+        expect(client.said, ["Group 'Fwend' updated!"]);
+      });
+    });
+
+    testWidgets('service account shows and saves the one chosen', (tester) async {
+      client.apiClient.otherAccount = ServiceAccount(id: 'sa-tofu', name: 'Tofu', version: 1, permissions: []);
+      await show(tester, const ServiceAccountPermissionsWidget());
+      await press(tester, 'sa-permission-isaan-READ');
+      final held = client.apiClient.holds['PUT /mr-api/portfolio/p-omu/service-account'] = Completer();
+      await press(tester, 'sa-permissions-update');
+      await pick(tester, 'sa-permissions-service-account', 'Tofu');
+
+      held.complete();
+      client.apiClient.holds.clear();
+      await tester.pumpAndSettle();
+      expect(client.said, ["Service account 'Chago' updated!"]);
+      expect(ticked(tester, 'sa-permission-isaan-READ'), isFalse, reason: 'Tofu may not read');
+
+      await press(tester, 'sa-permission-isaan-LOCK');
+      await press(tester, 'sa-permissions-update');
+      expect(client.said.last, "Service account 'Tofu' updated!");
+      expect(client.apiClient.otherAccount!.permissions.single.permissions, [RoleType.LOCK]);
+      expect(client.apiClient.accountRoles, [RoleType.READ]);
     });
   });
 
