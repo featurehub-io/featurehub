@@ -81,6 +81,25 @@ class GroupResourceSpec extends Specification {
       1 * groupApi.findGroups(groupId, "turn", SortOrder.DESC, Opts.opts(FillOpts.People)) >> []
   }
 
+  def "members are only counted when that is asked for, and only for those who manage them"() {
+    when:
+      gr.findGroups(portfolioId, new GroupServiceDelegate.FindGroupsHolder(countMembers: asked), sc)
+    then:
+      1 * portfolioAuthUtils.portfolioUserManager(sc, portfolioId)
+      1 * groupApi.findGroups(portfolioId, null, null, { Opts o -> o.contains(FillOpts.CountMembers) == counted }) >> []
+    when: "they don't manage the portfolio's groups"
+      gr.findGroups(portfolioId, new GroupServiceDelegate.FindGroupsHolder(countMembers: asked), sc)
+    then:
+      1 * portfolioAuthUtils.portfolioUserManager(sc, portfolioId) >> { throw new ForbiddenException() }
+      0 * groupApi.findGroups(*_)
+      thrown(ForbiddenException)
+    where:
+      asked || counted
+      true  || true
+      false || false
+      null  || false
+  }
+
 
   def "if you are not a portfolio admin, you cannot create a group"() {
     given: "i am not a portfolio admin"

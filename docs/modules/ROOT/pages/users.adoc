@@ -50,7 +50,7 @@ make them administrators for this portfolio, and they automatically get all feat
 
 Once you create a group, you can add users in your organization to it.
 
-On the *Groups* page, pick the group, then type part of a name or an email address. The page shows the members that match,
+The *Groups* page lists the portfolio's groups, with how many members each has. Pick the group, then type part of a name or an email address. The page shows the members that match,
 and the people you can add. Adding or removing someone happens at once, and you can undo it from the message that appears.
 
 You can also add Admin Service Accounts to the user groups for programmatic control via link:admin-development-kit{outfilesuffix}[Admin SDK API]

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { MrApi, uniqueSuffix } from './support/mr';
-import { idle, menuOption, selectPortfolio, signIn, typeInto } from './support/admin';
+import { escapeRegExp, idle, menuOption, selectPortfolio, signIn, typeInto } from './support/admin';
 
 /**
  * Adding people to a group: several can be added one after the other, without going back to the field between them.
@@ -48,5 +48,12 @@ for (const how of ['clicking', 'pressing Enter'] as const) {
 
     await expect.poll(async () => (await mr.groupMemberEmails(group.id)).sort())
       .toEqual(people.map((p) => p.email).sort());
+
+    // the list keeps up, and says the same when it is read again
+    const inList = page.getByTestId(`group-select-${group.name}`);
+    const twoMembers = new RegExp(`${escapeRegExp(group.name)}\\s+2 members`);
+    await expect(inList).toHaveAccessibleName(twoMembers);
+    await page.reload();
+    await expect(inList).toHaveAccessibleName(twoMembers);
   });
 }

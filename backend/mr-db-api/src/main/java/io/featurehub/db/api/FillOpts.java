@@ -11,6 +11,7 @@ public enum FillOpts {
   PortfolioIds,
   Members,
   MembersV2, // also whether a person is a superuser
+  CountMembers, // how many members, without including them
   Groups,
   Acls,
   Features,

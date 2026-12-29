@@ -198,7 +198,7 @@ class GroupResource @Inject constructor(
       id, holder.filter, holder.order, Opts().add(
         FillOpts.People,
         holder.includePeople
-      )
+      ).add(FillOpts.CountMembers, holder.countMembers)
     )
   }
 

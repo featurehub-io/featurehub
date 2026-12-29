@@ -25,6 +25,8 @@ class GroupBloc implements Bloc {
   GroupBloc(this.groupId, this.mrClient) {
     _groupListener =
         mrClient.streamValley.currentPortfolioGroupsStream.listen((groups) {
+      // the list has them all as they are now
+      _counts.clear();
       final ourGroup = groups.firstWhereOrNull((g) => g.id == groupId);
       if (ourGroup == null) {
         if (groups.isNotEmpty) {
@@ -61,11 +63,18 @@ class GroupBloc implements Bloc {
   /// Whether the members of [group] have been read. The portfolio's list of groups comes without them.
   bool hasMembers(Group group) => identical(group, _read);
 
+  /// how many are in each group that has been read or changed since the list of them was
+  final _counts = <String, int>{};
+
+  /// How many members [group] has, or null if that isn't known.
+  int? memberCount(Group group) => _counts[group.id] ?? group.memberCount;
+
   /// [read], which came with its members, is how that group is now
   void _publish(Group read) {
     // another group may have been picked while this one was read or changed
     if (_groupSource.isClosed || read.id != groupId) return;
     group = _read = read;
+    _counts[read.id] = read.simpleMembers.length;
     _groupSource.add(read);
   }
 

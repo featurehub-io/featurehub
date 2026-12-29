@@ -497,10 +497,9 @@ class StreamValley {
       _lastPortfolioIdGroupChecked = currentPortfolioId;
       // print("current portfolio id is $currentPortfolioId");
       if (currentPortfolioId != null) {
-        await portfolioServiceApi
-            .getPortfolio(currentPortfolioId!, includeGroups: true)
-            .then((portfolio) =>
-                _currentPortfolioGroupsSource.add(portfolio.groups))
+        await mrClient.groupServiceApi
+            .findGroups(currentPortfolioId!, order: SortOrder.ASC, countMembers: true)
+            .then(_currentPortfolioGroupsSource.add)
             .catchError((e, s) {
           mrClient.dialogError(e, s);
         });

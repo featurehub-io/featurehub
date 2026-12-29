@@ -110,6 +110,11 @@ paths:
       description: "Gets a list of groups."
       operationId: findGroups
       parameters:
+        - name: countMembers
+          in: query
+          description: "Include how many members each group has, as memberCount"
+          schema:
+            type: boolean
         - name: order
           in: query
           description: "how to order the results"
@@ -338,6 +343,11 @@ components:
               items:
                 type: string
                 format: uuid
+            memberCount:
+              nullable: true
+              description: "How many active people and admin service accounts are in the group. Only there when it is asked for, and ignored if it is passed back."
+              type: integer
+              format: int32
             simpleMembers:
               type: array
               default: [ ]
