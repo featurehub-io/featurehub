@@ -239,6 +239,12 @@ class _Bloc implements ManageAppBloc {
     };
   }
 
+  /// another application, with an environment of its own
+  void choose(String app) {
+    applicationId = app;
+    environments.add([Environment(id: 'e-uni', name: 'uni', applicationId: app, version: 1)]);
+  }
+
   @override
   String? applicationId = _app;
   @override
@@ -306,6 +312,18 @@ void main() {
   Future<void> tap(WidgetTester tester, String id) async {
     await tester.ensureVisible(_id(id));
     await tester.tap(_id(id));
+    await tester.pumpAndSettle();
+  }
+
+  /// presses [save], and chooses another application before what it reads first is answered
+  Future<void> switchDuringSave(WidgetTester tester, String save) async {
+    final read = Completer<void>();
+    server.slowRead = read.future;
+    await tester.tap(_id(save));
+    await tester.pump();
+    bloc.choose('app-chago');
+    await tester.pump(const Duration(milliseconds: 100));
+    read.complete();
     await tester.pumpAndSettle();
   }
 
@@ -489,6 +507,20 @@ void main() {
       expect(_id('group-permissions-update'), findsNothing);
     });
 
+    testWidgets('a save is finished in the application it was made in, though another is chosen meanwhile',
+        (tester) async {
+      await showGroups(tester);
+      await tap(tester, 'group-access-Omu&Co-isaan');
+      await tap(tester, 'group-access-level-none');
+      await tap(tester, 'group-access-กรณ์นภัส-isaan');
+      await tap(tester, 'group-access-level-view');
+      await switchDuringSave(tester, 'group-permissions-update');
+      expect(server.groupSaves.map((s) => s.id), ['g-omu', 'g-orm']);
+      expect(server.groupRoles['g-omu']?['e-isaan'] ?? const [], isEmpty);
+      expect(server.groupRoles['g-orm']!['e-isaan'], [RoleType.READ]);
+      expect(client.said, ['Permissions saved for Omu&Co, กรณ์นภัส']);
+    });
+
     testWidgets('one that could not be read says so, and can be tried again', (tester) async {
       server.readFails = ApiException(500, 'juad');
       await showGroups(tester);
@@ -629,6 +661,16 @@ void main() {
         'e-kk': unorderedEquals([RoleType.READ, RoleType.CHANGE_VALUE]),
       });
       expect(client.said, ["Service account 'tofu' updated!"]);
+    });
+
+    testWidgets('a save is finished in the application it was made in, though another is chosen meanwhile',
+        (tester) async {
+      client.routes.add(RouteChange('/app-settings', params: {'tab': ['service-accounts']}));
+      await show(tester, const ServiceAccountPermissionsWidget());
+      await tap(tester, 'sa-access-tofu-kohn kaen');
+      await tap(tester, 'sa-access-level-view');
+      await switchDuringSave(tester, 'sa-permissions-update');
+      expect(server.accountRoles['sa-tofu'], {'e-isaan': [RoleType.READ], 'e-kk': [RoleType.READ]});
     });
 
     testWidgets('access someone else takes away during the save is not given back', (tester) async {
