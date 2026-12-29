@@ -115,6 +115,8 @@ class _Portfolios extends _Fake implements PortfolioBloc {
   Future createPortfolio(String name, String desc) => saves.save('$name/$desc');
   @override
   Future refreshPortfolios() async => saves.hold?.future;
+  @override
+  Future<void> refresh() async {}
 }
 
 class _FeatureGroups extends _Fake implements FeatureGroupsBloc {

@@ -8,7 +8,8 @@ import 'package:rxdart/rxdart.dart';
 enum PortfolioState { list, create, edit }
 
 class PortfolioBloc implements Bloc {
-  String? search;
+  /// what to find at first, from the page's address
+  final String? search;
   final ManagementRepositoryClientBloc mrClient;
   late PortfolioServiceApi _portfolioServiceApi;
 
@@ -24,27 +25,34 @@ class PortfolioBloc implements Bloc {
       // print("admin? ${mrClient.userIsSuperAdmin}");
       if (mrClient.userIsSuperAdmin) {
         _portfolioServiceApi = PortfolioServiceApi(mrClient.apiClient);
-        triggerSearch(search);
+        refresh();
       }
     });
 
     _portfolioServiceApi = PortfolioServiceApi(mrClient.apiClient);
-    triggerSearch(search);
+    refresh();
   }
 
-  void triggerSearch(String? s) async {
-    // this should also change the url
+  int _reads = 0;
 
-    // debounce the search (i.e. if they are still typing, wait)
-    final newSearch = s;
-    search = s;
-
-    Timer(const Duration(milliseconds: 300), () {
-      if (newSearch == search) {
-        // hasn't changed
-        _requestSearch(); // don't need to await it, async is fine
+  /// Reads the portfolios again, with the applications and groups in each. All of them come at once, so the page finds
+  /// the ones that match what is typed itself.
+  Future<void> refresh() async {
+    final read = ++_reads;
+    try {
+      final found =
+          await _portfolioServiceApi.findPortfolios(order: SortOrder.ASC, includeGroups: true, includeApplications: true);
+      // a later read has what this one has, and maybe more
+      if (read == _reads && !_portfolioSearchResultSource.isClosed) _portfolioSearchResultSource.add(found);
+    } catch (e, s) {
+      if (read != _reads || _portfolioSearchResultSource.isClosed) return;
+      // what was read before is still right to show
+      if (_portfolioSearchResultSource.hasValue) {
+        await mrClient.dialogError(e, s);
+      } else {
+        _portfolioSearchResultSource.addError(e, s);
       }
-    });
+    }
   }
 
   Future deletePortfolio(
@@ -60,25 +68,6 @@ class PortfolioBloc implements Bloc {
     }
 
     return success;
-  }
-
-  // this really runs the search after we have debounced it
-  void _requestSearch() async {
-    if (search != null && search!.length > 1) {
-      // wait for global error handling to wrap this in try/catch
-      var data = await _portfolioServiceApi.findPortfolios(
-          order: SortOrder.ASC, filter: search, includeGroups: true);
-
-      // publish it out...
-      _portfolioSearchResultSource.add(data);
-    } else if (search == null || search!.isEmpty) {
-      // this should paginate one presumes
-      var data = await _portfolioServiceApi.findPortfolios(
-          order: SortOrder.ASC, includeGroups: true);
-
-      // publish it out...
-      _portfolioSearchResultSource.add(data);
-    }
   }
 
   Future createPortfolio(String name, String desc) {

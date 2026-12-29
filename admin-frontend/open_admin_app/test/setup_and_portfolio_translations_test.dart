@@ -62,11 +62,9 @@ class _Portfolios implements PortfolioBloc {
   @override
   Future updatePortfolio(Portfolio portfolio, String name, String description) => _save();
   @override
-  Future<bool> deletePortfolio(String id, bool includeGroups, bool includeApplications) async => true;
-  @override
   Future refreshPortfolios() async {}
   @override
-  void triggerSearch(String? s) {}
+  Future<void> refresh() async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -148,22 +146,13 @@ void main() {
     });
   }
 
-  testWidgets('deleting a portfolio', (tester) async {
-    await _show(tester, PortfolioDeleteDialogWidget(portfolio: portfolio, bloc: portfolios));
-    expect(_englishShown(tester), isEmpty);
-
-    await tester.tap(find.text('删除'));
-    await tester.pumpAndSettle();
-    expect(portfolios.mrClient.said, [allOf(contains('鄺玲玲'), isNot(contains(_english)))]);
-  });
-
   testWidgets('the button that opens quick setup', (tester) async {
     await _show(tester, StepperRocketButton(mrBloc: portfolios.mrClient));
     expect(find.byIcon(Icons.rocket), findsOneWidget);
     expect(_englishShown(tester), isEmpty);
   });
 
-  testWidgets('what they say in English when something is saved or deleted', (tester) async {
+  testWidgets('what they say in English when something is saved', (tester) async {
     for (final (existing, button) in [(null, 'Create'), (portfolio, 'Update')]) {
       await _show(tester, PortfolioUpdateDialogWidget(key: UniqueKey(), bloc: portfolios, portfolio: existing),
           language: 'en');
@@ -172,13 +161,9 @@ void main() {
       await tester.tap(find.text(button));
       await tester.pumpAndSettle();
     }
-    await _show(tester, PortfolioDeleteDialogWidget(portfolio: portfolio, bloc: portfolios), language: 'en');
-    await tester.tap(find.text('Delete'));
-    await tester.pumpAndSettle();
     expect(portfolios.mrClient.said, [
       "Portfolio 'kwong pastry' created!",
       "Portfolio 'kwong pastry' updated!",
-      "Portfolio '鄺玲玲' deleted!",
     ]);
   });
 

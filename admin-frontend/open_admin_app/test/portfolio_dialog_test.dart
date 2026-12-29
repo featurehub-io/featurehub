@@ -23,7 +23,7 @@ class _Bloc implements PortfolioBloc {
       created.add((name, description));
       return Future<void>.value();
     }
-    if (invocation.memberName == #refreshPortfolios) return Future<void>.value();
+    if (const [#refreshPortfolios, #refresh].contains(invocation.memberName)) return Future<void>.value();
     return null;
   }
 }
