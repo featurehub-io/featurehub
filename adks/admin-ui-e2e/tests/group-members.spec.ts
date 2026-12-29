@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { MrApi, uniqueSuffix } from './support/mr';
-import { choose, idle, menuOption, selectPortfolio, signIn, typeInto } from './support/admin';
+import { idle, menuOption, selectPortfolio, signIn, typeInto } from './support/admin';
 
 /**
- * Adding people to a group: several can be chosen one after the other before they are added. Seeded through the MR
- * API; the members are added in the Admin UI.
+ * Adding people to a group: several can be added one after the other, without going back to the field between them.
+ * Seeded through the MR API; the members are added in the Admin UI.
  */
 
 let mr: MrApi;
@@ -18,7 +18,7 @@ test.afterAll(async () => {
 });
 
 for (const how of ['clicking', 'pressing Enter'] as const) {
-  test(`two people are added to a group in one go, ${how} to choose them`, async ({ page }) => {
+  test(`two people are added to a group one after the other, ${how} to add them`, async ({ page }) => {
     const seeded = await mr.seedApplicationWithServiceAccount();
     const group = await mr.createGroup(seeded.portfolio.id, `Kwong pastry bakers ${uniqueSuffix()}`);
     const people = [
@@ -29,25 +29,23 @@ for (const how of ['clicking', 'pressing Enter'] as const) {
     await signIn(page);
     await selectPortfolio(page, seeded.portfolio.name);
     await menuOption(page, 'groups').click();
-    await choose(page, 'group-selector', group.name);
+    await page.getByTestId(`group-select-${group.name}`).click();
     await idle(page);
-    await page.getByRole('button', { name: 'Add members' }).click();
-    const search = page.getByRole('textbox', { name: 'Enter members to add to group...' });
-    // only once: after choosing someone, the next name is typed straight on
+    const search = page.getByRole('textbox', { name: 'Find or add someone by name or email' });
+    // only once: after adding someone, the next name is typed straight on
     await typeInto(page, search, '');
 
     for (const person of people) {
       await expect(search).toBeFocused();
       await page.keyboard.type(person.email);
-      const suggestion = page.getByRole('button', { name: `${person.name} ${person.email}` });
-      await expect(suggestion).toBeVisible();
-      if (how === 'clicking') await suggestion.click();
+      const add = page.getByTestId(`group-member-add-${person.email}`);
+      await expect(add).toBeVisible();
+      if (how === 'clicking') await add.click();
       else await page.keyboard.press('Enter');
-      await expect(page.getByRole('checkbox', { name: `${person.name} (${person.email})` })).toBeVisible();
-      await expect(suggestion).toHaveCount(0);
+      await expect(page.getByTestId(`group-member-remove-${person.email}`)).toBeVisible();
+      await expect(add).toHaveCount(0);
     }
 
-    await page.getByRole('button', { name: 'Add to group' }).click();
     await expect.poll(async () => (await mr.groupMemberEmails(group.id)).sort())
       .toEqual(people.map((p) => p.email).sort());
   });

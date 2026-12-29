@@ -50,11 +50,33 @@ make them administrators for this portfolio, and they automatically get all feat
 
 Once you create a group, you can add users in your organization to it.
 
+On the *Groups* page, pick the group, then type part of a name or an email address. The page shows the members that match,
+and the people you can add. Adding or removing someone happens at once, and you can undo it from the message that appears.
+
 You can also add Admin Service Accounts to the user groups for programmatic control via link:admin-development-kit{outfilesuffix}[Admin SDK API]
 
 [#_group_permissions]
 === Group permissions to control features
 For each application environment, there are permissions you can assign to portfolio groups
+
+The *Group Permissions* tab of *Application Settings* shows what each group can do in each environment. Pick a cell to
+change it to one of these levels:
+
+[cols="1,3"]
+|===
+|Level |Permissions
+
+|No access |None. The group can't see the environment.
+|View |`READ`
+|Change |`READ`, `SET_VALUE` and `RETIRE`
+|Manage |`READ`, `LOCK`, `UNLOCK`, `SET_VALUE` and `RETIRE`
+|===
+
+Any other mix of permissions, such as `SET_VALUE` without `RETIRE`, is shown as *Custom*. To set single permissions, pick the group's name, then open the
+environment. You can change several groups before you save: *Save* saves all of the changes.
+
+Portfolio administrators always have full access, and xref:group-member-manager.adoc[Group Member Manager] groups never have
+any, so neither can be changed here.
 
 ==== Feature level permissions
 * `CREATE/EDIT/DELETE features` This permission allows all operations on a feature for a given application, including creating, updating and deleting entire feature. (Updating a feature includes feature properties updates: `name`, `key`, `description`, `reference_link`, `metadata`.)
@@ -81,7 +103,7 @@ safety net when deploying incomplete code into production.
 ** Can create, set and delete strategy on a feature.
 ** Can create, edit and delete feature groups for a given environment. Can change a feature value, create and update strategy in a Feature Group.
 * `RETIRE` Can "retire" a feature, or bring it back, but not change its value or strategies.
-* `CHANGE_VALUE` Both `SET_VALUE` and `RETIRE`. The Admin UI shows it as those two, and saves it when both are ticked. It is what
+* `CHANGE_VALUE` Both `SET_VALUE` and `RETIRE`. The Admin UI shows it as those two, and saves it when both are chosen. It is what
 groups had before the two were split, and they keep it.
 
 image::fh-group-permissions.png[Group permissions, 1500]

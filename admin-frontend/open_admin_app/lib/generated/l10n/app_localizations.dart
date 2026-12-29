@@ -10512,6 +10512,354 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Rollout paused'**
   String get featureRolloutBadgePaused;
+
+  /// Button that undoes what was just done
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undo;
+
+  /// Read out by a screen reader while changes are being saved
+  ///
+  /// In en, this message translates to:
+  /// **'Saving'**
+  String get saving;
+
+  /// Above the table of groups' permissions
+  ///
+  /// In en, this message translates to:
+  /// **'What each group can do in each environment. Pick one to change it, or pick a group to see everything it can do.'**
+  String get accessGroupsIntro;
+
+  /// Above the table of service accounts' permissions
+  ///
+  /// In en, this message translates to:
+  /// **'What each service account can do in each environment. Pick one to change it, or pick a service account to see everything it can do.'**
+  String get accessServiceAccountsIntro;
+
+  /// A level of access to an environment
+  ///
+  /// In en, this message translates to:
+  /// **'No access'**
+  String get accessLevelNone;
+
+  /// A level of access to an environment
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get accessLevelView;
+
+  /// A level of access to an environment
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get accessLevelChange;
+
+  /// A level of access to an environment
+  ///
+  /// In en, this message translates to:
+  /// **'Manage'**
+  String get accessLevelManage;
+
+  /// A mix of permissions in an environment that isn't one of the levels
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get accessLevelCustom;
+
+  /// What the No access level allows
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t see this environment'**
+  String get accessLevelNoneHelp;
+
+  /// What the View level allows
+  ///
+  /// In en, this message translates to:
+  /// **'Sees values, changes nothing'**
+  String get accessLevelViewHelp;
+
+  /// What the Change level allows
+  ///
+  /// In en, this message translates to:
+  /// **'Changes and retires values'**
+  String get accessLevelChangeHelp;
+
+  /// What the Manage level allows
+  ///
+  /// In en, this message translates to:
+  /// **'Changes, retires, locks and unlocks values'**
+  String get accessLevelManageHelp;
+
+  /// What the Custom level is
+  ///
+  /// In en, this message translates to:
+  /// **'A mix of single permissions'**
+  String get accessLevelCustomHelp;
+
+  /// What a level allows, with reading extended data as well
+  ///
+  /// In en, this message translates to:
+  /// **'{access}, and reads extended data'**
+  String accessWithExtendedData(String access);
+
+  /// Under a group's name: the environment its access is being changed in
+  ///
+  /// In en, this message translates to:
+  /// **'in {environment}'**
+  String accessInEnvironment(String environment);
+
+  /// A cell of the permissions table, read out by a screen reader
+  ///
+  /// In en, this message translates to:
+  /// **'{name} in {environment}: {level}'**
+  String accessCell(String name, String environment, String level);
+
+  /// Names the choice of level for an environment, for a screen reader
+  ///
+  /// In en, this message translates to:
+  /// **'Access to {environment}'**
+  String accessTo(String environment);
+
+  /// Marks an environment whose permissions were changed but not saved
+  ///
+  /// In en, this message translates to:
+  /// **'Not saved'**
+  String get accessNotSaved;
+
+  /// Button that shows each permission in an environment
+  ///
+  /// In en, this message translates to:
+  /// **'Single permissions for {environment}'**
+  String accessSinglePermissions(String environment);
+
+  /// Beside the single permissions
+  ///
+  /// In en, this message translates to:
+  /// **'Read comes with every other permission.'**
+  String get accessReadComesWith;
+
+  /// Heading above what a group may do with features and strategies
+  ///
+  /// In en, this message translates to:
+  /// **'Across the whole application'**
+  String get accessWholeApplication;
+
+  /// What a group may do with the features of an application
+  ///
+  /// In en, this message translates to:
+  /// **'Features'**
+  String get accessFeatures;
+
+  /// What a group may do with the strategies of an application
+  ///
+  /// In en, this message translates to:
+  /// **'Application strategies'**
+  String get accessStrategies;
+
+  /// No permission to create, edit or delete
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get accessApplicationNone;
+
+  /// Permission to create, but not to edit or delete
+  ///
+  /// In en, this message translates to:
+  /// **'Create'**
+  String get accessApplicationCreate;
+
+  /// Permission to create, edit and delete
+  ///
+  /// In en, this message translates to:
+  /// **'Create, edit, delete'**
+  String get accessApplicationAll;
+
+  /// Under the name of an administrators group
+  ///
+  /// In en, this message translates to:
+  /// **'Always full access'**
+  String get accessAdministrators;
+
+  /// Shown in place of an administrators group's permissions
+  ///
+  /// In en, this message translates to:
+  /// **'This portfolio\'s administrators can always do everything in every application, so there is nothing to set.'**
+  String get accessAdministratorsHelp;
+
+  /// Under the name of a group that has the Group Member Manager role
+  ///
+  /// In en, this message translates to:
+  /// **'Manages group members only'**
+  String get accessMemberManagers;
+
+  /// Shown in place of the permissions of a group that has the Group Member Manager role
+  ///
+  /// In en, this message translates to:
+  /// **'A group with the Group Member Manager role can\'t be given permissions. Take that role away on the Groups page first.'**
+  String get accessMemberManagersHelp;
+
+  /// Warning when a group is given more access to a production environment
+  ///
+  /// In en, this message translates to:
+  /// **'This is production. Everyone in {name} would be able to make live changes.'**
+  String accessProductionGroup(String name);
+
+  /// Warning when a service account is given more access to a production environment
+  ///
+  /// In en, this message translates to:
+  /// **'This is production. Anything using {name}\'s keys would be able to make live changes.'**
+  String accessProductionServiceAccount(String name);
+
+  /// Button back to the table of all groups
+  ///
+  /// In en, this message translates to:
+  /// **'All groups'**
+  String get accessAllGroups;
+
+  /// Button back to the table of all service accounts
+  ///
+  /// In en, this message translates to:
+  /// **'All service accounts'**
+  String get accessAllServiceAccounts;
+
+  /// Button from one environment's access to all of a group's or service account's
+  ///
+  /// In en, this message translates to:
+  /// **'Everything {name} can do'**
+  String accessEverything(String name);
+
+  /// Field that filters the table of groups
+  ///
+  /// In en, this message translates to:
+  /// **'Find a group'**
+  String get accessFindGroup;
+
+  /// Field that filters the table of service accounts
+  ///
+  /// In en, this message translates to:
+  /// **'Find a service account'**
+  String get accessFindServiceAccount;
+
+  /// When a filter finds nothing
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches \"{query}\".'**
+  String accessNoMatches(String query);
+
+  /// Error on the permissions pages
+  ///
+  /// In en, this message translates to:
+  /// **'The permissions couldn\'t be read.'**
+  String get accessLoadFailed;
+
+  /// Button that repeats what failed
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get tryAgain;
+
+  /// Field on the Groups page
+  ///
+  /// In en, this message translates to:
+  /// **'Find or add someone by name or email'**
+  String get membersFindOrAdd;
+
+  /// How many are in a group
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No members yet} =1{1 member} other{{count} members}}'**
+  String membersCount(int count);
+
+  /// Button that adds a person to a group
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get membersAdd;
+
+  /// Button that adds a person to a group, for a screen reader
+  ///
+  /// In en, this message translates to:
+  /// **'Add {name}'**
+  String membersAddNamed(String name);
+
+  /// Button that removes a member from a group
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String membersRemoveNamed(String name);
+
+  /// After adding someone to a group
+  ///
+  /// In en, this message translates to:
+  /// **'{name} added to {group}'**
+  String membersAdded(String name, String group);
+
+  /// After removing someone from a group
+  ///
+  /// In en, this message translates to:
+  /// **'{name} removed from {group}'**
+  String membersRemoved(String name, String group);
+
+  /// Marks a group member that is an admin service account, not a person
+  ///
+  /// In en, this message translates to:
+  /// **'Machine'**
+  String get membersMachine;
+
+  /// When a search for people to add to a group finds nobody
+  ///
+  /// In en, this message translates to:
+  /// **'No one else matches \"{query}\". A person has to be created in Users before they can be added.'**
+  String membersNoOneElse(String query);
+
+  /// When a search finds no members of a group
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody in this group matches \"{query}\".'**
+  String membersNoneMatch(String query);
+
+  /// Under a list of people found that isn't all of them
+  ///
+  /// In en, this message translates to:
+  /// **'More people match. Type more of the name or email to narrow it down.'**
+  String get membersMorePeople;
+
+  /// Button that shows more of a group's members
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get membersShowMore;
+
+  /// Marks a member who can't be removed from an administrators group, as superusers are always in it
+  ///
+  /// In en, this message translates to:
+  /// **'Superuser'**
+  String get membersSuperuser;
+
+  /// Under the name of an administrators group
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio administrators'**
+  String get membersAdministrators;
+
+  /// When looking for people to add to a group fails
+  ///
+  /// In en, this message translates to:
+  /// **'People couldn\'t be searched. Try again.'**
+  String get membersSearchFailed;
+
+  /// How many permissions were changed and not saved
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 change} other{{count} changes}}'**
+  String accessChanges(int count);
+
+  /// After saving the permissions of several groups or service accounts
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions saved for {names}'**
+  String accessSavedSeveral(String names);
 }
 
 class _AppLocalizationsDelegate

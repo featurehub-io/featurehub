@@ -12,13 +12,6 @@ import 'package:rxdart/rxdart.dart';
 
 enum ManageAppPageState { loadingState, initialState }
 
-class ApplicationGroupRoles {
-  final Group group;
-  final String applicationId;
-
-  ApplicationGroupRoles(this.group, this.applicationId);
-}
-
 class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
   final ManagementRepositoryClientBloc _mrClient;
   late StreamSubscription<String?> _currentAppIdSubscription;
@@ -30,18 +23,12 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
   // operational fields
   String? applicationId;
   Portfolio? portfolio;
-  String? _selectedGroupId;
   List<Environment> environmentsList = [];
 
   ApplicationServiceApi get _appServiceApi => _mrClient.applicationServiceApi;
 
   EnvironmentServiceApi get _environmentServiceApi =>
       _mrClient.environmentServiceApi;
-
-  GroupServiceApi get _groupServiceApi => _mrClient.groupServiceApi;
-
-  ServiceAccountServiceApi get _serviceAccountServiceApi =>
-      _mrClient.serviceAccountServiceApi;
 
   ManageAppBloc(this._mrClient) {
     _pageStateBS.add(ManageAppPageState.loadingState);
@@ -61,8 +48,6 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
     _currentApplicationWithEnvironmentSubscription =
         applicationWithEnvironments.listen((app) {
       _publishEnvironmentListUpdate(app);
-      _updateCurrentlySelectedGroupPermissions();
-      _refreshServiceAccountsOnApplicationChange(app);
     });
 
     _mrClient.streamValley.refreshWebhookTypes();
@@ -79,10 +64,7 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
     _currentPortfolioSubscription.cancel();
     _environmentBS.close();
     _pageStateBS.close();
-    _groupWithRolesPS.close();
     _groupsBS.close();
-    _serviceAccountsBS.close();
-    _serviceAccountPS.close();
     _applicationWithEnvironmentsBS.close();
     newEnvironmentWanted.dispose();
   }
@@ -97,30 +79,9 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
   Stream<List<Environment>> get environmentsStream =>
       _environmentBS.stream.map((envs) => _sortEnvironments(envs));
 
-  final _currentServiceAccountIdSource = BehaviorSubject<String?>();
-
-  Stream<String?> get currentServiceAccountIdStream =>
-      _currentServiceAccountIdSource.stream;
-
-  String? get currentServiceAccountId => _currentServiceAccountIdSource.value;
-
   final _groupsBS = BehaviorSubject<List<Group>>();
 
   Stream<List<Group>> get groupsStream => _groupsBS.stream;
-
-  final _serviceAccountsBS = BehaviorSubject<List<ServiceAccount>>();
-
-  Stream<List<ServiceAccount>> get serviceAccountsStream =>
-      _serviceAccountsBS.stream;
-
-  final _serviceAccountPS = BehaviorSubject<ServiceAccount>();
-
-  Stream<ServiceAccount> get serviceAccountStream => _serviceAccountPS.stream;
-
-  final _groupWithRolesPS = BehaviorSubject<ApplicationGroupRoles?>();
-
-  Stream<ApplicationGroupRoles?> get groupRoleStream =>
-      _groupWithRolesPS.stream;
 
   final _pageStateBS = BehaviorSubject<ManageAppPageState?>();
 
@@ -143,13 +104,6 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
   void _updatePortfolioGroups(List<Group> groups) {
     if (!_groupsBS.isClosed) {
       _groupsBS.add(groups);
-      if (groups.isEmpty) {
-        selectedGroup = null;
-      } else {
-        if (groups[0].id != _selectedGroupId) {
-          selectedGroup = groups[0].id;
-        }
-      }
     }
   }
 
@@ -198,149 +152,6 @@ class ManageAppBloc implements Bloc, ManagementRepositoryAwareBloc {
       }
     }
     return out;
-  }
-
-  String? get selectedGroup => _selectedGroupId;
-
-  set selectedGroup(String? groupId) {
-    _selectedGroupId = groupId;
-    _getGroupRoles(_selectedGroupId);
-  }
-
-  Future<void> _fetchServiceAccountsFromApplication(Application app) async {
-    if (_mrClient.userIsCurrentPortfolioAdmin) {
-      try {
-        final serviceAccounts = await _serviceAccountServiceApi
-            .searchServiceAccountsInPortfolio(app.portfolioId!,
-                includePermissions: true);
-
-        if (!_serviceAccountsBS.isClosed) {
-          if (serviceAccounts.isNotEmpty) {
-            _currentServiceAccountIdSource.add(null);
-            final routeSaId =
-                _mrClient.currentRoute?.params['service-account']?.first;
-            final target =
-                serviceAccounts.firstWhereOrNull((sa) => sa.id == routeSaId);
-            // ignore: unawaited_futures
-            selectServiceAccount((target ?? serviceAccounts[0]).id);
-          }
-          _serviceAccountsBS.add(serviceAccounts);
-        }
-      } catch (e, s) {
-        await _mrClient.dialogError(e, s);
-      }
-    }
-  }
-
-  void _refreshServiceAccountsOnApplicationChange(Application? app) async {
-    if (app == null) {
-      _serviceAccountsBS.add([]);
-    } else {
-      try {
-        await _fetchServiceAccountsFromApplication(app);
-      } catch (e, s) {
-        await _mrClient.dialogError(e, s);
-      }
-    }
-  }
-
-  // the application changed, so we need to refresh the group roles
-  void _updateCurrentlySelectedGroupPermissions() {
-    _getGroupRoles(selectedGroup);
-  }
-
-  Future<void> _getGroupRoles(String? groupId) async {
-    if (groupId == null ||
-        !_mrClient.userIsCurrentPortfolioAdmin ||
-        applicationId == null) {
-      _groupWithRolesPS.add(null);
-    } else {
-      try {
-        final group = await _groupServiceApi.getGroup(groupId,
-            includeGroupRoles: true, byApplicationId: applicationId);
-
-        // the downstream needs to know which application this group is paired with
-        // so it knows when to refresh its internal state
-        if (!_groupWithRolesPS.isClosed) {
-          _groupWithRolesPS.add(ApplicationGroupRoles(group, applicationId!));
-        }
-      } catch (e) {
-        // print("this group has failed");
-        _groupWithRolesPS.add(null);
-      }
-    }
-  }
-
-  void resetGroup(Group group) {
-    _getGroupRoles(group.id);
-  }
-
-  Future<void> selectServiceAccount(String said) async {
-    if (_mrClient.userIsCurrentPortfolioAdmin) {
-      await _serviceAccountServiceApi
-          .getServiceAccount(said,
-              includePermissions: true, byApplicationId: applicationId)
-          .then((sa) {
-        _currentServiceAccountIdSource.add(sa.id);
-        if (!_serviceAccountPS.isClosed) {
-          _serviceAccountPS.add(sa);
-        }
-      }).catchError((e, s) {
-        _mrClient.dialogError(e, s);
-      });
-    }
-  }
-
-  Future<Group?> updateGroupWithEnvironmentRoles(String? gid, Group group) async {
-    try {
-      final updatedGroup = await _groupServiceApi
-          .updateGroupOnPortfolioV2(portfolio!.id, UpdateGroup(id: group.id, version: group.version,
-          applicationRoles: group.applicationRoles, environmentRoles: group.environmentRoles),
-          includeGroupRoles: true,
-          applicationId: applicationId,
-          updateApplicationGroupRoles: true,
-          updateEnvironmentGroupRoles: true);
-
-      _groupWithRolesPS
-          .add(ApplicationGroupRoles(updatedGroup, applicationId!));
-
-      // we need to do this to ensure the list of environments has the right set of ACLs
-      if (_mrClient.rocketOpened) {
-        await _mrClient.streamValley.getCurrentApplicationEnvironments();
-      }
-
-      return updatedGroup;
-    } catch (e, s) {
-      _mrClient.dialogError(e, s);
-    }
-
-    return null;
-  }
-
-  Future<ServiceAccount?> updateServiceAccountPermissions(
-      String sid, ServiceAccount serviceAccount, String? appId) async {
-    try {
-      final updatedServiceAccount =
-          await _serviceAccountServiceApi.updateServiceAccountOnPortfolio(
-        portfolio!.id,
-        serviceAccount,
-        includePermissions: true,
-        appId: appId
-      );
-
-      _serviceAccountPS.add(updatedServiceAccount);
-
-      unawaited(
-          _mrClient.streamValley.getEnvironmentServiceAccountPermissions());
-      // the setup progress stepper reads the application summary: refresh it
-      _mrClient.streamValley.triggerRocket();
-
-      return updatedServiceAccount;
-    } catch (e, s) {
-      _mrClient.dialogError(e, s);
-    }
-
-    return null;
   }
 
   Future<bool> deleteEnv(String eid) async {

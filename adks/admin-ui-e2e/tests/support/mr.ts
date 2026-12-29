@@ -178,6 +178,12 @@ export class MrApi {
     return Object.fromEntries((group.environmentRoles ?? []).map((r: any) => [r.environmentId, r.roles ?? []]));
   }
 
+  /** The roles the group has across the seeded application, in order. */
+  async groupApplicationRoles(groupId: string): Promise<string[]> {
+    const group = await this.get(`/group/${groupId}?includeGroupRoles=true`);
+    return (group.applicationRoles ?? []).flatMap((r: { roles: string[] }) => r.roles).sort();
+  }
+
   /** A new environment in [applicationId], after the ones it has. */
   async createEnvironment(applicationId: string, name: string): Promise<{ id: string; name: string }> {
     const environment = await this.post(`/application/${applicationId}/environment`, { name, description: name });

@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
 import {
-  choose, chooseIn, closeMenu, expectMenu, idle, menuOption, MenuOption, openFeatureMenu, openFeatures, signIn, typeInto,
+  chooseIn, closeMenu, expectMenu, idle, menuOption, MenuOption, openFeatureMenu, openFeatures, signIn, typeInto,
 } from './support/admin';
 
 /**
@@ -74,18 +74,20 @@ test('a group member manager sees Groups, and can add someone to a group', async
   await expectMenu(page, [...everyone, 'groups']);
 
   await menuOption(page, 'groups').click();
-  await choose(page, 'group-selector', group.name);
-  await idle(page); // until the chosen group has loaded: Add members works on the group that is loaded
-  await page.getByRole('button', { name: 'Add members' }).click();
-  await typeInto(page, page.getByRole('textbox', { name: 'Enter members to add to group...' }), other.email);
-  // a suggestion is named by the person's name and email
-  await page.getByRole('button', { name: `${other.name} ${other.email}` }).click();
-  // the chosen person is shown as a chip, which Flutter gives the checkbox role
-  await expect(page.getByRole('checkbox', { name: `${other.name} (${other.email})` })).toBeVisible();
-  await page.getByRole('button', { name: 'Add to group' }).click();
-  await expect(page.getByText(`Group '${group.name}' updated!`).first()).toBeVisible();
-
+  await page.getByTestId(`group-select-${group.name}`).click();
+  await idle(page); // until the chosen group's page has replaced the one before it
+  await typeInto(page, page.getByTestId('group-member-find'), other.email);
+  await page.getByTestId(`group-member-add-${other.email}`).click();
+  await expect(page.getByText(`${other.name} added to ${group.name}`).first()).toBeVisible();
   await expect.poll(() => mr.groupMemberEmails(group.id)).toContain(other.email);
+
+  // taken out again, and put back
+  await page.getByTestId(`group-member-remove-${other.email}`).click();
+  await expect.poll(() => mr.groupMemberEmails(group.id)).not.toContain(other.email);
+  await expect(page.getByText(`${other.name} removed from ${group.name}`).first()).toBeVisible();
+  await page.getByTestId('undo').click();
+  await expect.poll(() => mr.groupMemberEmails(group.id)).toContain(other.email);
+  await expect(page.getByTestId(`group-member-remove-${other.email}`)).toBeVisible();
 });
 
 test('someone who can only read features sees them, but cannot change, create or delete them', async ({ page }) => {
