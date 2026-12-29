@@ -477,7 +477,7 @@ class ScheduledRolloutStepBacks @Inject constructor(
 
   private fun end(stepBack: DbScheduledRolloutStepBack, now: Instant) {
     stepBack.whenFinished = now
-    stepBack.outcome = "INCOMPLETE"
+    stepBack.outcome = INCOMPLETE
     stepBack.save()
   }
 
@@ -521,5 +521,8 @@ class ScheduledRolloutStepBacks @Inject constructor(
 
   companion object {
     private val log = LoggerFactory.getLogger(ScheduledRolloutStepBacks::class.java)
+
+    /** the outcome of one that ended without undoing everything */
+    internal const val INCOMPLETE = "INCOMPLETE"
   }
 }

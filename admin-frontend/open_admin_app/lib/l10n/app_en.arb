@@ -3134,6 +3134,8 @@
   "@rolloutHistoryStepBackStart": {"description": "A history entry: it was stepped back completely"},
   "rolloutHistoryDone": "Finished {at}",
   "@rolloutHistoryDone": {"description": "When a history entry finished", "placeholders": {"at": {"type": "String"}}},
+  "rolloutHistoryIncomplete": "Ended {at}, but not everything was undone",
+  "@rolloutHistoryIncomplete": {"description": "When a step back in the history ended, having failed or been stopped part of the way", "placeholders": {"at": {"type": "String"}}},
   "rolloutHistoryNotDone": "Not finished yet",
   "@rolloutHistoryNotDone": {"description": "A history entry that is still being done"},
   "rolloutHistoryBy": "By {name}",

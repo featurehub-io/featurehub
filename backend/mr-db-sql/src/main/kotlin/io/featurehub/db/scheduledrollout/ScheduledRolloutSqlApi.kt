@@ -165,7 +165,8 @@ class ScheduledRolloutSqlApi @Inject constructor(
     val back = QDbScheduledRolloutStepBack().rollout.id.eq(id).who.fetch().findList().map { stepBack ->
       Pair(stepBack.whenStarted, ScheduledRolloutLogEntry().id(stepBack.id).stepBack(true)
         .pointAt(converter.utc(stepBack.toAt)).fromAt(converter.utc(stepBack.fromAt)).who(converter.person(stepBack.who))
-        .whenDone(converter.utc(stepBack.whenFinished)).results(results(byStepBack[stepBack.id])))
+        .whenDone(converter.utc(stepBack.whenFinished)).incomplete(stepBack.outcome == ScheduledRolloutStepBacks.INCOMPLETE)
+        .results(results(byStepBack[stepBack.id])))
     }
     return ScheduledRolloutLog().entries((back + ticks).sortedByDescending { it.first }.map { it.second })
   }

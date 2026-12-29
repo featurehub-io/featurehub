@@ -6746,6 +6746,12 @@ abstract class AppLocalizations {
   /// **'Finished {at}'**
   String rolloutHistoryDone(String at);
 
+  /// When a step back in the history ended, having failed or been stopped part of the way
+  ///
+  /// In en, this message translates to:
+  /// **'Ended {at}, but not everything was undone'**
+  String rolloutHistoryIncomplete(String at);
+
   /// A history entry that is still being done
   ///
   /// In en, this message translates to:
