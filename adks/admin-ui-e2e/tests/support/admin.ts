@@ -28,8 +28,13 @@ export async function useClipboard(context: BrowserContext) {
  * Types [text] into a Flutter text field. The element Playwright finds mirrors the field: Flutter moves its own input
  * element onto a field when it gets focus, and only reads what is typed there. So click in, then type real key
  * presses into whatever has the focus.
+ *
+ * A field that is scrolled out of sight is scrolled to with the wheel first. A click would have the browser scroll to
+ * it, which Flutter ignores within half a second of the mouse being used: the click then lands on what is really drawn
+ * there, and on a page whose text can be selected that takes the focus from the field.
  */
 export async function typeInto(page: Page, field: Locator, text: string) {
+  await scrollTo(page, field);
   await field.click();
   await page.waitForTimeout(100);
   await page.keyboard.press('ControlOrMeta+A');
@@ -370,19 +375,39 @@ export async function contrastOf(page: Page, text: Locator): Promise<number> {
 }
 
 /**
- * Scrolls the page with the mouse wheel until [control] is in the window. The Admin UI only puts what is on screen into
- * the page, so a control scrolled out of sight isn't there to find or click: scroll until it appears.
+ * Scrolls the page with the mouse wheel until all of [control] can be seen: in the window, and not scrolled under what
+ * is above or below the part that scrolls, such as a row of tabs. The Admin UI only puts what is on screen, or close to
+ * it, into the page, so a control further away isn't there to find or click: scroll until it appears.
  */
 export async function scrollTo(page: Page, control: Locator) {
   const window = page.viewportSize()!;
+  let step = 300;
+  let last = 0;
   for (let scrolls = 0; scrolls < 40; scrolls++) {
     const box = await control.first().boundingBox();
-    if (box && box.y >= 0 && box.y + box.height <= window.height) return;
+    const seen = box && await seenPart(control.first());
+    if (box && seen && seen.height >= box.height - 1) return;
+    const up = box && (seen ? seen.y > box.y + 1 : box.y < window.height / 2);
+    const direction = up ? -1 : 1;
+    // it went past, so go back by less
+    if (last && direction !== last) step = Math.max(step / 2, 20);
+    last = direction;
     await page.mouse.move(window.width / 2, window.height / 2);
-    await page.mouse.wheel(0, box && box.y < 0 ? -300 : 300);
+    await page.mouse.wheel(0, direction * step);
     await page.waitForTimeout(150);
   }
   await expect(control.first()).toBeInViewport();
+}
+
+/** The top and height of the part of [control] that isn't scrolled out of sight, null when none of it can be seen. */
+function seenPart(control: Locator): Promise<{ y: number; height: number } | null> {
+  return control.evaluate(element => new Promise(resolve => {
+    new IntersectionObserver(([entry], observer) => {
+      observer.disconnect();
+      const { y, height } = entry.intersectionRect;
+      resolve(entry.isIntersecting ? { y, height } : null);
+    }).observe(element);
+  }));
 }
 
 /**
