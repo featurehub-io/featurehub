@@ -286,6 +286,7 @@ class _StrategyEditingWidgetState extends State<StrategyEditingWidget>
   }
 
   Future<void> _validationAction() => submitOnce(() async {
+        widget.bloc.settleKeys();
         if (_formKey.currentState!.validate()) {
           await _processUpdate();
         }

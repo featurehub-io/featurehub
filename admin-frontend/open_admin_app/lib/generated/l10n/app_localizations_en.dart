@@ -2171,7 +2171,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get strategyAttrInvalidWellKnownEnum =>
-      'Please select a value for this rule';
+      'This rule has a value that isn\'t in its list. Remove it, and select from the list instead.';
 
   @override
   String get strategyAttrMissingValue => 'Please provide a value for this rule';

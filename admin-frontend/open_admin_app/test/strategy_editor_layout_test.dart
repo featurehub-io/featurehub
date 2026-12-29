@@ -143,13 +143,14 @@ void main() {
   testEditor('typing a well-known name as a custom key leaves the rest of the row where it is, also when the window '
       'changes', (tester) async {
     await _show(tester, _strategy(fieldName: 'membership'));
-    // the conditions, below the type until that goes
+    // the conditions, below the type
     final condition = find.byType(DropdownButton<RolloutStrategyAttributeConditional>);
     double left() => tester.getTopLeft(condition).dx;
     double width() => tester.getSize(condition).width;
     final (leftBefore, widthBefore) = (left(), width());
 
     await tester.enterText(find.widgetWithText(TextFormField, l10n.customKey), 'country');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
     await tester.pumpAndSettle();
     expect(find.text(l10n.wellKnownCountry), findsOneWidget);
     expect((left(), width()), (leftBefore, widthBefore));

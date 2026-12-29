@@ -2074,7 +2074,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get strategyArrayAttributeNoValues => '请为此规则提供至少一个值';
 
   @override
-  String get strategyAttrInvalidWellKnownEnum => '请为此规则选择一个值';
+  String get strategyAttrInvalidWellKnownEnum => '此规则包含不在列表中的值。请将其移除，并从列表中选择。';
 
   @override
   String get strategyAttrMissingValue => '请为此规则提供一个值';

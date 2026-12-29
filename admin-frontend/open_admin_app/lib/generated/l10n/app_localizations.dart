@@ -3797,10 +3797,10 @@ abstract class AppLocalizations {
   /// **'Please provide at least one value for this rule'**
   String get strategyArrayAttributeNoValues;
 
-  /// Validation: well-known enum attribute rule has invalid value
+  /// Validation: a country, device or platform rule has a value that isn't one of the choices, typed while its key was a custom one
   ///
   /// In en, this message translates to:
-  /// **'Please select a value for this rule'**
+  /// **'This rule has a value that isn\'t in its list. Remove it, and select from the list instead.'**
   String get strategyAttrInvalidWellKnownEnum;
 
   /// Validation: attribute rule is missing a value

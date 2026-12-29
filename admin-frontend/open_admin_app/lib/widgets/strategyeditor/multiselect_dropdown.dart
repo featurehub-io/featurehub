@@ -73,6 +73,14 @@ class _MultiSelectDropdownState extends State<MultiSelectDropdown> {
                       widget.values.remove(widget.enumToJsonMapper(e));
                     });
                   },
+                ),
+              // a value that isn't in the list, typed for a custom key or saved through the API: it is part of the rule,
+              // so they can see it and remove it
+              for (dynamic val in widget.values.where((e) => widget.jsonToEnumMapper(e) == null))
+                AttributeValueChipWidget(
+                  label: val.toString(),
+                  value: val,
+                  onSelected: (e) => setState(() => widget.values.remove(e)),
                 )
             ],
           ),
