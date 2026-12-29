@@ -485,12 +485,6 @@ abstract class AppLocalizations {
   /// **'Manage Users Documentation'**
   String get manageUsersDocumentation;
 
-  /// Button to create a new user
-  ///
-  /// In en, this message translates to:
-  /// **'Create new user'**
-  String get createNewUser;
-
   /// Table column header: name
   ///
   /// In en, this message translates to:
@@ -538,12 +532,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'User \'{name}\' deactivated!'**
   String userDeactivated(String name);
-
-  /// Label for the registration URL in user info dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Registration URL'**
-  String get registrationUrl;
 
   /// Tooltip for the copy-registration-URL button
   ///
@@ -1079,59 +1067,17 @@ abstract class AppLocalizations {
   /// **'Create Admin Service Account'**
   String get createAdminServiceAccount;
 
-  /// Instruction text on the create user form
-  ///
-  /// In en, this message translates to:
-  /// **'To create a new user please first provide their email address'**
-  String get createUserInstructions;
-
   /// Validation message for invalid email
   ///
   /// In en, this message translates to:
   /// **'Please enter a valid email address'**
   String get invalidEmailAddress;
 
-  /// Hint text for the portfolio group selector on create user form
-  ///
-  /// In en, this message translates to:
-  /// **'Add user to some portfolio groups or leave it blank to add them later'**
-  String get addUserToGroupsHint;
-
-  /// Success heading after creating a user
-  ///
-  /// In en, this message translates to:
-  /// **'User created!'**
-  String get userCreated;
-
-  /// Instruction shown after user creation with local auth
-  ///
-  /// In en, this message translates to:
-  /// **'You will need to email this URL to the new user, so they can complete their registration and set their password.'**
-  String get sendRegistrationUrlInstructions;
-
-  /// Instruction shown after user creation with SSO auth
-  ///
-  /// In en, this message translates to:
-  /// **'The user can now sign in and they will be able to access the system.'**
-  String get userCanSignIn;
-
   /// Close button label
   ///
   /// In en, this message translates to:
   /// **'Close'**
   String get close;
-
-  /// Button to go back and create another user
-  ///
-  /// In en, this message translates to:
-  /// **'Create another user'**
-  String get createAnotherUser;
-
-  /// Error when creating a user whose email already exists
-  ///
-  /// In en, this message translates to:
-  /// **'User with email \'{email}\' already exists'**
-  String userEmailAlreadyExists(String email);
 
   /// Page header for the application settings screen
   ///
@@ -11040,6 +10986,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keep them active'**
   String get peopleKeepActive;
+
+  /// Heading and button: add people to the organisation
+  ///
+  /// In en, this message translates to:
+  /// **'Add people'**
+  String get addPeople;
+
+  /// Heading above the email addresses of the people to add
+  ///
+  /// In en, this message translates to:
+  /// **'Who?'**
+  String get addPeopleWho;
+
+  /// How to enter the email addresses
+  ///
+  /// In en, this message translates to:
+  /// **'Type an email address and press Enter, or paste several.'**
+  String get addPeopleWhoHelp;
+
+  /// Field for the email addresses of the people to add
+  ///
+  /// In en, this message translates to:
+  /// **'Email addresses'**
+  String get addPeopleEmails;
+
+  /// What was typed isn't an email address
+  ///
+  /// In en, this message translates to:
+  /// **'That doesn\'t look like an email address'**
+  String get addPeopleNotAnEmail;
+
+  /// Heading above the groups to put people in
+  ///
+  /// In en, this message translates to:
+  /// **'Which groups?'**
+  String get addPeopleGroups;
+
+  /// Choosing groups isn't needed to add people
+  ///
+  /// In en, this message translates to:
+  /// **'You can do this later too.'**
+  String get addPeopleGroupsHelp;
+
+  /// Warning while people are to be added as super admins
+  ///
+  /// In en, this message translates to:
+  /// **'They will control every portfolio, person and setting.'**
+  String get addPeopleSuperAdminOn;
+
+  /// People aren't to be added as super admins
+  ///
+  /// In en, this message translates to:
+  /// **'Off. They only get what their groups allow.'**
+  String get addPeopleSuperAdminOff;
+
+  /// Heading while people are being added
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total} added'**
+  String addPeopleProgress(String done, String total);
+
+  /// What to do with the registration links
+  ///
+  /// In en, this message translates to:
+  /// **'Send each person their own link. It lets them set up their account, and works for 7 days. You can copy it again on the Users page.'**
+  String get addPeopleSendLinks;
+
+  /// The people were added and don't have to register
+  ///
+  /// In en, this message translates to:
+  /// **'They can sign in now.'**
+  String get addPeopleCanSignIn;
+
+  /// This email address belongs to someone who was added before
+  ///
+  /// In en, this message translates to:
+  /// **'They are already a user.'**
+  String get addPeopleAlready;
+
+  /// Someone wasn't added, for a reason that isn't known
+  ///
+  /// In en, this message translates to:
+  /// **'They couldn\'t be added.'**
+  String get addPeopleNotAdded;
+
+  /// Someone wasn't added, and why, in the server's words
+  ///
+  /// In en, this message translates to:
+  /// **'They couldn\'t be added: {reason}'**
+  String addPeopleNotAddedWhy(String reason);
+
+  /// Button: this link has been copied
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get addPeopleCopied;
+
+  /// Button: back to the empty form
+  ///
+  /// In en, this message translates to:
+  /// **'Add more people'**
+  String get addPeopleMore;
+
+  /// Button: back to the list of people
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get addPeopleFinish;
+
+  /// Button: add the people whose addresses were entered
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Add 1 person} other{Add {count} people}}'**
+  String addPeopleCount(int count);
+
+  /// Heading once people have been added
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No one was added} =1{1 person added} other{{count} people added}}'**
+  String addPeopleDone(int count);
+
+  /// Button: try to add those who couldn't be
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Try the one that failed again} other{Try the {count} that failed again}}'**
+  String addPeopleRetry(int count);
 }
 
 class _AppLocalizationsDelegate

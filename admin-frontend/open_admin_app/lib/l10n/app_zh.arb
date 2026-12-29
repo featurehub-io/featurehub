@@ -74,7 +74,6 @@
 
   "manageUsers": "管理用户",
   "manageUsersDocumentation": "用户管理文档",
-  "createNewUser": "创建新用户",
 
   "columnName": "姓名",
   "columnStatus": "状态",
@@ -85,7 +84,6 @@
   "userActivated": "用户「{name}」已激活！",
   "userDeactivated": "用户「{name}」已停用！",
 
-  "registrationUrl": "注册链接",
   "copyUrlToClipboard": "复制链接到剪贴板",
 
 
@@ -164,15 +162,8 @@
   "adminServiceAccountsDocumentation": "管理员服务账号文档",
   "createAdminServiceAccount": "创建管理员服务账号",
 
-  "createUserInstructions": "请先提供新用户的电子邮件地址以创建用户",
   "invalidEmailAddress": "请输入有效的电子邮件地址",
-  "addUserToGroupsHint": "将用户添加到项目组合用户组，或留空稍后再添加",
-  "userCreated": "用户已创建！",
-  "sendRegistrationUrlInstructions": "您需要将此链接通过电子邮件发送给新用户，以便他们完成注册并设置密码。",
-  "userCanSignIn": "该用户现在可以登录并访问系统。",
   "close": "关闭",
-  "createAnotherUser": "再创建一个用户",
-  "userEmailAlreadyExists": "电子邮件为「{email}」的用户已存在",
 
   "appSettingsTitle": "应用程序设置",
   "tabEnvironments": "环境",
@@ -1894,5 +1885,26 @@
   "peopleDeactivate": "停用",
   "peopleDeactivateQuestion": "停用 {name}？",
   "peopleDeactivateDetail": "该用户将无法再登录，并会从所有用户组中移除。您以后可以重新启用该用户，但需要重新将其添加到用户组。",
-  "peopleKeepActive": "保持启用"
+  "peopleKeepActive": "保持启用",
+  "addPeople": "添加用户",
+  "addPeopleWho": "添加谁？",
+  "addPeopleWhoHelp": "输入邮箱地址并按回车键，或粘贴多个地址。",
+  "addPeopleEmails": "邮箱地址",
+  "addPeopleNotAnEmail": "这似乎不是有效的邮箱地址",
+  "addPeopleGroups": "加入哪些用户组？",
+  "addPeopleGroupsHelp": "您也可以稍后再设置。",
+  "addPeopleSuperAdminOn": "他们将能管理所有项目组合、用户和设置。",
+  "addPeopleSuperAdminOff": "已关闭。他们只拥有所属用户组的权限。",
+  "addPeopleProgress": "已添加 {done} / {total}",
+  "addPeopleSendLinks": "请将链接分别发送给每个人。对方可通过该链接设置账户，链接 7 天内有效。您可以在用户页面再次复制。",
+  "addPeopleCanSignIn": "他们现在可以登录了。",
+  "addPeopleAlready": "该用户已存在。",
+  "addPeopleNotAdded": "无法添加该用户。",
+  "addPeopleNotAddedWhy": "无法添加该用户：{reason}",
+  "addPeopleCopied": "已复制",
+  "addPeopleMore": "继续添加",
+  "addPeopleFinish": "完成",
+  "addPeopleCount": "{count, plural, other{添加 {count} 位用户}}",
+  "addPeopleDone": "{count, plural, =0{未添加任何用户} other{已添加 {count} 位用户}}",
+  "addPeopleRetry": "{count, plural, other{重试失败的 {count} 位}}"
 }

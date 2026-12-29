@@ -234,9 +234,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get manageUsersDocumentation => 'Manage Users Documentation';
 
   @override
-  String get createNewUser => 'Create new user';
-
-  @override
   String get columnName => 'Name';
 
   @override
@@ -263,9 +260,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String userDeactivated(String name) {
     return 'User \'$name\' deactivated!';
   }
-
-  @override
-  String get registrationUrl => 'Registration URL';
 
   @override
   String get copyUrlToClipboard => 'Copy URL to Clipboard';
@@ -586,37 +580,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get createAdminServiceAccount => 'Create Admin Service Account';
 
   @override
-  String get createUserInstructions =>
-      'To create a new user please first provide their email address';
-
-  @override
   String get invalidEmailAddress => 'Please enter a valid email address';
 
   @override
-  String get addUserToGroupsHint =>
-      'Add user to some portfolio groups or leave it blank to add them later';
-
-  @override
-  String get userCreated => 'User created!';
-
-  @override
-  String get sendRegistrationUrlInstructions =>
-      'You will need to email this URL to the new user, so they can complete their registration and set their password.';
-
-  @override
-  String get userCanSignIn =>
-      'The user can now sign in and they will be able to access the system.';
-
-  @override
   String get close => 'Close';
-
-  @override
-  String get createAnotherUser => 'Create another user';
-
-  @override
-  String userEmailAlreadyExists(String email) {
-    return 'User with email \'$email\' already exists';
-  }
 
   @override
   String get appSettingsTitle => 'Application settings';
@@ -7073,4 +7040,100 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get peopleKeepActive => 'Keep them active';
+
+  @override
+  String get addPeople => 'Add people';
+
+  @override
+  String get addPeopleWho => 'Who?';
+
+  @override
+  String get addPeopleWhoHelp =>
+      'Type an email address and press Enter, or paste several.';
+
+  @override
+  String get addPeopleEmails => 'Email addresses';
+
+  @override
+  String get addPeopleNotAnEmail => 'That doesn\'t look like an email address';
+
+  @override
+  String get addPeopleGroups => 'Which groups?';
+
+  @override
+  String get addPeopleGroupsHelp => 'You can do this later too.';
+
+  @override
+  String get addPeopleSuperAdminOn =>
+      'They will control every portfolio, person and setting.';
+
+  @override
+  String get addPeopleSuperAdminOff =>
+      'Off. They only get what their groups allow.';
+
+  @override
+  String addPeopleProgress(String done, String total) {
+    return '$done of $total added';
+  }
+
+  @override
+  String get addPeopleSendLinks =>
+      'Send each person their own link. It lets them set up their account, and works for 7 days. You can copy it again on the Users page.';
+
+  @override
+  String get addPeopleCanSignIn => 'They can sign in now.';
+
+  @override
+  String get addPeopleAlready => 'They are already a user.';
+
+  @override
+  String get addPeopleNotAdded => 'They couldn\'t be added.';
+
+  @override
+  String addPeopleNotAddedWhy(String reason) {
+    return 'They couldn\'t be added: $reason';
+  }
+
+  @override
+  String get addPeopleCopied => 'Copied';
+
+  @override
+  String get addPeopleMore => 'Add more people';
+
+  @override
+  String get addPeopleFinish => 'Done';
+
+  @override
+  String addPeopleCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Add $count people',
+      one: 'Add 1 person',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String addPeopleDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count people added',
+      one: '1 person added',
+      zero: 'No one was added',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String addPeopleRetry(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Try the $count that failed again',
+      one: 'Try the one that failed again',
+    );
+    return '$_temp0';
+  }
 }

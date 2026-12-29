@@ -104,6 +104,17 @@ class PersonSuperuserSearchSpec extends BaseSpec {
       found(PersonStatus.INVITED, Opts.empty(), 1, 1).max == 3
   }
 
+  def "someone added again after being deactivated can register with their new link"() {
+    given: "someone who registered, so they have no token, and was deactivated"
+      def email = "ling-${ranName()}@omu.example".toString().toLowerCase()
+      createPerson("Lingling Kwong", email)
+      personSqlApi.delete(email, true)
+    when:
+      def again = personSqlApi.create(email, "Lingling Kwong", null)
+    then:
+      personSqlApi.getByToken(again.token, Opts.empty()).email == email
+  }
+
   def "a summary of a person always has a status, as clients rely on it"() {
     given:
       def ling = new Person().id(new PersonId().id(UUID.randomUUID())).name("Ling").email("ling@omu.example").version(1L)

@@ -193,8 +193,6 @@
   "manageUsersDocumentation": "Manage Users Documentation",
   "@manageUsersDocumentation": { "description": "Label for manage users docs link" },
 
-  "createNewUser": "Create new user",
-  "@createNewUser": { "description": "Button to create a new user" },
 
 
   "columnName": "Name",
@@ -234,8 +232,6 @@
   },
 
 
-  "registrationUrl": "Registration URL",
-  "@registrationUrl": { "description": "Label for the registration URL in user info dialog" },
 
   "copyUrlToClipboard": "Copy URL to Clipboard",
   "@copyUrlToClipboard": { "description": "Tooltip for the copy-registration-URL button" },
@@ -565,35 +561,18 @@
   "createAdminServiceAccount": "Create Admin Service Account",
   "@createAdminServiceAccount": { "description": "Button to create an admin service account" },
 
-  "createUserInstructions": "To create a new user please first provide their email address",
-  "@createUserInstructions": { "description": "Instruction text on the create user form" },
 
   "invalidEmailAddress": "Please enter a valid email address",
   "@invalidEmailAddress": { "description": "Validation message for invalid email" },
 
-  "addUserToGroupsHint": "Add user to some portfolio groups or leave it blank to add them later",
-  "@addUserToGroupsHint": { "description": "Hint text for the portfolio group selector on create user form" },
 
-  "userCreated": "User created!",
-  "@userCreated": { "description": "Success heading after creating a user" },
 
-  "sendRegistrationUrlInstructions": "You will need to email this URL to the new user, so they can complete their registration and set their password.",
-  "@sendRegistrationUrlInstructions": { "description": "Instruction shown after user creation with local auth" },
 
-  "userCanSignIn": "The user can now sign in and they will be able to access the system.",
-  "@userCanSignIn": { "description": "Instruction shown after user creation with SSO auth" },
 
   "close": "Close",
   "@close": { "description": "Close button label" },
 
-  "createAnotherUser": "Create another user",
-  "@createAnotherUser": { "description": "Button to go back and create another user" },
 
-  "userEmailAlreadyExists": "User with email '{email}' already exists",
-  "@userEmailAlreadyExists": {
-    "description": "Error when creating a user whose email already exists",
-    "placeholders": { "email": { "type": "String" } }
-  },
 
   "appSettingsTitle": "Application settings",
   "@appSettingsTitle": { "description": "Page header for the application settings screen" },
@@ -4554,5 +4533,47 @@
   "peopleDeactivateDetail": "They can't sign in any more, and are removed from all of their groups. You can activate them again later, but have to put them back in their groups.",
   "@peopleDeactivateDetail": {"description": "What deactivating someone does"},
   "peopleKeepActive": "Keep them active",
-  "@peopleKeepActive": {"description": "Button: don't deactivate them"}
+  "@peopleKeepActive": {"description": "Button: don't deactivate them"},
+  "addPeople": "Add people",
+  "@addPeople": {"description": "Heading and button: add people to the organisation"},
+  "addPeopleWho": "Who?",
+  "@addPeopleWho": {"description": "Heading above the email addresses of the people to add"},
+  "addPeopleWhoHelp": "Type an email address and press Enter, or paste several.",
+  "@addPeopleWhoHelp": {"description": "How to enter the email addresses"},
+  "addPeopleEmails": "Email addresses",
+  "@addPeopleEmails": {"description": "Field for the email addresses of the people to add"},
+  "addPeopleNotAnEmail": "That doesn't look like an email address",
+  "@addPeopleNotAnEmail": {"description": "What was typed isn't an email address"},
+  "addPeopleGroups": "Which groups?",
+  "@addPeopleGroups": {"description": "Heading above the groups to put people in"},
+  "addPeopleGroupsHelp": "You can do this later too.",
+  "@addPeopleGroupsHelp": {"description": "Choosing groups isn't needed to add people"},
+  "addPeopleSuperAdminOn": "They will control every portfolio, person and setting.",
+  "@addPeopleSuperAdminOn": {"description": "Warning while people are to be added as super admins"},
+  "addPeopleSuperAdminOff": "Off. They only get what their groups allow.",
+  "@addPeopleSuperAdminOff": {"description": "People aren't to be added as super admins"},
+  "addPeopleProgress": "{done} of {total} added",
+  "@addPeopleProgress": {"description": "Heading while people are being added", "placeholders": {"done": {"type": "String"}, "total": {"type": "String"}}},
+  "addPeopleSendLinks": "Send each person their own link. It lets them set up their account, and works for 7 days. You can copy it again on the Users page.",
+  "@addPeopleSendLinks": {"description": "What to do with the registration links"},
+  "addPeopleCanSignIn": "They can sign in now.",
+  "@addPeopleCanSignIn": {"description": "The people were added and don't have to register"},
+  "addPeopleAlready": "They are already a user.",
+  "@addPeopleAlready": {"description": "This email address belongs to someone who was added before"},
+  "addPeopleNotAdded": "They couldn't be added.",
+  "@addPeopleNotAdded": {"description": "Someone wasn't added, for a reason that isn't known"},
+  "addPeopleNotAddedWhy": "They couldn't be added: {reason}",
+  "@addPeopleNotAddedWhy": {"description": "Someone wasn't added, and why, in the server's words", "placeholders": {"reason": {"type": "String"}}},
+  "addPeopleCopied": "Copied",
+  "@addPeopleCopied": {"description": "Button: this link has been copied"},
+  "addPeopleMore": "Add more people",
+  "@addPeopleMore": {"description": "Button: back to the empty form"},
+  "addPeopleFinish": "Done",
+  "@addPeopleFinish": {"description": "Button: back to the list of people"},
+  "addPeopleCount": "{count, plural, =1{Add 1 person} other{Add {count} people}}",
+  "@addPeopleCount": {"description": "Button: add the people whose addresses were entered", "placeholders": {"count": {"type": "int"}}},
+  "addPeopleDone": "{count, plural, =0{No one was added} =1{1 person added} other{{count} people added}}",
+  "@addPeopleDone": {"description": "Heading once people have been added", "placeholders": {"count": {"type": "int"}}},
+  "addPeopleRetry": "{count, plural, =1{Try the one that failed again} other{Try the {count} that failed again}}",
+  "@addPeopleRetry": {"description": "Button: try to add those who couldn't be", "placeholders": {"count": {"type": "int"}}}
 }
