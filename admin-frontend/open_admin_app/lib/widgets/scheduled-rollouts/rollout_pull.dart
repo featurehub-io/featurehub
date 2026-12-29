@@ -465,7 +465,9 @@ class _RolloutPullScreenState extends State<RolloutPullScreen> {
     PullPlan plan,
     PulledPoint p,
   ) {
-    final problem = !plan.fits(p)
+    final problem = plan.isTooEarly(p)
+        ? l10n.rolloutPullTooEarly
+        : !plan.fits(p)
         ? l10n.rolloutPullSameTime
         : p.isToCome && !p.at.isAfter(widget.now())
         ? l10n.rolloutPullGone
