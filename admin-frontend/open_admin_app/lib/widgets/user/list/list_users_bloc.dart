@@ -35,8 +35,8 @@ class ListUsersBloc implements Bloc {
   }
 
   /// the account's new token, and when it expires
-  Future<AdminServiceResetTokenResponse> resetApiKey(SearchPerson person) {
-    return mrClient.personServiceApi.resetSecurityToken(person.id);
+  Future<AdminServiceResetTokenResponse> resetApiKey(String accountId) {
+    return mrClient.personServiceApi.resetSecurityToken(accountId);
   }
 
   Future<SearchPersonResult> findPeople(
@@ -81,15 +81,23 @@ class ListUsersBloc implements Bloc {
     return results;
   }
 
-  List<SearchPerson> transformAdminApiKeys(SearchPersonResult data) {
-    final results = <SearchPerson>[];
+  /// as many as the server gives at once
+  static const _mostAtOnce = 100;
 
-    for (var person in data.summarisedPeople) {
-      final spr = person;
-
-      results.add(spr);
+  /// Every admin service account, by name, with the groups each is in.
+  Future<List<Person>> findAdminServiceAccounts() async {
+    final found = <String, Person>{};
+    for (var startAt = 0;; startAt += _mostAtOnce) {
+      final page = await _personServiceApi.findPeople(
+          order: SortOrder.ASC,
+          includeGroups: true,
+          pageSize: _mostAtOnce,
+          startAt: startAt,
+          personTypes: [PersonType.serviceAccount]);
+      // by id, as one made or deleted meanwhile moves the others between pages
+      found.addAll({for (final account in page.people) account.id!.id: account});
+      if (page.people.length < _mostAtOnce) return found.values.toList();
     }
-    return results;
   }
 
   Future<Person> getPerson(String id) async {

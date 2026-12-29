@@ -96,6 +96,9 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
 * On the Service accounts page: `sa-find` (above ten), `sa-edit-{name}`, `sa-application-{name}-{application name}`,
   `sa-reset-{name}`, then `sa-confirm-reset-client` or `sa-confirm-reset-server`, and `sa-see-keys` in the message after;
   `sa-delete-{name}`, then `sa-confirm-delete`. `confirm-keep` is the way out of any question asked inside a card
+* On the Admin service accounts page: `admin-sa-find` (above ten), `admin-sa-edit-{name}`, `admin-sa-add-group-{name}` (when it
+  is in no group), `admin-sa-reset-{name}`, then `admin-sa-confirm-reset`, and `admin-sa-token-done` under the new token;
+  `admin-sa-delete-{name}`, then `admin-sa-confirm-delete`
 * On the Portfolios page: `portfolio-edit-{name}`, `portfolio-delete-{name}`, `portfolio-applications-{name}`,
   `portfolio-groups-{name}`, `portfolio-confirm-name` and `portfolio-confirm-delete` in the question about deleting it, and
   `portfolio-find` when there are more than ten

@@ -917,41 +917,11 @@ abstract class AppLocalizations {
   /// **'Create new group'**
   String get createNewGroup;
 
-  /// Button to open the add-members dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Add members'**
-  String get addMembers;
-
-  /// Table column header for member type
-  ///
-  /// In en, this message translates to:
-  /// **'Type (User or Admin Service Account)'**
-  String get columnMemberType;
-
-  /// Member type label: regular user
-  ///
-  /// In en, this message translates to:
-  /// **'User'**
-  String get memberTypeUser;
-
-  /// Member type label: service account
-  ///
-  /// In en, this message translates to:
-  /// **'Service Account'**
-  String get memberTypeServiceAccount;
-
   /// Tooltip on the remove-member icon button
   ///
   /// In en, this message translates to:
   /// **'Remove from group'**
   String get removeFromGroup;
-
-  /// Snackbar after removing a member from a group
-  ///
-  /// In en, this message translates to:
-  /// **'\'{name}\' removed from group \'{groupName}\''**
-  String memberRemovedFromGroup(String name, String groupName);
 
   /// Empty state when no groups exist in the portfolio
   ///
@@ -970,18 +940,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Select group'**
   String get selectGroup;
-
-  /// Title of the add-members dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Add members to group {groupName}'**
-  String addMembersToGroupTitle(String groupName);
-
-  /// Label in the members chip input field
-  ///
-  /// In en, this message translates to:
-  /// **'Enter members to add to group...'**
-  String get enterMembersToAdd;
 
   /// Submit button in the add-members dialog
   ///
@@ -1012,12 +970,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Create new service account'**
   String get createNewServiceAccount;
-
-  /// Title of the dialog that asks before a service account, or an admin service account, is deleted
-  ///
-  /// In en, this message translates to:
-  /// **'Delete service account \'{name}\'?'**
-  String saDeleteTitle(String name);
 
   /// Error title when deleting a service account fails
   ///
@@ -2141,24 +2093,6 @@ abstract class AppLocalizations {
   /// **'Remote configuration (JSON)'**
   String get featureTypeJson;
 
-  /// Warning text in the admin SA token reset dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Are you sure you want to reset the access token for this service account?\nThis will invalidate the current token!'**
-  String get adminSaResetTokenWarning;
-
-  /// Dialog title after resetting an admin SDK token
-  ///
-  /// In en, this message translates to:
-  /// **'Admin SDK access token has been reset'**
-  String get adminSdkTokenReset;
-
-  /// Snackbar after resetting an admin SDK token
-  ///
-  /// In en, this message translates to:
-  /// **'Admin SDK access token has been reset!'**
-  String get adminSdkTokenResetSnackbar;
-
   /// Error when resetting an admin SA token fails
   ///
   /// In en, this message translates to:
@@ -2609,35 +2543,11 @@ abstract class AppLocalizations {
   /// **'Group Permissions Documentation'**
   String get groupPermissionsDocumentation;
 
-  /// Placeholder text when no group is selected
-  ///
-  /// In en, this message translates to:
-  /// **'You need to select a group to edit the permissions for.'**
-  String get selectGroupToEditPermissions;
-
   /// Message when no environments exist yet
   ///
   /// In en, this message translates to:
   /// **'You need to first create some \'Environments\' for this application.'**
   String get needToCreateEnvironmentsFirst;
-
-  /// Label above the feature-level permissions dropdown
-  ///
-  /// In en, this message translates to:
-  /// **'Set feature level permissions'**
-  String get setFeatureLevelPermissions;
-
-  /// Label above the app strategy permissions dropdown
-  ///
-  /// In en, this message translates to:
-  /// **'Set application strategy permissions'**
-  String get setAppStrategyPermissions;
-
-  /// Label above the per-environment permissions table
-  ///
-  /// In en, this message translates to:
-  /// **'Set feature value level permissions per environment'**
-  String get setFeatureValuePermissions;
 
   /// Table column header for Read permission
   ///
@@ -2698,18 +2608,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'We strongly recommend setting production environments with only \'Read\' permission for service accounts. The \'Lock/Unlock\' and \'Change value\' permissions typically given to service accounts for testing purposes, e.g. changing feature values states through the SDK when running tests.'**
   String get serviceAccountInfoMessage;
-
-  /// Hint text for the service account selector dropdown
-  ///
-  /// In en, this message translates to:
-  /// **'Select service account'**
-  String get selectServiceAccount;
-
-  /// Label above the service account permissions table
-  ///
-  /// In en, this message translates to:
-  /// **'Set the service account access to features for each environment'**
-  String get setServiceAccountPermissions;
 
   /// Snackbar after updating service account permissions
   ///
@@ -2993,47 +2891,11 @@ abstract class AppLocalizations {
   /// **'Copy Content'**
   String get copyContent;
 
-  /// Hint text for the service accounts search field
-  ///
-  /// In en, this message translates to:
-  /// **'Search Service Accounts'**
-  String get searchServiceAccounts;
-
-  /// Table column header and info-row label for name
-  ///
-  /// In en, this message translates to:
-  /// **'Name'**
-  String get colName;
-
-  /// Table column header and info-row label for groups
-  ///
-  /// In en, this message translates to:
-  /// **'Groups'**
-  String get colGroups;
-
-  /// Tooltip on the reset-token icon button in the admin service accounts table
-  ///
-  /// In en, this message translates to:
-  /// **'Reset Admin SDK access token'**
-  String get resetAdminSdkToken;
-
-  /// Body text of the delete-service-account confirmation dialog
-  ///
-  /// In en, this message translates to:
-  /// **'This service account will be removed from all groups and deleted from the organization. \n\nThis cannot be undone!'**
-  String get adminSADeleteContent;
-
   /// Snackbar after deleting an admin service account
   ///
   /// In en, this message translates to:
   /// **'Service account \'{name}\' deleted!'**
   String adminSADeleted(String name);
-
-  /// Title of the admin service account info dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Admin Service Account details'**
-  String get adminSADetailsTitle;
 
   /// Label above the access token value
   ///
@@ -4390,12 +4252,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove {name}'**
   String removeNamed(String name);
-
-  /// Accessible name and tooltip of an info icon button in a list row
-  ///
-  /// In en, this message translates to:
-  /// **'Details of {name}'**
-  String detailsOfNamed(String name);
 
   /// Accessible name and tooltip of the button that opens the side menu
   ///
@@ -10980,6 +10836,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 group} other{{count} groups}}'**
   String portfolioGroupCount(int count);
+
+  /// Said on the card of an admin service account that is in no group
+  ///
+  /// In en, this message translates to:
+  /// **'In no groups, so it can\'t do anything.'**
+  String get adminSaNoGroups;
+
+  /// Button that goes to where the account's groups are chosen
+  ///
+  /// In en, this message translates to:
+  /// **'Add it to a group'**
+  String get adminSaAddToGroup;
+
+  /// Button that asks about resetting an admin service account's token
+  ///
+  /// In en, this message translates to:
+  /// **'Reset token'**
+  String get adminSaResetToken;
+
+  /// Asked before an admin service account's token is reset
+  ///
+  /// In en, this message translates to:
+  /// **'Replace every token it has?'**
+  String get adminSaResetQuestion;
+
+  /// What resetting an admin service account's token does, and the other way
+  ///
+  /// In en, this message translates to:
+  /// **'Everything using any of them stops working until it has the new one. To change over without stopping anything, edit the account and create another token instead.'**
+  String get adminSaResetDetail;
+
+  /// Button that resets the token
+  ///
+  /// In en, this message translates to:
+  /// **'Replace them'**
+  String get adminSaResetConfirm;
+
+  /// Button that leaves the tokens as they are
+  ///
+  /// In en, this message translates to:
+  /// **'Keep them'**
+  String get adminSaKeepTokens;
+
+  /// Asked before an admin service account is deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this account?'**
+  String get adminSaDeleteQuestion;
+
+  /// What deleting an admin service account does
+  ///
+  /// In en, this message translates to:
+  /// **'It is removed from its groups, and everything using its tokens stops working. This can\'t be undone.'**
+  String get adminSaDeleteDetail;
+
+  /// Button that leaves the account as it is
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it'**
+  String get adminSaKeepIt;
+
+  /// Button that puts a new token away: it can't be shown again
+  ///
+  /// In en, this message translates to:
+  /// **'I\'ve copied it'**
+  String get adminSaTokenCopied;
+
+  /// Under a new admin service account token on its card
+  ///
+  /// In en, this message translates to:
+  /// **'Copy it now. It won\'t be shown again.'**
+  String get adminSaTokenOnce;
 }
 
 class _AppLocalizationsDelegate

@@ -5,7 +5,6 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/identity_providers.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
-import 'package:open_admin_app/widgets/admin_sdk_service_account/list_admin_service_accounts_widget.dart';
 import 'package:open_admin_app/widgets/group/group_bloc.dart';
 import 'package:open_admin_app/widgets/group/group_update_widget.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_bloc.dart';
@@ -34,7 +33,7 @@ class _Groups implements GroupBloc {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
-/// the only person, or admin service account, there is
+/// the only person there is
 class _People implements ListUsersBloc {
   @override
   final ManagementRepositoryClientBloc mrClient;
@@ -48,9 +47,6 @@ class _People implements ListUsersBloc {
         SearchPerson(
             id: 'orm', name: 'Ormkorn', email: 'orm@omu.co', version: 1, personType: personType, groupCount: 1)
       ]);
-
-  @override
-  List<SearchPerson> transformAdminApiKeys(SearchPersonResult data) => data.summarisedPeople;
 
   @override
   List<SearchPersonEntry> transformPeople(SearchPersonResult data) => [
@@ -79,13 +75,6 @@ void main() {
       '删除用户组「Ormkorn」？'
     ),
     ('user', () => page(const PersonListWidget()), true, "Delete user 'Ormkorn'?", '删除用户「Ormkorn」？'),
-    (
-      'admin service account',
-      () => page(const AdminServiceAccountsListWidget()),
-      true,
-      "Delete service account 'Ormkorn'?",
-      '删除服务账号「Ormkorn」？'
-    ),
   ]) {
     for (final (language, title) in [('en', english), ('zh', chinese)]) {
       testWidgets('the title of the dialog that deletes: $what, in $language',

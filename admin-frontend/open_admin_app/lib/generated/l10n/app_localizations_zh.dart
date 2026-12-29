@@ -474,24 +474,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get createNewGroup => '创建新用户组';
 
   @override
-  String get addMembers => '添加成员';
-
-  @override
-  String get columnMemberType => '类型（用户或管理员服务账号）';
-
-  @override
-  String get memberTypeUser => '用户';
-
-  @override
-  String get memberTypeServiceAccount => '服务账号';
-
-  @override
   String get removeFromGroup => '从用户组中移除';
-
-  @override
-  String memberRemovedFromGroup(String name, String groupName) {
-    return '「$name」已从用户组「$groupName」中移除';
-  }
 
   @override
   String get noGroupsFound => '该项目组合中未找到用户组';
@@ -501,14 +484,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get selectGroup => '选择用户组';
-
-  @override
-  String addMembersToGroupTitle(String groupName) {
-    return '向用户组「$groupName」添加成员';
-  }
-
-  @override
-  String get enterMembersToAdd => '输入要添加到用户组的成员...';
 
   @override
   String get addToGroup => '添加到用户组';
@@ -526,11 +501,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get createNewServiceAccount => '创建新服务账号';
-
-  @override
-  String saDeleteTitle(String name) {
-    return '删除服务账号「$name」？';
-  }
 
   @override
   String saDeleteError(String name) {
@@ -1168,15 +1138,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get featureTypeJson => '远程配置（JSON）';
 
   @override
-  String get adminSaResetTokenWarning => '您确定要重置此服务账号的访问令牌吗？\n这将使当前令牌失效！';
-
-  @override
-  String get adminSdkTokenReset => '管理员 SDK 访问令牌已重置';
-
-  @override
-  String get adminSdkTokenResetSnackbar => '管理员 SDK 访问令牌已重置！';
-
-  @override
   String get unableToResetToken => '无法重置访问令牌';
 
   @override
@@ -1428,19 +1389,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get groupPermissionsDocumentation => '用户组权限文档';
 
   @override
-  String get selectGroupToEditPermissions => '请选择要编辑权限的用户组。';
-
-  @override
   String get needToCreateEnvironmentsFirst => '请先为此应用创建「环境」。';
-
-  @override
-  String get setFeatureLevelPermissions => '设置功能级别权限';
-
-  @override
-  String get setAppStrategyPermissions => '设置应用策略权限';
-
-  @override
-  String get setFeatureValuePermissions => '设置每个环境的功能值级别权限';
 
   @override
   String get permRead => '读取';
@@ -1474,12 +1423,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get serviceAccountInfoMessage =>
       '我们强烈建议将生产环境的服务账号权限设置为仅「读取」。「锁定/解锁」和「修改值」权限通常用于测试目的，例如通过 SDK 在运行测试时更改功能值状态。';
-
-  @override
-  String get selectServiceAccount => '选择服务账号';
-
-  @override
-  String get setServiceAccountPermissions => '为每个环境设置服务账号的功能访问权限';
 
   @override
   String serviceAccountUpdated(String name) {
@@ -1631,27 +1574,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copyContent => '复制内容';
 
   @override
-  String get searchServiceAccounts => '搜索服务账号';
-
-  @override
-  String get colName => '名称';
-
-  @override
-  String get colGroups => '用户组';
-
-  @override
-  String get resetAdminSdkToken => '重置管理员 SDK 访问令牌';
-
-  @override
-  String get adminSADeleteContent => '该服务账号将从所有用户组中移除并从组织中删除。\n\n此操作无法撤销！';
-
-  @override
   String adminSADeleted(String name) {
     return '服务账号「$name」已删除！';
   }
-
-  @override
-  String get adminSADetailsTitle => '管理员服务账号详情';
 
   @override
   String get accessToken => '访问令牌';
@@ -2389,11 +2314,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String removeNamed(String name) {
     return '移除 $name';
-  }
-
-  @override
-  String detailsOfNamed(String name) {
-    return '$name 的详情';
   }
 
   @override
@@ -6663,4 +6583,41 @@ class AppLocalizationsZh extends AppLocalizations {
   String portfolioGroupCount(int count) {
     return '$count个用户组';
   }
+
+  @override
+  String get adminSaNoGroups => '不属于任何用户组，因此无法执行任何操作。';
+
+  @override
+  String get adminSaAddToGroup => '将其添加到用户组';
+
+  @override
+  String get adminSaResetToken => '重置令牌';
+
+  @override
+  String get adminSaResetQuestion => '要替换它的所有令牌吗？';
+
+  @override
+  String get adminSaResetDetail =>
+      '使用其中任何令牌的程序都会停止工作，直到换上新令牌。如需在不中断的情况下更换，请编辑该账号并另外创建一个令牌。';
+
+  @override
+  String get adminSaResetConfirm => '替换';
+
+  @override
+  String get adminSaKeepTokens => '保留';
+
+  @override
+  String get adminSaDeleteQuestion => '要删除此账号吗？';
+
+  @override
+  String get adminSaDeleteDetail => '它将从所属的用户组中移除，使用其令牌的程序都会停止工作。此操作无法撤销。';
+
+  @override
+  String get adminSaKeepIt => '保留';
+
+  @override
+  String get adminSaTokenCopied => '我已复制';
+
+  @override
+  String get adminSaTokenOnce => '请立即复制，之后将不再显示。';
 }

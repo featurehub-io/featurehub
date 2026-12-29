@@ -438,29 +438,13 @@
   "createNewGroup": "Create new group",
   "@createNewGroup": { "description": "Button to create a new group" },
 
-  "addMembers": "Add members",
-  "@addMembers": { "description": "Button to open the add-members dialog" },
 
-  "columnMemberType": "Type (User or Admin Service Account)",
-  "@columnMemberType": { "description": "Table column header for member type" },
 
-  "memberTypeUser": "User",
-  "@memberTypeUser": { "description": "Member type label: regular user" },
 
-  "memberTypeServiceAccount": "Service Account",
-  "@memberTypeServiceAccount": { "description": "Member type label: service account" },
 
   "removeFromGroup": "Remove from group",
   "@removeFromGroup": { "description": "Tooltip on the remove-member icon button" },
 
-  "memberRemovedFromGroup": "'{name}' removed from group '{groupName}'",
-  "@memberRemovedFromGroup": {
-    "description": "Snackbar after removing a member from a group",
-    "placeholders": {
-      "name": { "type": "String" },
-      "groupName": { "type": "String" }
-    }
-  },
 
   "noGroupsFound": "No groups found in the portfolio",
   "@noGroupsFound": { "description": "Empty state when no groups exist in the portfolio" },
@@ -471,14 +455,7 @@
   "selectGroup": "Select group",
   "@selectGroup": { "description": "Hint text in the group dropdown" },
 
-  "addMembersToGroupTitle": "Add members to group {groupName}",
-  "@addMembersToGroupTitle": {
-    "description": "Title of the add-members dialog",
-    "placeholders": { "groupName": { "type": "String" } }
-  },
 
-  "enterMembersToAdd": "Enter members to add to group...",
-  "@enterMembersToAdd": { "description": "Label in the members chip input field" },
 
   "addToGroup": "Add to group",
   "@addToGroup": { "description": "Submit button in the add-members dialog" },
@@ -502,8 +479,6 @@
 
 
 
-  "saDeleteTitle": "Delete service account '{name}'?",
-  "@saDeleteTitle": {"description": "Title of the dialog that asks before a service account, or an admin service account, is deleted", "placeholders": {"name": {"type": "String"}}},
 
   "saDeleteError": "Couldn't delete service account {name}",
   "@saDeleteError": {
@@ -1160,14 +1135,8 @@
   "featureTypeJson": "Remote configuration (JSON)",
   "@featureTypeJson": { "description": "Feature type dropdown option: JSON" },
 
-  "adminSaResetTokenWarning": "Are you sure you want to reset the access token for this service account?\nThis will invalidate the current token!",
-  "@adminSaResetTokenWarning": { "description": "Warning text in the admin SA token reset dialog" },
 
-  "adminSdkTokenReset": "Admin SDK access token has been reset",
-  "@adminSdkTokenReset": { "description": "Dialog title after resetting an admin SDK token" },
 
-  "adminSdkTokenResetSnackbar": "Admin SDK access token has been reset!",
-  "@adminSdkTokenResetSnackbar": { "description": "Snackbar after resetting an admin SDK token" },
 
   "unableToResetToken": "Unable to reset access token",
   "@unableToResetToken": { "description": "Error when resetting an admin SA token fails" },
@@ -1452,20 +1421,12 @@
   "@groupPermissionsDocumentation": { "description": "External link label for group permissions documentation" },
 
 
-  "selectGroupToEditPermissions": "You need to select a group to edit the permissions for.",
-  "@selectGroupToEditPermissions": { "description": "Placeholder text when no group is selected" },
 
   "needToCreateEnvironmentsFirst": "You need to first create some 'Environments' for this application.",
   "@needToCreateEnvironmentsFirst": { "description": "Message when no environments exist yet" },
 
-  "setFeatureLevelPermissions": "Set feature level permissions",
-  "@setFeatureLevelPermissions": { "description": "Label above the feature-level permissions dropdown" },
 
-  "setAppStrategyPermissions": "Set application strategy permissions",
-  "@setAppStrategyPermissions": { "description": "Label above the app strategy permissions dropdown" },
 
-  "setFeatureValuePermissions": "Set feature value level permissions per environment",
-  "@setFeatureValuePermissions": { "description": "Label above the per-environment permissions table" },
 
   "permRead": "Read",
   "@permRead": { "description": "Table column header for Read permission" },
@@ -1501,11 +1462,7 @@
   "@serviceAccountInfoMessage": { "description": "Info card on the Service Account Permissions tab" },
 
 
-  "selectServiceAccount": "Select service account",
-  "@selectServiceAccount": { "description": "Hint text for the service account selector dropdown" },
 
-  "setServiceAccountPermissions": "Set the service account access to features for each environment",
-  "@setServiceAccountPermissions": { "description": "Label above the service account permissions table" },
 
   "serviceAccountUpdated": "Service account '{name}' updated!",
   "@serviceAccountUpdated": {
@@ -1666,20 +1623,10 @@
   "copyContent": "Copy Content",
   "@copyContent": { "description": "Tooltip on the copy button in the webhook detail view" },
 
-  "searchServiceAccounts": "Search Service Accounts",
-  "@searchServiceAccounts": { "description": "Hint text for the service accounts search field" },
 
-  "colName": "Name",
-  "@colName": { "description": "Table column header and info-row label for name" },
 
-  "colGroups": "Groups",
-  "@colGroups": { "description": "Table column header and info-row label for groups" },
 
-  "resetAdminSdkToken": "Reset Admin SDK access token",
-  "@resetAdminSdkToken": { "description": "Tooltip on the reset-token icon button in the admin service accounts table" },
 
-  "adminSADeleteContent": "This service account will be removed from all groups and deleted from the organization. \n\nThis cannot be undone!",
-  "@adminSADeleteContent": { "description": "Body text of the delete-service-account confirmation dialog" },
 
   "adminSADeleted": "Service account '{name}' deleted!",
   "@adminSADeleted": {
@@ -1687,8 +1634,6 @@
     "placeholders": { "name": { "type": "String" } }
   },
 
-  "adminSADetailsTitle": "Admin Service Account details",
-  "@adminSADetailsTitle": { "description": "Title of the admin service account info dialog" },
 
   "accessToken": "Access token",
   "@accessToken": { "description": "Label above the access token value" },
@@ -2367,8 +2312,6 @@
   "@deleteNamed": {"description": "Accessible name and tooltip of a delete icon button in a list row", "placeholders": {"name": {"type": "String"}}},
   "removeNamed": "Remove {name}",
   "@removeNamed": {"description": "Accessible name and tooltip of an icon button that removes something from a list, without deleting it", "placeholders": {"name": {"type": "String"}}},
-  "detailsOfNamed": "Details of {name}",
-  "@detailsOfNamed": {"description": "Accessible name and tooltip of an info icon button in a list row", "placeholders": {"name": {"type": "String"}}},
   "openMenu": "Open menu",
   "@openMenu": {"description": "Accessible name and tooltip of the button that opens the side menu"},
   "closeMenu": "Close menu",
@@ -4549,5 +4492,30 @@
   "portfolioApplicationCount": "{count, plural, =1{1 application} other{{count} applications}}",
   "@portfolioApplicationCount": {"description": "How many applications are in a portfolio", "placeholders": {"count": {"type": "int"}}},
   "portfolioGroupCount": "{count, plural, =1{1 group} other{{count} groups}}",
-  "@portfolioGroupCount": {"description": "How many groups are in a portfolio", "placeholders": {"count": {"type": "int"}}}
+  "@portfolioGroupCount": {"description": "How many groups are in a portfolio", "placeholders": {"count": {"type": "int"}}},
+  "adminSaNoGroups": "In no groups, so it can't do anything.",
+  "@adminSaNoGroups": {"description": "Said on the card of an admin service account that is in no group"},
+  "adminSaAddToGroup": "Add it to a group",
+  "@adminSaAddToGroup": {"description": "Button that goes to where the account's groups are chosen"},
+  "adminSaResetToken": "Reset token",
+  "@adminSaResetToken": {"description": "Button that asks about resetting an admin service account's token"},
+  "adminSaResetQuestion": "Replace every token it has?",
+  "@adminSaResetQuestion": {"description": "Asked before an admin service account's token is reset"},
+  "adminSaResetDetail": "Everything using any of them stops working until it has the new one. To change over without stopping anything, edit the account and create another token instead.",
+  "@adminSaResetDetail": {"description": "What resetting an admin service account's token does, and the other way"},
+  "adminSaResetConfirm": "Replace them",
+  "@adminSaResetConfirm": {"description": "Button that resets the token"},
+  "adminSaKeepTokens": "Keep them",
+  "@adminSaKeepTokens": {"description": "Button that leaves the tokens as they are"},
+  "adminSaDeleteQuestion": "Delete this account?",
+  "@adminSaDeleteQuestion": {"description": "Asked before an admin service account is deleted"},
+  "adminSaDeleteDetail": "It is removed from its groups, and everything using its tokens stops working. This can't be undone.",
+  "@adminSaDeleteDetail": {"description": "What deleting an admin service account does"},
+  "adminSaKeepIt": "Keep it",
+  "@adminSaKeepIt": {"description": "Button that leaves the account as it is"},
+  "adminSaTokenCopied": "I've copied it",
+  "@adminSaTokenCopied": {"description": "Button that puts a new token away: it can't be shown again"},
+  "adminSaTokenOnce": "Copy it now. It won't be shown again.",
+  "@adminSaTokenOnce": {"description": "Under a new admin service account token on its card"}
+
 }
