@@ -67,6 +67,9 @@ class _RolloutDialog extends StatelessWidget {
 class PointDialog extends StatefulWidget {
   final ManagementRepositoryClientBloc client;
   final String title;
+
+  /// what the button that takes the time says
+  final String confirm;
   final DateTime initial;
 
   /// why [DateTime] won't do, or null when it has been taken
@@ -76,6 +79,7 @@ class PointDialog extends StatefulWidget {
     super.key,
     required this.client,
     required this.title,
+    required this.confirm,
     required this.initial,
     required this.onPoint,
   });
@@ -105,11 +109,10 @@ class _PointDialogState extends State<PointDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
     return _RolloutDialog(
       client: widget.client,
       title: widget.title,
-      confirm: l10n.ok,
+      confirm: widget.confirm,
       testId: 'rollout-point-ok',
       onConfirm: _confirm,
       children: [
@@ -280,7 +283,7 @@ class _StepDialogState extends State<StepDialog> {
     return _RolloutDialog(
       client: widget.client,
       title: widget.title,
-      confirm: l10n.ok,
+      confirm: l10n.rolloutSetChangeConfirm,
       testId: 'rollout-step-ok',
       onConfirm: _confirm,
       children: [
@@ -541,7 +544,7 @@ class _ShiftDialogState extends State<ShiftDialog> {
     return _RolloutDialog(
       client: widget.client,
       title: l10n.rolloutShift,
-      confirm: l10n.ok,
+      confirm: l10n.rolloutShiftConfirm,
       testId: 'rollout-shift-ok',
       onConfirm: _confirm,
       children: [

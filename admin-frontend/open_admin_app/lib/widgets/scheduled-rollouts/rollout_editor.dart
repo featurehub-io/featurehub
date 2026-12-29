@@ -141,6 +141,7 @@ class _RolloutEditorState extends State<RolloutEditor> {
     (_) => PointDialog(
       client: widget.bloc.mrClient,
       title: l10n.rolloutAddPoint,
+      confirm: l10n.rolloutAddPoint,
       initial: _nextPoint,
       onPoint: (at) {
         if (!_draft.addPoint(at)) return l10n.rolloutTimeTaken;
@@ -155,6 +156,7 @@ class _RolloutEditorState extends State<RolloutEditor> {
         (_) => PointDialog(
           client: widget.bloc.mrClient,
           title: l10n.rolloutMovePoint,
+          confirm: l10n.rolloutMovePoint,
           initial: from,
           onPoint: (at) {
             if (!_draft.canMoveTo(from, at)) return l10n.rolloutTimeTaken;

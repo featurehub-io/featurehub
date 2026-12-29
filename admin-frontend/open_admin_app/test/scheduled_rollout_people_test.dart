@@ -893,7 +893,7 @@ void main() {
     ) async {
       await open(tester, ownerless());
       await tap(tester, find.widgetWithText(OutlinedButton, 'Take ownership'));
-      expect(find.textContaining('It becomes yours'), findsOneWidget);
+      expect(find.textContaining('This rollout becomes yours, as Orm is'), findsOneWidget);
       expect(api.did, isEmpty);
       await tap(tester, button('Take ownership'));
       expect(api.did, ['take ownership']);

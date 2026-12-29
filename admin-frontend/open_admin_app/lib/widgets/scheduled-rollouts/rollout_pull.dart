@@ -176,6 +176,7 @@ class _RolloutPullScreenState extends State<RolloutPullScreen> {
         (_) => PointDialog(
           client: widget.bloc.mrClient,
           title: l10n.rolloutPullMovePointOf(point.number!),
+          confirm: l10n.rolloutMovePoint,
           initial: point.at,
           onPoint: (at) {
             if (!_plan.canBeAt(point, at)) return l10n.rolloutTimeTaken;

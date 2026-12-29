@@ -67,6 +67,7 @@ test('a ramp is drafted, scrubbed through, saved and enabled', async ({ page }) 
 
   await page.getByTestId('rollout-fill-ramp').click();
   await typeInto(page, page.getByTestId('rollout-ramp-from'), '25');
+  await expect(page.getByTestId('rollout-ramp-ok')).toContainText('Fill in ramp');
   await page.getByTestId('rollout-ramp-ok').click();
   await expect(page.getByText('75%')).toBeVisible();
   await idle(page);
@@ -92,6 +93,14 @@ test('a ramp is drafted, scrubbed through, saved and enabled', async ({ page }) 
   await page.getByRole('menuitem', { name: 'Enable' }).click();
   await page.getByTestId('rollout-action-ok').click();
   await expect(page.getByTestId('rollout-status-Always Wonder ramp')).toContainText('Scheduled');
+  expect((await rollouts(seeded))[0].status).toBe('SCHEDULED');
+
+  // cancelling it can be thought better of
+  await page.getByRole('button', { name: 'Actions for Always Wonder ramp' }).click();
+  await page.getByRole('menuitem', { name: 'Cancel rollout' }).click();
+  await expect(said(page, 'This rollout stops for good')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep rollout' }).click();
+  await expect(page.getByTestId('rollout-action-ok')).toHaveCount(0);
   expect((await rollouts(seeded))[0].status).toBe('SCHEDULED');
 });
 

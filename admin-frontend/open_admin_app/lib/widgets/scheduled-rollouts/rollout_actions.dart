@@ -3,6 +3,7 @@ import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
+import 'package:open_admin_app/widgets/common/fh_notice.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_words.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/scheduled_rollouts_bloc.dart';
@@ -43,18 +44,25 @@ String actionText(
   RolloutAction action,
 ) => action == RolloutAction.stepBack && !pausesToStepBack(rollout)
     ? l10n.rolloutStepBack
-    : _words(l10n, action).$1;
+    : _words(l10n, rollout, action).$1;
 
 (String, String) _words(
   AppLocalizations l10n,
+  ScheduledRollout rollout,
   RolloutAction action,
 ) => switch (action) {
   RolloutAction.enable => (l10n.rolloutEnable, l10n.rolloutEnableHelp),
   RolloutAction.disable => (l10n.rolloutDisable, l10n.rolloutDisableHelp),
   RolloutAction.pause => (l10n.rolloutPause, l10n.rolloutPauseHelp),
-  RolloutAction.resume => (l10n.rolloutResume, l10n.rolloutResumeHelp),
+  RolloutAction.resume => (
+    l10n.rolloutResume,
+    l10n.rolloutResumeHelp(_enabler(l10n, rollout)),
+  ),
   RolloutAction.retry => (l10n.rolloutRetry, l10n.rolloutRetryHelp),
-  RolloutAction.finishNow => (l10n.rolloutFinishNow, l10n.rolloutFinishNowHelp),
+  RolloutAction.finishNow => (
+    l10n.rolloutFinishNow,
+    l10n.rolloutFinishNowHelp(_enabler(l10n, rollout)),
+  ),
   RolloutAction.stepBack => (
     l10n.rolloutPauseStepBack,
     l10n.rolloutPauseStepBackHelp,
@@ -64,10 +72,16 @@ String actionText(
   RolloutAction.unarchive => (l10n.rolloutUnarchive, l10n.rolloutUnarchiveHelp),
   RolloutAction.takeOwnership => (
     l10n.rolloutTakeOwnership,
-    l10n.rolloutTakeOwnershipHelp,
+    l10n.rolloutTakeOwnershipHelp(rollout.owner?.name ?? l10n.rolloutItsOwner),
   ),
-  RolloutAction.takeOver => (l10n.rolloutTakeOver, l10n.rolloutTakeOverHelp),
+  RolloutAction.takeOver => (
+    l10n.rolloutTakeOver,
+    l10n.rolloutTakeOverHelp(_enabler(l10n, rollout)),
+  ),
 };
+
+String _enabler(AppLocalizations l10n, ScheduledRollout rollout) =>
+    rollout.enabler?.name ?? l10n.rolloutItsEnabler;
 
 /// Says what an action does before doing it, and every reason the server gives for refusing it.
 class RolloutActionDialog extends StatefulWidget {
@@ -98,7 +112,9 @@ class RolloutActionDialog extends StatefulWidget {
 
 class _RolloutActionDialogState extends State<RolloutActionDialog> {
   bool _running = false;
-  List<String> _errors = const [];
+
+  /// why it was refused: null if it wasn't, and empty if the server didn't say
+  List<String>? _refused;
 
   /// whether what is on screen says that it will catch up
   bool _saysOverdue = false;
@@ -126,7 +142,10 @@ class _RolloutActionDialogState extends State<RolloutActionDialog> {
     final catchUp = _overdue;
     // a point has passed since they read what this does: it now does something else, so they have to be told first
     if (catchUp != _saysOverdue) return setState(() {});
-    setState(() => _running = true);
+    setState(() {
+      _running = true;
+      _refused = null;
+    });
     try {
       await widget.bloc.run(widget.action, widget.rollout, catchUp: catchUp);
       // closed meanwhile, it isn't the one that is showing
@@ -138,9 +157,7 @@ class _RolloutActionDialogState extends State<RolloutActionDialog> {
       final reasons = refusalReasons(e);
       setState(() {
         _running = false;
-        _errors = reasons.isEmpty
-            ? [AppLocalizations.of(context)!.rolloutActionFailed]
-            : [for (final r in reasons) r.message];
+        _refused = [for (final r in reasons) r.message];
       });
     } finally {
       widget.onTried?.call();
@@ -150,7 +167,7 @@ class _RolloutActionDialogState extends State<RolloutActionDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final (title, help) = _words(l10n, widget.action);
+    final (title, help) = _words(l10n, widget.rollout, widget.action);
     final overdue = _saysOverdue = _overdue;
     final blocked = overdue && _steppedBack;
     return FHAlertDialog(
@@ -160,6 +177,7 @@ class _RolloutActionDialogState extends State<RolloutActionDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12.0,
           children: [
             Text(
               blocked
@@ -168,12 +186,16 @@ class _RolloutActionDialogState extends State<RolloutActionDialog> {
                   ? l10n.rolloutResumeOverdue
                   : help,
             ),
-            for (final e in _errors)
-              Padding(
-                padding: const EdgeInsets.only(top: 8.0),
-                child: Text(
-                  e,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+            if (_refused case final reasons?)
+              FHNotice(
+                kind: FHNoticeKind.error,
+                title: l10n.rolloutActionRefused,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (reasons.isEmpty) Text(l10n.rolloutActionFailed),
+                    for (final r in reasons) Text(r),
+                  ],
                 ),
               ),
           ],
@@ -181,7 +203,9 @@ class _RolloutActionDialogState extends State<RolloutActionDialog> {
       ),
       actions: [
         FHFlatButtonTransparent(
-          title: l10n.close,
+          title: widget.action == RolloutAction.cancel
+              ? l10n.rolloutKeep
+              : l10n.close,
           keepCase: true,
           onPressed: widget.bloc.mrClient.removeOverlay,
         ),
