@@ -10975,6 +10975,12 @@ abstract class AppLocalizations {
   /// **'They aren\'t in any groups.'**
   String get peopleInNoGroups;
 
+  /// After trying to remove someone from a group that a directory group also puts them in
+  ///
+  /// In en, this message translates to:
+  /// **'{name} stays in {group}, as your identity provider puts them there'**
+  String peopleStaysInGroup(String name, String group);
+
   /// Button: choose a group to put someone in
   ///
   /// In en, this message translates to:

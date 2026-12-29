@@ -7032,6 +7032,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get peopleInNoGroups => 'They aren\'t in any groups.';
 
   @override
+  String peopleStaysInGroup(String name, String group) {
+    return '$name stays in $group, as your identity provider puts them there';
+  }
+
+  @override
   String get peopleAddToGroup => 'Add to a group';
 
   @override

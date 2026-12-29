@@ -15,6 +15,10 @@ class SearchPersonEntry {
   bool get hasName => person.name.isNotEmpty && person.name != 'No name';
 }
 
+/// What came of removing someone from a group: one who a directory group also puts in it [stays], as the server puts them
+/// back. Adding them again, to undo it, would then keep them in it after the identity provider has taken them out.
+enum GroupRemoval { removed, stays, refused }
+
 class ListUsersBloc implements Bloc {
   String? search;
   final ManagementRepositoryClientBloc mrClient;
@@ -119,9 +123,16 @@ class ListUsersBloc implements Bloc {
   Future<bool> addToGroup(Group group, String personId) =>
       _told(() => mrClient.groupServiceApi.addPersonsToGroup(group.id, personId: [personId]));
 
-  /// Whether they were removed. If not, whoever is removing them has been told why.
-  Future<bool> removeFromGroup(Group group, String personId) =>
-      _told(() => mrClient.groupServiceApi.deletePersonFromGroup(group.id, personId));
+  /// If it is refused, whoever is removing them has been told why.
+  Future<GroupRemoval> removeFromGroup(Group group, String personId) async {
+    var stays = false;
+    final done = await _told(() async {
+      final now = await mrClient.groupServiceApi.deletePersonFromGroup(group.id, personId, includeMembersV2: true);
+      stays = now.simpleMembers.any((m) => m.id == personId);
+    });
+    if (!done) return GroupRemoval.refused;
+    return stays ? GroupRemoval.stays : GroupRemoval.removed;
+  }
 
   Future<bool> _told(Future<void> Function() change) async {
     try {
