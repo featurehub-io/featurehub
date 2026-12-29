@@ -7018,7 +7018,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String portfolioDeleteDetail(String applications, String groups) {
-    return '$applications and $groups go too, with their environments and features. This can\'t be undone.';
+    return '$applications and $groups go too, with their environments and features. So do its service accounts, so everything using their keys stops working. This can\'t be undone.';
   }
 
   @override

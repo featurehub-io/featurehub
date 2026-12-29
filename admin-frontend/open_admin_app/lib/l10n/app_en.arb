@@ -4538,7 +4538,7 @@
   "@portfolioNoneFound": {"description": "Said when nothing matches what was typed", "placeholders": {"find": {"type": "String"}}},
   "portfolioDeleteQuestion": "Delete it and everything in it?",
   "@portfolioDeleteQuestion": {"description": "Asked before a portfolio is deleted"},
-  "portfolioDeleteDetail": "{applications} and {groups} go too, with their environments and features. This can't be undone.",
+  "portfolioDeleteDetail": "{applications} and {groups} go too, with their environments and features. So do its service accounts, so everything using their keys stops working. This can't be undone.",
   "@portfolioDeleteDetail": {"description": "What goes with a portfolio. applications and groups are portfolioApplicationCount and portfolioGroupCount", "placeholders": {"applications": {"type": "String"}, "groups": {"type": "String"}}},
   "portfolioTypeName": "Type the portfolio's name to confirm",
   "@portfolioTypeName": {"description": "Label of the field that the name is typed into before a portfolio can be deleted"},

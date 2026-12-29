@@ -6642,7 +6642,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String portfolioDeleteDetail(String applications, String groups) {
-    return '$applications和$groups以及其中的环境和功能也会被删除。此操作无法撤销。';
+    return '$applications和$groups以及其中的环境和功能也会被删除。其服务账号也会被删除，所有使用其密钥的程序都将停止工作。此操作无法撤销。';
   }
 
   @override
