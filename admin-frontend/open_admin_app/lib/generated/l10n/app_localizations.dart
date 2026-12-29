@@ -2507,6 +2507,12 @@ abstract class AppLocalizations {
   /// **'e.g. WarehouseA, WarehouseB'**
   String get customValuesExample;
 
+  /// Helper text for the values of a rule whose condition is regex: what is typed is one regular expression, commas and all
+  ///
+  /// In en, this message translates to:
+  /// **'Add patterns one at a time, e.g. {example}'**
+  String regexValuesExample(String example);
+
   /// Label for the number value input field
   ///
   /// In en, this message translates to:

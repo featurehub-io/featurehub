@@ -430,6 +430,9 @@ class EditAttributeStrategyWidgetState
       default:
         return Container(); // nothing until they have chosen one
     }
+    if (widget.attribute.conditional == RolloutStrategyAttributeConditional.REGEX) {
+      helperText = l10n.regexValuesExample(r'^[a-z]{2,5}$');
+    }
 
     return Container(
       padding: const EdgeInsets.all(4.0),
@@ -452,6 +455,7 @@ class EditAttributeStrategyWidgetState
                       decoration: InputDecoration(
                           labelText: labelText,
                           helperText: helperText,
+                          helperMaxLines: 3,
                           labelStyle: Theme.of(context).textTheme.bodyLarge!),
                       // readOnly: !widget.widget.editable,
                       autofocus: true,

@@ -1364,6 +1364,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get customValuesExample => '例如：WarehouseA, WarehouseB';
 
   @override
+  String regexValuesExample(String example) {
+    return '请逐个添加正则表达式，例如：$example';
+  }
+
+  @override
   String get numbers => '数字';
 
   @override

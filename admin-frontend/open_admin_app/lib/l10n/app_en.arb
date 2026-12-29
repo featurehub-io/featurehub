@@ -1366,6 +1366,12 @@
   "customValuesExample": "e.g. WarehouseA, WarehouseB",
   "@customValuesExample": { "description": "Helper text example for custom attribute values" },
 
+  "regexValuesExample": "Add patterns one at a time, e.g. {example}",
+  "@regexValuesExample": {
+    "description": "Helper text for the values of a rule whose condition is regex: what is typed is one regular expression, commas and all",
+    "placeholders": { "example": { "type": "String" } }
+  },
+
   "numbers": "Number(s)",
   "@numbers": { "description": "Label for the number value input field" },
 

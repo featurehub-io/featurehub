@@ -157,6 +157,11 @@ If Preset rules do not satisfy your requirements you also have an ability to att
 
 To create a custom rule, select "Add split targeting rules" from the Feature editing menu and select "Custom" option. Enter "custom key", for example `languages`, set the type, e.g. `string`, a matching condition, e.g. `equals` and provide matching value or a list of values, e.g. `english, spanish, french`
 
+With most conditions, commas separate the values you type, so you can add several at once. With the `regex` condition
+what you type is one pattern, which can have commas of its own, such as `^[a-z]{2,5}$`. To give a rule several patterns,
+type each one and select "Add" before typing the next. A rule with several patterns matches when *any* of them does.
+Spaces at the start and end of a value or pattern are removed.
+
 image::fh_split_targeting_custom.png[Split targeting custom rule,1500]
 
 NOTE: The keys `country`, `device`, `platform`, `userkey` and `version` belong to the preset rules. If you enter one of

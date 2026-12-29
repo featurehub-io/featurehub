@@ -1,5 +1,6 @@
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -448,14 +449,6 @@ void main() {
       expect(find.widgetWithText(Chip, '1.2'), findsOneWidget);
       expect(tester.widget<TextField>(valueField).controller!.text, isEmpty);
     });
-
-    testEditor('any way, with a regular expression that repeats something', (tester) async {
-      await _open(tester, key: 'chago', type: T.STRING, conditional: C.REGEX);
-      await tester.enterText(valueField, r'^o{1,3}rm$, ling');
-      await _click(tester, find.byType(FHFlatButton));
-
-      expect(_provider.saved.single.attributes.single.values, [r'^o{1,3}rm$', 'ling']);
-    });
   });
 
   group('changing the type', () {
@@ -582,30 +575,101 @@ void main() {
     });
   });
 
-  testEditor('a regular expression that repeats something stays whole when its rule becomes a country', (tester) async {
-    await _open(tester, key: 'chago', type: T.STRING, conditional: C.REGEX);
-    await tester.enterText(find.widgetWithText(TextFormField, l10n.customValues), 'o{1,3}rm');
-    await _type(tester, 'country');
-    await tester.testTextInput.receiveAction(TextInputAction.next);
-    await tester.pumpAndSettle();
+  group('with the regex condition', () {
+    final valueField = find.widgetWithText(TextFormField, l10n.customValues);
+    const pattern = r'^kwong[,;]pastry$';
 
-    expect(find.widgetWithText(Chip, 'o{1,3}rm'), findsOneWidget);
-  });
+    Future<void> choose(WidgetTester tester, String condition) async {
+      await _click(tester, conditionDropdown);
+      await tester.tap(find.text(condition).last);
+      await tester.pumpAndSettle();
+    }
 
-  for (final (typed, values) in [
-    ('o,3}', ['o', '3}']),
-    ('o{1,}rm, ling{2}', ['o{1,}rm', 'ling{2}']),
-    ('ling.*, ,orm.*', ['ling.*', 'orm.*']),
-    ('o{1,3},{,2}', ['o{1,3}', '{,2}']),
-  ]) {
-    test('only the comma of a repeat isn\'t between two regular expressions: $typed', () {
-      final attribute = EditingRolloutStrategyAttribute(id: 'ling', type: T.STRING, conditional: C.REGEX, values: [])
-        ..typedValues = typed
-        ..addTypedValues();
-      expect(attribute.values, values);
-      expect(attribute.typedValues, isEmpty);
+    for (final text in [pattern, 'ling.*, orm.*', 'o{1,3}rm', 'o,3}', ',']) {
+      testEditor('what is typed is one pattern: $text', (tester) async {
+        await _open(tester, key: 'chago', type: T.STRING, conditional: C.REGEX);
+        await tester.enterText(valueField, text);
+        await _click(tester, find.byTooltip(l10n.addValue));
+        expect(rule.values, [text]);
+
+        await tester.enterText(valueField, '^uni,\$');
+        await _click(tester, find.byTooltip(l10n.addValue));
+        expect(find.widgetWithText(Chip, text), findsOneWidget);
+        expect(rule.values, [text, '^uni,\$']);
+      });
+    }
+
+    testEditor('text that was not added is saved as one pattern, without the spaces around it', (tester) async {
+      await _open(tester, key: 'chago', type: T.STRING, conditional: C.REGEX, values: ['ling, orm']);
+      await tester.enterText(valueField, '  $pattern ');
+      await _click(tester, find.byType(FHFlatButton));
+
+      expect(_provider.saved.single.attributes.single.values, ['ling, orm', pattern]);
     });
-  }
+
+    testEditor('an empty pattern is not added', (tester) async {
+      await _open(tester, key: 'chago', type: T.STRING, conditional: C.REGEX);
+      await tester.enterText(valueField, '   ');
+      await _click(tester, find.byTooltip(l10n.addValue));
+      expect(rule.values, isEmpty);
+    });
+
+    for (final byAdd in [true, false]) {
+      final how = byAdd ? 'adding' : 'saving';
+      Future<List<dynamic>> finish(WidgetTester tester) async {
+        await _click(tester, byAdd ? find.byTooltip(l10n.addValue) : find.byType(FHFlatButton));
+        return byAdd ? rule.values : _provider.saved.single.attributes.single.values;
+      }
+
+      testEditor('text typed for another condition is one pattern when $how', (tester) async {
+        await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS, values: ['tofu', 'char-siu']);
+        await tester.enterText(valueField, 'ling, orm');
+        await choose(tester, 'regex');
+
+        expect(await finish(tester), ['tofu', 'char-siu', 'ling, orm']);
+      });
+
+      testEditor('text typed for it is several values for another condition when $how', (tester) async {
+        await _open(tester, key: 'chago', type: T.STRING, conditional: C.REGEX, values: [pattern]);
+        await tester.enterText(valueField, 'ling, orm');
+        await choose(tester, 'equals');
+
+        expect(await finish(tester), [pattern, 'ling', 'orm']);
+      });
+    }
+
+    for (final key in ['country', 'device', 'platform']) {
+      testEditor('text still in the field stays one value when the rule becomes $key', (tester) async {
+        await _open(tester, key: 'chago', type: T.STRING, conditional: C.REGEX);
+        await tester.enterText(valueField, 'ling, orm');
+        await _type(tester, key);
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pumpAndSettle();
+
+        expect(rule.values, ['ling, orm']);
+        expect(find.byType(Chip), findsOneWidget);
+      });
+    }
+
+    testEditor('the hint says to add patterns one at a time, all of it to be seen, and only then', (tester) async {
+      await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS);
+      final hint = find.textContaining('one at a time');
+      expect(hint, findsNothing);
+      expect(find.text(l10n.customValuesExample), findsOneWidget);
+
+      await choose(tester, 'regex');
+      expect(hint, findsOneWidget);
+      expect(find.textContaining(r'^[a-z]{2,5}$'), findsOneWidget);
+      expect(find.text(l10n.customValuesExample), findsNothing);
+      final drawn = tester.renderObject<RenderParagraph>(find.descendant(of: hint, matching: find.byType(RichText)));
+      expect(drawn.didExceedMaxLines, isFalse, reason: 'the hint is cut short');
+    });
+
+    testEditor('the hint is there for a user key too', (tester) async {
+      await _open(tester, key: 'userkey', type: T.STRING, conditional: C.REGEX);
+      expect(find.textContaining('one at a time'), findsOneWidget);
+    });
+  });
 
   testEditor('going to another window and back doesn\'t end the typing', (tester) async {
     await _open(tester);
