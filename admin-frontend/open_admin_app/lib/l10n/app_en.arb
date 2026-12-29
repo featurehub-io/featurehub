@@ -55,6 +55,12 @@
   "lightMode": "Light mode",
   "@lightMode": { "description": "Tooltip for the light mode toggle button" },
 
+  "screenReaderSupportOn": "Turn on screen reader support",
+  "@screenReaderSupportOn": { "description": "Button on the sign-in page and in the profile menu, while the Admin UI isn't described to screen readers" },
+
+  "screenReaderSupportOff": "Turn off screen reader support",
+  "@screenReaderSupportOff": { "description": "Button on the sign-in page and in the profile menu, while the Admin UI is described to screen readers" },
+
   "signOut": "Sign out",
   "@signOut": { "description": "Tooltip for the sign-out button" },
 

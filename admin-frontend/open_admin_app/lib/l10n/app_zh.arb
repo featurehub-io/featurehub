@@ -21,6 +21,8 @@
 
   "darkMode": "深色模式",
   "lightMode": "浅色模式",
+  "screenReaderSupportOn": "开启屏幕阅读器支持",
+  "screenReaderSupportOff": "关闭屏幕阅读器支持",
   "signOut": "退出登录",
 
   "applicationSettings": "应用程序设置",

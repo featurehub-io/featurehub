@@ -203,6 +203,18 @@ abstract class AppLocalizations {
   /// **'Light mode'**
   String get lightMode;
 
+  /// Button on the sign-in page and in the profile menu, while the Admin UI isn't described to screen readers
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on screen reader support'**
+  String get screenReaderSupportOn;
+
+  /// Button on the sign-in page and in the profile menu, while the Admin UI is described to screen readers
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off screen reader support'**
+  String get screenReaderSupportOff;
+
   /// Tooltip for the sign-out button
   ///
   /// In en, this message translates to:

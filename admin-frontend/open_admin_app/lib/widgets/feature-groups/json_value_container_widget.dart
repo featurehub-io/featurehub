@@ -65,7 +65,6 @@ class EditJsonValueContainerState
       width: 200,
       height: 30,
       child: InkWell(
-        canRequestFocus: false,
         mouseCursor: SystemMouseCursors.click,
         customBorder: const RoundedRectangleBorder(
           borderRadius: FHRadius.small,

@@ -1,5 +1,6 @@
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:open_admin_app/widgets/accessibility/screen_reader_support.dart';
 import 'package:open_admin_app/widgets/common/external_docs_links_widget.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/dynamic-locale/fh_dynamic_locale.dart';
@@ -114,6 +115,7 @@ class _ProfileMenu extends StatelessWidget {
 
   static const _signOut = '#sign-out';
   static const _theme = '#theme';
+  static const _screenReader = '#screen-reader';
 
   String _role(AppLocalizations l10n) {
     if (mrBloc.userIsSuperAdmin) return l10n.userRoleSuperuser;
@@ -146,6 +148,8 @@ class _ProfileMenu extends StatelessWidget {
                   } else if (choice == _theme) {
                     DynamicTheme.of(context).setBrightness(
                         light ? Brightness.dark : Brightness.light);
+                  } else if (choice == _screenReader) {
+                    screenReaderSupport.choose(!screenReaderSupport.value);
                   } else if (choice.startsWith('#locale:')) {
                     DynamicLocale.of(context)
                         .setLocale(Locale(choice.substring(8)));
@@ -159,7 +163,10 @@ class _ProfileMenu extends StatelessWidget {
                     child: ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: PersonAvatar(person: person),
-                      title: Text(name, overflow: TextOverflow.ellipsis),
+                      // it can't be chosen, but it is there to be read, so it isn't faded as something disabled is
+                      title: Text(name,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: theme.colorScheme.onSurface)),
                       subtitle: Text('${person.email ?? ''}\n$role',
                           maxLines: 2, overflow: TextOverflow.ellipsis),
                     ),
@@ -197,6 +204,15 @@ class _ProfileMenu extends StatelessWidget {
                             : Icons.light_mode_outlined, size: 18),
                         const SizedBox(width: 12),
                         Text(light ? l10n.darkMode : l10n.lightMode),
+                      ])),
+                  PopupMenuItem(
+                      value: _screenReader,
+                      child: Row(children: [
+                        const Icon(Icons.accessibility_new, size: 18),
+                        const SizedBox(width: 12),
+                        Text(screenReaderSupport.value
+                            ? l10n.screenReaderSupportOff
+                            : l10n.screenReaderSupportOn),
                       ])),
                   const PopupMenuDivider(),
                   PopupMenuItem(

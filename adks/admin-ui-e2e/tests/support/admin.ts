@@ -255,12 +255,17 @@ export async function closeMenu(page: Page) {
  * around a rounded button, lines under 5 pixels high and slivers at the box's left or right edge aren't text, and are
  * left out.
  *
+ * [after] leaves out that many pixels at the start, for an icon there: its thin lines measure less than their colour is,
+ * and an icon needs only 3:1.
+ *
  * It is an error if that leaves no text, rather than a measurement of nothing. Where the text may not be drawn yet, wait
  * with expect(...).toPass: expect.poll gives up when its function throws.
  */
-export async function contrastOf(page: Page, text: Locator): Promise<number> {
+export async function contrastOf(page: Page, text: Locator, after = 0): Promise<number> {
   const clip = await text.boundingBox();
   expect(clip, 'the text has a place on the page').not.toBeNull();
+  clip!.x += after;
+  clip!.width -= after;
   const png = (await page.screenshot({ clip: clip! })).toString('base64');
   const weakest = await page.evaluate(async (base64) => {
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));

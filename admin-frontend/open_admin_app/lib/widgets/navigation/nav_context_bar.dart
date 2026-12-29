@@ -391,6 +391,13 @@ class _SwitcherListState extends State<_SwitcherList> {
                         child: ListTile(
                           dense: true,
                           selected: item.id == widget.currentId,
+                          // the background alone is hard to tell from the list's
+                          shape: item.id == widget.currentId
+                              ? Border(
+                                  left: BorderSide(
+                                      width: 4,
+                                      color: theme.colorScheme.primary))
+                              : null,
                           leading: NameBadge(name: item.name),
                           title: Text(item.name,
                               maxLines: 2, overflow: TextOverflow.ellipsis),

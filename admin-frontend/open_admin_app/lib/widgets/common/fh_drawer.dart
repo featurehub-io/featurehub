@@ -1,5 +1,6 @@
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:collection/collection.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:mrapi/api.dart';
@@ -521,10 +522,14 @@ class FHMenuItem extends StatelessWidget {
     }
 
     return InkWell(
-      canRequestFocus: false,
       borderRadius: FHRadius.small,
       onTap: () {
         if (menuOkForThisUser) {
+          // a click lets go of the focus, or a field of the page it opens that wants the focus from the start wouldn't
+          // get it. Enter keeps it, so that someone using the keyboard carries on from here
+          if (HardwareKeyboard.instance.logicalKeysPressed.isEmpty) {
+            FocusManager.instance.primaryFocus?.unfocus();
+          }
           ManagementRepositoryClientBloc.router
               .navigateTo(path, params: params);
         }
@@ -543,24 +548,30 @@ class FHMenuItem extends StatelessWidget {
             return Container(
               margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
               // less on the right, so the longest names fit beside their icon
-              padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
+              padding: const EdgeInsets.fromLTRB(11, 6, 7, 6),
               decoration: BoxDecoration(
-                color: selected ? scheme.primary.withValues(alpha: 0.1) : null,
+                color: selected ? scheme.secondaryContainer : null,
                 borderRadius: FHRadius.small,
+                // the background alone is hard to tell from the menu's
+                border: Border.all(
+                    color: selected ? scheme.primary : Colors.transparent),
               ),
               child: Row(
                 children: <Widget>[
                   Icon(
                     iconData,
                     size: iconSize ?? 18.0,
-                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                    color: selected
+                        ? scheme.onSecondaryContainer
+                        : scheme.onSurfaceVariant,
                   ),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(name,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                              color: selected ? scheme.primary : null,
+                              color:
+                                  selected ? scheme.onSecondaryContainer : null,
                               fontWeight: selected
                                   ? FontWeight.w600
                                   : FontWeight.normal,

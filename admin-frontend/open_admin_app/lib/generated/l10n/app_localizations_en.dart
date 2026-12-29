@@ -67,6 +67,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lightMode => 'Light mode';
 
   @override
+  String get screenReaderSupportOn => 'Turn on screen reader support';
+
+  @override
+  String get screenReaderSupportOff => 'Turn off screen reader support';
+
+  @override
   String get signOut => 'Sign out';
 
   @override

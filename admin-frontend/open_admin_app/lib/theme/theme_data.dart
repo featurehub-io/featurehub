@@ -12,7 +12,8 @@ export 'package:open_admin_app/theme/fh_sizes.dart';
 /// - `Theme.of(context).colorScheme` for Material's roles: `primary` for actions and links, `error` for errors and
 ///   deletes, `onSurface` for text, `onSurfaceVariant` for secondary text and icons, `outline` for the border of
 ///   something to use (a field), `outlineVariant` for dividers and the borders of things that aren't,
-///   `secondaryContainer` for something selected, `primaryContainer` for what stands out most, `tertiaryContainer`
+///   `secondaryContainer` for something selected (with a mark or border in `primary`, as the background alone is hard to
+///   tell from what is round it), `primaryContainer` for what stands out most, `tertiaryContainer`
 ///   for information set apart from the page, `scrim` behind something modal, and the `surfaceContainer...` levels
 ///   for backgrounds. Material's own components use them in the same way, so they need no colours of their own;
 /// - `FHColors.of(context)` for what Material has no role for: success, warning, and the feature and strategy
@@ -66,10 +67,28 @@ ThemeData buildTheme(ColorScheme scheme, FHColors colors) {
       selectedLabelTextStyle: text.labelMedium?.copyWith(color: scheme.onSurface),
       unselectedLabelTextStyle: text.labelMedium,
     ),
-    // something selected is in secondaryContainer everywhere, as in Material's own components
+    // something selected is in secondaryContainer, as in Material's own components. That is too close to the backgrounds
+    // to be the only sign of it (3:1 is needed), so there is a border, or a stronger colour, in primary as well
     listTileTheme: ListTileThemeData(
       selectedTileColor: scheme.secondaryContainer,
       selectedColor: scheme.onSecondaryContainer,
+    ),
+    chipTheme: ChipThemeData(
+      // every state has a side, as changing between the light and dark themes fails on one that doesn't
+      side: WidgetStateBorderSide.resolveWith((states) {
+        final disabled = states.contains(WidgetState.disabled);
+        return states.contains(WidgetState.selected)
+            ? BorderSide(color: disabled ? scheme.outline : scheme.primary, width: 2)
+            : BorderSide(color: disabled ? scheme.onSurface.withValues(alpha: 0.12) : scheme.outlineVariant);
+      }),
+    ),
+    // its border goes round all of its choices, so the chosen one is filled instead
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        backgroundColor: _whenChosen(scheme.primary),
+        foregroundColor: _whenChosen(scheme.onPrimary),
+        iconColor: _whenChosen(scheme.onPrimary),
+      ),
     ),
     cardTheme: CardThemeData(
       elevation: 2,
@@ -89,6 +108,10 @@ ThemeData buildTheme(ColorScheme scheme, FHColors colors) {
     inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder(borderRadius: FHRadius.extraSmall)),
   );
 }
+
+/// [colour] for something chosen that can be used, and Material's own otherwise.
+WidgetStateProperty<Color?> _whenChosen(Color colour) => WidgetStateProperty.resolveWith((states) =>
+    states.contains(WidgetState.selected) && !states.contains(WidgetState.disabled) ? colour : null);
 
 // The colour schemes. The surfaceContainer levels are the backgrounds, each a step further from the page (surface):
 // surfaceContainerLow for cards, surfaceContainer for the top bar, side menu and menus, surfaceContainerHigh for

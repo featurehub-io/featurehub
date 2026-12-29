@@ -16,6 +16,7 @@
 ** xref:scim.adoc[User Provisioning with SCIM]
 ** xref:group-member-manager.adoc[Group Member Managers]
 ** xref:app_setup_helper.adoc[Quick Setup Helper]
+** xref:accessibility.adoc[Accessibility]
 ** xref:system-configuration.adoc[System Configuration]
 
 * FeatureHub Management Via an API

@@ -96,20 +96,42 @@ void main() {
         }
       });
 
-      testWidgets("Material's own way of showing something selected is the app's", (tester) async {
+      testWidgets('something selected can be told from the rest by more than a faint background (3:1)', (tester) async {
         await tester.pumpWidget(MaterialApp(
             theme: theme,
             home: Scaffold(
-                body: SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'tofu', label: Text('Tofu')),
-                      ButtonSegment(value: 'char-siu', label: Text('Char siu')),
-                    ],
-                    selected: const {'tofu'},
-                    onSelectionChanged: (_) {}))));
-        final backgrounds = tester.widgetList<Material>(
-            find.descendant(of: find.byType(SegmentedButton<String>), matching: find.byType(Material)));
-        expect(backgrounds.map((m) => m.color), contains(theme.listTileTheme.selectedTileColor));
+                body: Column(children: [
+              SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'tofu', label: Text('Tofu')),
+                    ButtonSegment(value: 'char-siu', label: Text('Char siu')),
+                  ],
+                  selected: const {'tofu'},
+                  onSelectionChanged: (_) {}),
+              ChoiceChip(label: const Text('Ling'), selected: true, onSelected: (_) {}),
+              FilterChip(label: const Text('Orm'), selected: true, onSelected: (_) {}),
+              ChoiceChip(label: const Text('Fiona'), selected: false, onSelected: (_) {}),
+            ]))));
+
+        Iterable<Material> materials(Finder of) =>
+            tester.widgetList<Material>(find.descendant(of: of, matching: find.byType(Material)));
+        BorderSide side(String label) => materials(find.ancestor(
+                of: find.text(label), matching: find.byWidgetPredicate((w) => w is ChoiceChip || w is FilterChip)))
+            .map((m) => m.shape)
+            .whereType<OutlinedBorder>()
+            .first
+            .side;
+
+        final behind = [scheme.surface, scheme.surfaceContainer, theme.dialogTheme.backgroundColor!];
+        final segment = materials(find.byType(SegmentedButton<String>)).map((m) => m.color);
+        expect(segment, contains(scheme.primary));
+        for (final label in ['Ling', 'Orm']) {
+          expect(side(label), BorderSide(color: scheme.primary, width: 2), reason: label);
+        }
+        expect(side('Fiona').color, isNot(scheme.primary));
+        for (final colour in behind) {
+          expect(_contrast(scheme.primary, colour), greaterThanOrEqualTo(3.0));
+        }
       });
 
       for (final state in TagStatus.values) {
@@ -139,6 +161,11 @@ void main() {
       });
     });
   }
+
+  test('one theme can fade into the other', () {
+    expect(ThemeData.lerp(myTheme, darkTheme, 0.5), isNotNull);
+    expect(ThemeData.lerp(darkTheme, myTheme, 0.5), isNotNull);
+  });
 
   test('the two themes differ only in their colours', () {
     expect(myTheme.textTheme.bodyMedium?.fontSize, darkTheme.textTheme.bodyMedium?.fontSize);
