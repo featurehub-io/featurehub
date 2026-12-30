@@ -35,13 +35,13 @@ class PortfolioBloc implements Bloc {
 
   int _reads = 0;
 
-  /// Reads the portfolios again, with the applications and groups in each. All of them come at once, so the page finds
-  /// the ones that match what is typed itself.
+  /// Reads the portfolios again, with how many applications and groups are in each, but not which. All of the portfolios
+  /// come at once, so the page finds the ones that match what is typed itself.
   Future<void> refresh() async {
     final read = ++_reads;
     try {
       final found =
-          await _portfolioServiceApi.findPortfolios(order: SortOrder.ASC, includeGroups: true, includeApplications: true);
+          await _portfolioServiceApi.findPortfolios(order: SortOrder.ASC, includeCounts: true);
       // a later read has what this one has, and maybe more
       if (read == _reads && !_portfolioSearchResultSource.isClosed) _portfolioSearchResultSource.add(found);
     } catch (e, s) {

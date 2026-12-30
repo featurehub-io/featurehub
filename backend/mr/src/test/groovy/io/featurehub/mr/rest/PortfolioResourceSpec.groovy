@@ -218,4 +218,21 @@ class PortfolioResourceSpec extends Specification {
     then:
       thrown(NotFoundException)
   }
+
+  def "applications and groups are only counted when that is asked for"() {
+    given:
+      def lingling = UUID.randomUUID()
+      authManager.who(mockCtx) >> lingling
+    when:
+      pr.findPortfolios(new PortfolioServiceDelegate.FindPortfoliosHolder(includeCounts: asked), mockCtx)
+    then:
+      1 * portfolioApi.findPortfolios(null, null, { Opts o ->
+        o.contains(FillOpts.PortfolioCounts) == counted && !o.contains(FillOpts.Applications) && !o.contains(FillOpts.Groups)
+      }, lingling) >> []
+    where:
+      asked || counted
+      true  || true
+      false || false
+      null  || false
+  }
 }

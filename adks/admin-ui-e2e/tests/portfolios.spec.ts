@@ -32,6 +32,19 @@ async function openPortfolios(page: Page) {
 
 const exists = async () => (await mr.send('GET', `/portfolio/${seeded.portfolio.id}`)).ok();
 
+test('a portfolio says how many applications and groups it has, without reading them', async ({ page }) => {
+  const reads: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (request.method() === 'GET' && url.searchParams.has('includeCounts')) reads.push(url.search);
+  });
+  await openPortfolios(page);
+  await expect(page.getByTestId(`portfolio-applications-${seeded.portfolio.name}`)).toHaveAccessibleName(/1 application$/);
+  await expect(page.getByTestId(`portfolio-groups-${seeded.portfolio.name}`)).toHaveAccessibleName(/1 group$/);
+  expect(reads.length).toBeGreaterThan(0);
+  expect(reads.filter(read => /includeGroups|includeApplications/.test(read))).toEqual([]);
+});
+
 test('a portfolio is only deleted once its name is typed', async ({ page }) => {
   const name = seeded.portfolio.name;
   await openPortfolios(page);

@@ -9,6 +9,7 @@ public enum FillOpts {
   ApplicationIds,
   Portfolios,
   PortfolioIds,
+  PortfolioCounts, // how many applications and groups each has, without including them
   Members,
   MembersV2, // also whether a person is a superuser
   CountMembers, // how many members, without including them

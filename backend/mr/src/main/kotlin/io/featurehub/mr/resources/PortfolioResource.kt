@@ -82,7 +82,8 @@ class PortfolioResource @Inject constructor(
     return portfolioApi.findPortfolios(
       holder.filter,
       holder.order,
-      Opts().add(FillOpts.Groups, holder.includeGroups).add(FillOpts.Applications, holder.includeApplications),
+      Opts().add(FillOpts.Groups, holder.includeGroups).add(FillOpts.Applications, holder.includeApplications)
+        .add(FillOpts.PortfolioCounts, holder.includeCounts),
       authManager.who(securityContext)
     )
   }

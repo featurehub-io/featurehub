@@ -73,6 +73,11 @@ paths:
           description: "The parent portfolio to search under. If none is provided, use the top level one"
           schema:
             type: string
+        - name: includeCounts
+          in: query
+          description: "Include how many applications and groups each portfolio has, as applicationCount and groupCount, without including them"
+          schema:
+            type: boolean
       responses:
         200:
           description: "Gets all portfolios, alphabetically sorted"
@@ -2985,6 +2990,16 @@ components:
               default: []
               items:
                 $ref: "#/components/schemas/Application"
+            applicationCount:
+              nullable: true
+              description: "How many applications you can see in the portfolio, without archived ones. Only there when it is asked for, and ignored if it is passed back."
+              type: integer
+              format: int32
+            groupCount:
+              nullable: true
+              description: "How many groups the portfolio has, without archived ones. Only there when it is asked for, and ignored if it is passed back."
+              type: integer
+              format: int32
             whenArchived:
               nullable: true
               type: string

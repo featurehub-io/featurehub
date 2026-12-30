@@ -192,12 +192,12 @@ This operation allows to search through portfolios by name
 .Java Definition
 [source,java]
 ----
-List<Portfolio> findPortfolios(Boolean includeGroups, Boolean includeApplications, SortOrder order, String filter, String parentPortfolioId)
+List<Portfolio> findPortfolios(Boolean includeGroups, Boolean includeApplications, SortOrder order, String filter, String parentPortfolioId, Boolean includeCounts)
 ----
 .Java use
 [source,java]
 ----
-List<Portfolio> portfolios = portfolioService.findPortfolios(true, true, SortOrder.ASC, null, null)
+List<Portfolio> portfolios = portfolioService.findPortfolios(true, true, SortOrder.ASC, null, null, null)
 ----
 ====
 
@@ -206,6 +206,7 @@ List<Portfolio> portfolios = portfolioService.findPortfolios(true, true, SortOrd
 - `order`: if null, then whatever order they are in the database, otherwise specify ascending or descending
 - `filter`: a partial string to search for - it operates like a database `like`. All comparisons are case insignificant.
 - `parentPortfolioId`: _obsolete_
+- `includeCounts`: if true, will fill in how many applications and groups each portfolio has (`applicationCount` and `groupCount`), without including them
 
 
 This will return all portfolios in ascending order.

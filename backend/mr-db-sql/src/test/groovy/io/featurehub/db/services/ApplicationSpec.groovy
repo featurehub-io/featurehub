@@ -1,5 +1,7 @@
 package io.featurehub.db.services
 
+import groovy.transform.CompileStatic
+import io.ebean.test.LoggedSql
 import io.featurehub.db.FilterOptType
 import io.featurehub.db.api.ApplicationApi
 import io.featurehub.db.api.FillOpts
@@ -7,6 +9,9 @@ import io.featurehub.db.api.Opts
 import io.featurehub.db.api.PortfolioApi
 import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbPortfolio
+import io.featurehub.db.model.query.QDbApplication
+import io.featurehub.db.model.query.QDbEnvironment
+import io.featurehub.db.model.query.QDbGroup
 import io.featurehub.encryption.WebhookEncryptionService
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.*
@@ -385,5 +390,124 @@ class ApplicationSpec extends BaseSpec {
       def result = appApi.personIsFeatureReaderInPortfolio(portfolio.id, person.id.id)
     then:
       result == false
+  }
+
+  /** a portfolio with an administrators' group, and this many applications, each with an environment */
+  private Portfolio withApplications(String name, int applications) {
+    def p = portfolioApi.createPortfolio(new CreatePortfolio().name(name).description("x"), Opts.empty(), superuser)
+    groupSqlApi.createGroup(p.id, new CreateGroup().name("$name admins").admin(true), superPerson)
+    applications.times {
+      def app = appApi.createApplication(p.id, new CreateApplication().name("always wonder $it").description("x"), superPerson)
+      environmentSqlApi.create(new CreateEnvironment().description("x").name("dev"), app.id, superPerson)
+    }
+    return p
+  }
+
+  @CompileStatic
+  private static List<UUID> applicationIds(Portfolio p) {
+    return new QDbApplication().portfolio.id.eq(p.id).orderBy().name.asc().findIds()
+  }
+
+  @CompileStatic
+  private static UUID environmentId(UUID application) {
+    return new QDbEnvironment().parentApplication.id.eq(application).findIds()[0]
+  }
+
+  private Group adminsOf(Portfolio p) {
+    return groupSqlApi.getGroup(adminGroupId(p), Opts.empty(), superPerson)
+  }
+
+  @CompileStatic
+  private static UUID adminGroupId(Portfolio p) {
+    return new QDbGroup().owningPortfolio.id.eq(p.id).adminGroup.isTrue().findOne().id
+  }
+
+  private UUID personIn(String name, Group... groups) {
+    def person = new DbPerson.Builder().email("${name}@kwongpastry.example").name(name).build()
+    database.save(person)
+    groups.each { groupSqlApi.addPersonsToGroup(it.id, [person.id], superuser, Opts.empty()) }
+    return person.id
+  }
+
+  /** [applications, groups] that they are told each portfolio has, having checked it is as many as they are listed */
+  private Map<String, List<Integer>> counts(String filter, UUID person) {
+    def counted = portfolioApi.findPortfolios(filter, SortOrder.ASC, Opts.opts(FillOpts.PortfolioCounts), person)
+    def listed = portfolioApi.findPortfolios(filter, SortOrder.ASC, Opts.opts(FillOpts.Applications, FillOpts.Groups), person)
+    assert counted*.id == listed*.id
+    assert counted*.applicationCount == listed*.applications*.size()
+    assert counted*.groupCount == listed*.groups*.size()
+    assert counted.every { it.applications.empty && it.groups.empty }
+    assert listed.every { it.applicationCount == null && it.groupCount == null }
+    return counted.collectEntries { [it.name, [it.applicationCount, it.groupCount]] }
+  }
+
+  def "portfolios come with how many applications and groups they have, without archived ones, when it is asked for"() {
+    given:
+      def pastry = withApplications("counted kwong pastry", 3)
+      withApplications("counted omu&co", 1)
+      portfolioApi.createPortfolio(new CreatePortfolio().name("counted tofu").description("x"), Opts.empty(), superuser)
+      def closed = groupSqlApi.createGroup(pastry.id, new CreateGroup().name("bakers"), superPerson)
+    expect:
+      counts("counted", superuser) == ["counted kwong pastry": [3, 2], "counted omu&co": [1, 1], "counted tofu": [0, 0]]
+      counts("counted omu", superuser) == ["counted omu&co": [1, 1]]
+      counts("nothing is called this", superuser) == [:]
+    when: "an application and a group are archived"
+      appApi.deleteApplication(pastry.id, applicationIds(pastry)[0])
+      groupSqlApi.deleteGroup(closed.id)
+    then:
+      counts("counted kwong", superuser) == ["counted kwong pastry": [2, 1]]
+  }
+
+  def "someone is only told of as many applications as they can see"() {
+    given: "two portfolios of three applications"
+      def pastry = withApplications("seen kwong pastry", 3)
+      def omu = withApplications("seen omu&co", 3)
+      def group = { Portfolio p, String name -> groupSqlApi.createGroup(p.id, new CreateGroup().name(name), superPerson) }
+      def apps = applicationIds(pastry)
+    and: "a group that reads the environments of two applications, one that also manages an application, and one with nothing"
+      def bakers = group(pastry, "bakers"), editors = group(pastry, "editors"), nothing = group(omu, "nothing")
+      groupSqlApi.updateGroup(bakers.id, new UpdateGroup().version(bakers.version).environmentRoles(apps[0..1].collect {
+        new EnvironmentGroupRole().environmentId(environmentId(it)).roles([RoleType.READ])
+      }), null, true, true, superuser, Opts.empty())
+      groupSqlApi.updateGroup(editors.id, new UpdateGroup().version(editors.version)
+        .environmentRoles([new EnvironmentGroupRole().environmentId(environmentId(apps[1])).roles([RoleType.READ])])
+        .applicationRoles([new ApplicationGroupRole().groupId(editors.id).applicationId(apps[2]).roles([ApplicationRoleType.FEATURE_EDIT])]),
+        null, true, true, superuser, Opts.empty())
+      def omuAdmins = adminsOf(omu)
+    and:
+      def ling = personIn("ling-seen", bakers), orm = personIn("orm-seen", bakers, editors)
+      def juad = personIn("juad-seen", nothing), fiona = personIn("fiona-seen", bakers, omuAdmins), abu = personIn("abu-seen")
+    expect: "an application reached in two ways is counted once"
+      counts("seen", superuser) == ["seen kwong pastry": [3, 3], "seen omu&co": [3, 2]]
+      counts("seen", ling) == ["seen kwong pastry": [2, 3]]
+      counts("seen", orm) == ["seen kwong pastry": [3, 3]]
+      counts("seen", juad) == ["seen omu&co": [0, 2]]
+      counts("seen", fiona) == ["seen kwong pastry": [2, 3], "seen omu&co": [3, 2]]
+      counts("seen", abu) == [:]
+    when: "a group is archived, what it gave isn't counted any more"
+      groupSqlApi.deleteGroup(editors.id)
+    then:
+      counts("seen", orm) == ["seen kwong pastry": [2, 2]]
+  }
+
+  def "counting takes as many queries for one portfolio as for many"() {
+    given:
+      def admins = (1..4).collect { adminsOf(withApplications("queried $it", 2)) }
+      def ling = personIn("ling-queried", admins as Group[])
+      def queries = { String filter, UUID person ->
+        LoggedSql.start()
+        def found = portfolioApi.findPortfolios(filter, SortOrder.ASC, Opts.opts(FillOpts.PortfolioCounts), person)
+        def sql = LoggedSql.stop()
+        assert found*.applicationCount.every { it == 2 }
+        return [found.size(), sql.size()]
+      }
+    when:
+      def one = [superuser, ling].collect { queries("queried 1", it) }
+      def many = [superuser, ling].collect { queries("queried", it) }
+    then:
+      one*.get(0) == [1, 1]
+      many*.get(0) == [4, 4]
+      many*.get(1) == one*.get(1)
+      one*.get(1).every { it > 0 }
   }
 }
