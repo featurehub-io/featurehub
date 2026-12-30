@@ -49,11 +49,17 @@
   "backToSignIn": "Back to sign in",
   "@backToSignIn": { "description": "Button from the page about a forgotten password to the sign-in page" },
 
-  "darkMode": "Dark mode",
-  "@darkMode": { "description": "Tooltip for the dark mode toggle button" },
+  "theme": "Theme",
+  "@theme": { "description": "In the profile menu, above the choice of themeLight, themeDark and themeSystem" },
 
-  "lightMode": "Light mode",
-  "@lightMode": { "description": "Tooltip for the light mode toggle button" },
+  "themeLight": "Light",
+  "@themeLight": { "description": "Always use the light theme" },
+
+  "themeDark": "Dark",
+  "@themeDark": { "description": "Always use the dark theme" },
+
+  "themeSystem": "System",
+  "@themeSystem": { "description": "Use the light or dark theme as the computer or phone is set to" },
 
   "screenReaderSupportOn": "Turn on screen reader support",
   "@screenReaderSupportOn": { "description": "Button on the sign-in page and in the profile menu, while the Admin UI isn't described to screen readers" },

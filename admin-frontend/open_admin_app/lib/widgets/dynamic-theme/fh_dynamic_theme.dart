@@ -43,9 +43,19 @@ class DynamicThemeState extends State<DynamicTheme>
   /// Whether [_brightness] was chosen, rather than being the default.
   bool _chosen = false;
 
+  /// Whether [setMode] has been used, so what was stored before it no longer matters.
+  bool _set = false;
+
   ThemeData? get data => _data;
 
   Brightness? get brightness => _brightness;
+
+  /// What was chosen: [ThemeMode.system] if nothing was, or if that was.
+  ThemeMode get mode => !_chosen
+      ? ThemeMode.system
+      : _brightness == Brightness.dark
+          ? ThemeMode.dark
+          : ThemeMode.light;
 
   @override
   void initState() {
@@ -56,7 +66,7 @@ class DynamicThemeState extends State<DynamicTheme>
 
     _loadChosen().then((chosen) {
       // someone may have chosen while it was being read
-      if (chosen != null && !_chosen && mounted) {
+      if (chosen != null && !_set && mounted) {
         setState(() => _use(chosen, chosen: true));
       }
     });
@@ -95,11 +105,21 @@ class DynamicThemeState extends State<DynamicTheme>
     _data = widget.data(_brightness!);
   }
 
-  Future<void> setBrightness(Brightness brightness) async {
-    setState(() => _use(brightness, chosen: true));
+  /// Chooses light or dark for this browser, or to follow the system again, which forgets that choice.
+  Future<void> setMode(ThemeMode mode) async {
+    _set = true;
+    final brightness = switch (mode) {
+      ThemeMode.system => null,
+      ThemeMode.light => Brightness.light,
+      ThemeMode.dark => Brightness.dark,
+    };
+    setState(() => _use(brightness ?? _default, chosen: brightness != null));
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(
-        keyIsDark, brightness == Brightness.dark ? true : false);
+    if (brightness == null) {
+      await prefs.remove(keyIsDark);
+    } else {
+      await prefs.setBool(keyIsDark, brightness == Brightness.dark);
+    }
   }
 
   void setThemeData(ThemeData data) {

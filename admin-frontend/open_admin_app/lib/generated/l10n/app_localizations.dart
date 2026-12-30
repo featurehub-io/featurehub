@@ -191,17 +191,29 @@ abstract class AppLocalizations {
   /// **'Back to sign in'**
   String get backToSignIn;
 
-  /// Tooltip for the dark mode toggle button
+  /// In the profile menu, above the choice of themeLight, themeDark and themeSystem
   ///
   /// In en, this message translates to:
-  /// **'Dark mode'**
-  String get darkMode;
+  /// **'Theme'**
+  String get theme;
 
-  /// Tooltip for the light mode toggle button
+  /// Always use the light theme
   ///
   /// In en, this message translates to:
-  /// **'Light mode'**
-  String get lightMode;
+  /// **'Light'**
+  String get themeLight;
+
+  /// Always use the dark theme
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get themeDark;
+
+  /// Use the light or dark theme as the computer or phone is set to
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get themeSystem;
 
   /// Button on the sign-in page and in the profile menu, while the Admin UI isn't described to screen readers
   ///

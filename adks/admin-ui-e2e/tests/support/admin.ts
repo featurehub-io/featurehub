@@ -63,10 +63,22 @@ export function signedIn(page: Page) {
   return page.getByTestId('profile-menu');
 }
 
-/** Picks [item] from the signed-in person's menu: Sign out, Dark mode, Access tokens and so on. */
+/** Picks [item] from the signed-in person's menu: Sign out, Access tokens and so on. For the theme, see [chooseTheme]. */
 export async function fromProfileMenu(page: Page, item: string) {
   await signedIn(page).click();
   await page.getByRole('menuitem', { name: item }).click();
+}
+
+/** One of the themes in the signed-in person's menu, which has to be open: aria-current says if it is the one chosen. */
+export function themeChoice(page: Page, theme: 'light' | 'dark' | 'system') {
+  return page.getByTestId(`profile-menu-theme-${theme}`);
+}
+
+/** Chooses the theme in the signed-in person's menu, which closes it. */
+export async function chooseTheme(page: Page, theme: 'light' | 'dark' | 'system') {
+  await signedIn(page).click();
+  await themeChoice(page, theme).click();
+  await expect(themeChoice(page, theme)).toHaveCount(0);
 }
 
 /** Signs out through the person's menu. */

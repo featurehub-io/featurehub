@@ -59,10 +59,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backToSignIn => '返回登录';
 
   @override
-  String get darkMode => '深色模式';
+  String get theme => '主题';
 
   @override
-  String get lightMode => '浅色模式';
+  String get themeLight => '浅色';
+
+  @override
+  String get themeDark => '深色';
+
+  @override
+  String get themeSystem => '跟随系统';
 
   @override
   String get screenReaderSupportOn => '开启屏幕阅读器支持';

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { MrApi, uniqueSuffix } from './support/mr';
-import { fromProfileMenu, said, signIn, signedIn, signOut, typeInto } from './support/admin';
+import { chooseTheme, fromProfileMenu, said, signedIn, signIn, signOut, themeChoice, typeInto } from './support/admin';
 
 /**
  * Signing in with a wrong password, and signing out. The sign-in form is a group named "Sign in to FeatureHub", and an
@@ -56,7 +56,7 @@ test('the language, dark mode and row spacing stay when someone else signs in, a
   const stored = (key: string) => page.evaluate((k) => localStorage.getItem(`flutter.${k}`), key);
 
   await signIn(page, ling);
-  await fromProfileMenu(page, 'Dark mode');
+  await chooseTheme(page, 'dark');
   await expect.poll(() => stored('isDark')).toBe('true');
   await fromProfileMenu(page, '中文');
   await expect.poll(() => stored('locale')).toBe('"zh"');
@@ -78,7 +78,7 @@ test('the language, dark mode and row spacing stay when someone else signs in, a
   await page.goto('/?accessibility=on');
   await signedIn(page).click();
   await expect(page.getByRole('menuitem', { name: '退出登录' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: '浅色模式' }), 'it is dark, so light is what is offered').toBeVisible();
+  await expect(themeChoice(page, 'dark'), 'dark is still the one chosen').toHaveAttribute('aria-current', 'true');
 });
 
 test('someone who has forgotten their password is told who can reset it, and can go back', async ({ page }) => {
