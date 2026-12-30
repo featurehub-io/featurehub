@@ -902,6 +902,106 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       api.get(r.id, superuser).problems*.code.count(ScheduledRolloutProblemCode.OWNER_ARCHIVED) == 1
   }
 
+  /** the codes of the problems it says it has */
+  private static List<String> codes(ScheduledRollout r) { r.problems*.code*.name() }
+
+  def "that its owner has gone is said of one that is #status: #said (they went before: #told)"() {
+    given: "it is enabled by someone who hasn't gone"
+      def orm = person("Ormkorn")
+      def r = draft([values([(10): "a", (20): "b"])])
+      if (status != "DRAFT") r = api.enable(r.id, r.version, ling.id)
+      r = api.transfer(r.id, orm.id, ling.id)
+      if (told) personSqlApi.delete(orm.email, true)
+    when: "its owner goes before it gets there, or afterwards"
+      if (!(status in ["DRAFT", "SCHEDULED"])) runAt(r, 10)
+      if (status in ["PAUSED", "STEP_BACK_INCOMPLETE"]) api.pause(r.id, superuser)
+      if (status == "STEP_BACK_INCOMPLETE") {
+        db.sqlUpdate("update fh_sched_rollout set status = :status where id = :id").setParameter("status", status)
+          .setParameter("id", r.id).execute()
+      }
+      if (status == "COMPLETED") runAt(r, 20)
+      if (status == "CANCELLED") api.cancel(r.id, superuser)
+      if (!told) organisations.disabledPeople.add(orm.id)
+      def one = get(r)
+    then:
+      one.status.name() == status
+      codes(one) == (said ? ["OWNER_ARCHIVED"] : [])
+      codes(api.list(env1.id, true, superuser).find { it.id == r.id }) == codes(one)
+      api.listProblems(superuser).findAll { it.id == r.id }.collect { codes(it) } == (said ? [codes(one)] : [])
+    and: "nobody is asked to look after one that nothing more will happen to"
+      notices.update(r.id, clock.now())
+      said || !this.told(r).any { it.startsWith("owner-archived") }
+    where:
+      [status, told] << [["DRAFT", "SCHEDULED", "RUNNING", "PAUSED", "STEP_BACK_INCOMPLETE", "COMPLETED", "CANCELLED"], [true, false]].combinations()
+      said = !(status in ["COMPLETED", "CANCELLED"])
+  }
+
+  def "one that has ended says nothing of its owner even if that was kept on it, but still has its other problems"() {
+    given:
+      def r = enabled([values([(10): "a"])])
+      api.cancel(r.id, ling.id)
+      def old = stored(r)
+      ScheduledRollouts.INSTANCE.raise(old, ScheduledRolloutProblemCode.OWNER_ARCHIVED, clock.at, null, null, "Lingling Kwong")
+      db.save(old)
+    expect:
+      get(r).problems.isEmpty()
+      !api.listProblems(superuser).any { it.id == r.id }
+    when:
+      old = stored(r)
+      ScheduledRollouts.INSTANCE.raise(old, ScheduledRolloutProblemCode.RELOCK_FAILED, clock.at, null, null, null)
+      db.save(old)
+    then:
+      codes(get(r)) == ["RELOCK_FAILED"]
+      api.listProblems(superuser).findAll { it.id == r.id }.collect { codes(it) } == [["RELOCK_FAILED"]]
+  }
+
+  def "the scheduled rollouts with problems are those that say so themselves, and that the caller can edit"() {
+    given:
+      def orm = person("Ormkorn")
+      def fwend = person("Fwend")
+      def mine = draft([values([(10): "a"])])
+      def fine = draft([values([(10): "a"])], orm)
+      def seen = draft([values([(10): "a"])])
+      def archived = draft([values([(10): "a"])])
+      def old = stored(archived)
+      ScheduledRollouts.INSTANCE.archive(old, ScheduledRolloutArchiveReason.AUTO, clock.at)
+      db.save(old)
+      api.setEditors(mine.id, [orm.id], ling.id)
+      organisations.disabledPeople.add(ling.id)
+      def ids = { UUID by -> api.listProblems(by)*.id as Set }
+    expect: "an editor is told of theirs, someone who can only see them of none, and a superuser of all"
+      ids(orm.id) == [mine.id] as Set
+      ids(fwend.id) == [] as Set
+      ids(superuser).containsAll([mine.id, seen.id])
+      !ids(superuser).any { it in [fine.id, archived.id] }
+    and: "each is as it says it is on its own"
+      api.listProblems(orm.id) == [api.get(mine.id, orm.id)]
+      api.list(env1.id, true, superuser).findAll { it.problems }*.id.every { it in ids(superuser) }
+    when: "they can no longer see the environment"
+      setRoles(orm, [] as Set)
+    then:
+      ids(orm.id) == [] as Set
+  }
+
+  def "drafts that have nothing wrong aren't read one at a time to list those with problems"() {
+    given:
+      def orm = person("Ormkorn")
+      draft([values([(10): "a"])], orm)
+      def asked = {
+        LoggedSql.start()
+        try {
+          api.listProblems(orm.id)
+        } finally {
+          return LoggedSql.stop().size()
+        }
+      }
+      def before = asked()
+    when:
+      5.times { draft([values([(10): "a"])], orm) }
+    then:
+      asked() == before
+  }
+
   def "it says whether the caller is an admin of its portfolio, as a superuser is"() {
     given:
       def fwend = portfolioAdmin("Fwend")

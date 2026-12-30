@@ -31,7 +31,7 @@ object ScheduledRollouts {
   private val log = LoggerFactory.getLogger(ScheduledRollouts::class.java)
 
   /** a problem that is still there after its scheduled rollout has ended */
-  private val lasting = setOf(ScheduledRolloutProblemCode.RELOCK_FAILED, ScheduledRolloutProblemCode.OWNER_ARCHIVED)
+  private val lasting = setOf(ScheduledRolloutProblemCode.RELOCK_FAILED)
 
   /** live and running: a run can apply something */
   val started = setOf(ScheduledRolloutStatus.SCHEDULED, ScheduledRolloutStatus.RUNNING)
@@ -45,6 +45,10 @@ object ScheduledRollouts {
     ScheduledRolloutStatus.STEPPING_BACK, ScheduledRolloutStatus.STEP_BACK_INCOMPLETE -> rollout.cancelledAt == null
     else -> true
   }
+
+  /** Whether someone has to look after it: a draft or a live one, as nothing more will happen to the others. */
+  fun needsOwner(rollout: DbScheduledRollout): Boolean =
+    isLive(rollout) || (rollout.archivedAt == null && rollout.status == ScheduledRolloutStatus.DRAFT)
 
   /** keeps the feature values it covers in step with whether it is live, which is what stops two overlapping */
   fun updateLive(rollout: DbScheduledRollout) {

@@ -108,9 +108,18 @@ class ScheduledRolloutSqlApi @Inject constructor(
   private fun listed(query: QDbScheduledRollout, includeArchived: Boolean, by: UUID): List<ScheduledRollout> =
     converter.toApi((if (includeArchived) query else query.archivedAt.isNull).orderBy().whenCreated.desc().findList(), by)
 
-  override fun listProblems(by: UUID): List<ScheduledRollout> =
-    converter.toApi(QDbScheduledRollout().organizationId.eq(conversions.organizationId()).problems.isNotNull.archivedAt.isNull
-      .orderBy().whenCreated.desc().findList().filter { permissions.canEdit(it, by) }, by)
+  override fun listProblems(by: UUID): List<ScheduledRollout> {
+    val organisationId = conversions.organizationId()
+    // a draft isn't told when its owner goes, nor is a live one until it is next looked after
+    val gone = QDbPerson().id.`in`(QDbScheduledRollout().select(QDbScheduledRollout.Alias.owner.id)
+      .organizationId.eq(organisationId).archivedAt.isNull.status.notIn(ended).query()).findList()
+      .filter { !permissions.isActive(it, organisationId) }.map { it.id }
+    val query = QDbScheduledRollout().organizationId.eq(organisationId).archivedAt.isNull
+    val found = (if (gone.isEmpty()) query.problems.isNotNull else query.or().problems.isNotNull
+      .and().status.notIn(ended).owner.id.`in`(gone).endAnd().endOr()).orderBy().whenCreated.desc().findList()
+    // one that has ended can have been told that its owner went, which is no longer a problem
+    return converter.toApi(found.filter { permissions.canEdit(it, by) }, by).filter { it.problems.isNotEmpty() }
+  }
 
   override fun preview(request: ScheduledRolloutPreviewRequest, by: UUID): ScheduledRolloutPreview? {
     val environment = environment(request.environmentId, by) ?: return null
@@ -810,6 +819,8 @@ class ScheduledRolloutSqlApi @Inject constructor(
     private const val MOST_PEOPLE = 10
     private const val OWNER = ScheduledRolloutNotices.OWNER
     private const val ENABLER = "ENABLER"
+
+    private val ended = setOf(ScheduledRolloutStatus.COMPLETED, ScheduledRolloutStatus.CANCELLED)
 
     /** when what it does can be changed */
     private val EDITABLE = arrayOf(ScheduledRolloutStatus.DRAFT, ScheduledRolloutStatus.SCHEDULED, ScheduledRolloutStatus.PAUSED,
