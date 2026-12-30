@@ -3485,11 +3485,17 @@ abstract class AppLocalizations {
   /// **'Please provide at least one value for this rule'**
   String get strategyArrayAttributeNoValues;
 
-  /// Validation: a country, device or platform rule has a value that isn't one of the choices, typed while its key was a custom one
+  /// Validation: a country, device, platform or boolean rule has a value that isn't one of the choices, typed while it was another kind of rule
   ///
   /// In en, this message translates to:
   /// **'This rule has a value that isn\'t in its list. Remove it, and select from the list instead.'**
   String get strategyAttrInvalidWellKnownEnum;
+
+  /// Validation: a boolean rule has both values. One is selected in the list, and the other is shown below it with a button to remove it
+  ///
+  /// In en, this message translates to:
+  /// **'This rule has both true and false, and can only have one. Remove the one below the list, or select it instead.'**
+  String get strategyAttrBooleanBothValues;
 
   /// Validation: attribute rule is missing a value
   ///

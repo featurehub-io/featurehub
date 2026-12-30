@@ -1909,6 +1909,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get strategyAttrInvalidWellKnownEnum => '此规则包含不在列表中的值。请将其移除，并从列表中选择。';
 
   @override
+  String get strategyAttrBooleanBothValues =>
+      '此规则同时包含 true 和 false，但只能有一个值。请移除列表下方的值，或在列表中改选该值。';
+
+  @override
   String get strategyAttrMissingValue => '请为此规则提供一个值';
 
   @override

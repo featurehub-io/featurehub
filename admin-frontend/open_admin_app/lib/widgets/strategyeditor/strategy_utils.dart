@@ -1,5 +1,12 @@
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
+import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.dart';
+
+extension DescribeRolloutStrategyViolation on RolloutStrategyViolation {
+  String toDescription(AppLocalizations l10n) => this is BooleanBothValuesViolation
+      ? l10n.strategyAttrBooleanBothValues
+      : violation.toDescription(l10n);
+}
 
 extension MapNamesForRolloutStrategyViolations on RolloutStrategyViolationType {
   // ignore: missing_return
