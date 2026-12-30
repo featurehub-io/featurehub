@@ -493,10 +493,8 @@ void main() {
   });
 
   group('the handle', () {
-    testWidgets('is moved by the arrow keys, and asks once it settles', (
-      tester,
-    ) async {
-      await open(tester);
+    /// what a slider's keys are pressed in
+    Future<void> focusIt(WidgetTester tester) async {
       final track = find.descendant(
         of: find.byType(Slider),
         matching: find.byType(FocusableActionDetector),
@@ -510,6 +508,13 @@ void main() {
         ),
       ).requestFocus();
       await tester.pump();
+    }
+
+    testWidgets('is moved by the arrow keys, and asks once it settles', (
+      tester,
+    ) async {
+      await open(tester);
+      await focusIt(tester);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
@@ -526,6 +531,52 @@ void main() {
       await tester.pumpAndSettle();
       expect(handle(tester), 2);
       expect(api.previewed, [_at(0), _at(1)]);
+    });
+
+    testWidgets('moves for each key pressed, however soon after the last', (
+      tester,
+    ) async {
+      await open(tester);
+      await focusIt(tester);
+      expect(handle(tester), 3);
+      // both come before what the first did is drawn
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(handle(tester), 1);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(handle(tester), 2);
+    });
+
+    testWidgets('stops when a key that was held down is let go', (
+      tester,
+    ) async {
+      await open(tester);
+      await focusIt(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(handle(tester), 2);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(handle(tester), 1);
+    });
+
+    testWidgets("leaves the browser its own keys", (tester) async {
+      await open(tester);
+      await focusIt(tester);
+      // back, in most browsers
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      expect(await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft), isFalse);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+      expect(handle(tester), 3);
     });
 
     testWidgets('snaps to a point when it is dragged', (tester) async {
