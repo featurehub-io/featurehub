@@ -64,6 +64,10 @@ class _People extends ListUsersBloc {
   /// what the server finds when it is searched, or an error
   SearchPersonResult found = SearchPersonResult(max: 0, people: [], summarisedPeople: [], outstandingRegistrations: []);
   Object? searchFails;
+
+  /// the groups the server has anyone in, or an error: g0 is the super admins', and p1-admins a portfolio's administrators'
+  List<String> inGroups = [];
+  Object? readFails;
   final searched = <String?>[];
 
   _People(super.search, super.mrClient);
@@ -87,6 +91,15 @@ class _People extends ListUsersBloc {
     searched.add(filter);
     if (searchFails case final why?) throw why;
     return found;
+  }
+
+  @override
+  Future<Person> getPerson(String id) async {
+    if (readFails case final why?) throw why;
+    return Person(id: PersonId(id: id), version: 1, groups: [
+      for (final g in inGroups)
+        _group(g, g, g == 'g0' ? null : 'p1')..admin = const ['g0', 'p1-admins'].contains(g)
+    ]);
   }
 }
 
@@ -258,9 +271,9 @@ void main() {
     const orm = 'orm@omu.example';
 
     /// what the server has of them once they were added after all
-    SearchPersonResult person({PersonStatus status = PersonStatus.invited, bool expired = false, bool token = true, int groups = 1}) {
+    SearchPersonResult person({PersonStatus status = PersonStatus.invited, bool expired = false, bool token = true}) {
       SearchPerson someone(String id, String email) => SearchPerson(
-          id: id, name: 'No name', email: email, version: 1, personType: PersonType.person, groupCount: groups, status: status);
+          id: id, name: 'No name', email: email, version: 1, personType: PersonType.person, groupCount: 1, status: status);
       return SearchPersonResult(max: 2, people: [], summarisedPeople: [
         someone('kornaphat', 'kornaphat.$orm'),
         someone('orm', orm),
@@ -270,16 +283,22 @@ void main() {
       ]);
     }
 
-    Future<void> addTwice(WidgetTester tester, {Object? first}) async {
+    Future<void> addTwice(WidgetTester tester, {Object? first, List<String> groups = const ['Tasters'], bool superAdmin = false}) async {
       people.refuse[orm] = first ?? ApiException(504, 'timeout');
       await show(tester);
       await enter(tester, '$orm ');
-      await tap(tester, find.text('Tasters'));
+      for (final group in groups) {
+        await tap(tester, find.text(group));
+      }
+      if (superAdmin) await tap(tester, find.byType(Switch));
       await tap(tester, button('add-people-submit'));
       expect(find.text("They couldn't be added."), findsOneWidget);
       people.refuse[orm] = ApiException(409, '');
       await tap(tester, button('add-people-retry'));
     }
+
+    // the group called Tasters
+    setUp(() => people.inGroups = ['g2']);
 
     for (final (how, first) in [('the server failed', ApiException(504, 'timeout')), ('the network did', Exception('chago'))]) {
       testWidgets('is added, with their registration link: $how', (tester) async {
@@ -291,16 +310,64 @@ void main() {
         expect(find.text('https://omu.example/register?token=sirilak'), findsOneWidget);
         expect(button('add-people-copy-$orm'), findsOneWidget);
         expect(find.text('They are already a user.'), findsNothing);
-        expect(find.textContaining('may not be in all'), findsNothing);
+        expect(find.textContaining('not in all'), findsNothing);
         expect(button('add-people-retry'), findsNothing);
       });
     }
 
-    testWidgets('may have been put in only some of the groups, which is said', (tester) async {
-      people.found = person(groups: 0);
-      await addTwice(tester);
-      expect(find.text('https://omu.example/register?token=sirilak'), findsOneWidget);
-      expect(find.text('They may not be in all of the groups you chose. Check on the Users page.'), findsOneWidget);
+    for (final (what, chosen, now) in [
+      ('none', ['Tasters'], <String>[]),
+      ('only some', ['Bakers', 'Tasters'], ['g1']),
+    ]) {
+      testWidgets('is not said to be added if they are in $what of the groups, and has a link', (tester) async {
+        people.found = person();
+        people.inGroups = now;
+        await addTwice(tester, groups: chosen);
+        expect(find.text('No one was added'), findsOneWidget);
+        expect(find.text('They are a user now, but not in all of the groups you chose. Check on the Users page.'),
+            findsOneWidget);
+        expect(find.text('https://omu.example/register?token=sirilak'), findsOneWidget);
+        expect(find.textContaining('Send each person their own link'), findsOneWidget);
+        expect(button('add-people-retry'), findsNothing);
+      });
+    }
+
+    for (final (what, chosen, now) in [
+      ('as many other groups', ['Tasters'], ['g9']),
+      ('the group chosen and another', ['Tasters'], ['g2', 'g9']),
+      ('a group when none was chosen', <String>[], ['g9']),
+      ('the administrators of a portfolio', ['Tasters'], ['p1-admins', 'g2']),
+    ]) {
+      testWidgets('is already a user if someone else invited them before, into $what', (tester) async {
+        people.found = person();
+        people.inGroups = now;
+        await addTwice(tester, groups: chosen);
+        expect(find.text('No one was added'), findsOneWidget);
+        expect(find.text('They are already a user.'), findsOneWidget);
+        expect(find.text('Copy link'), findsNothing);
+      });
+    }
+
+    for (final (who, superAdmin, said) in [
+      ('a super admin is added, though that puts them in the administrators of each portfolio', true, '1 person added'),
+      ('one who was not to be a super admin but is was a user before', false, 'No one was added'),
+    ]) {
+      testWidgets(who, (tester) async {
+        people.found = person();
+        people.inGroups = ['g0', 'p1-admins', 'g2'];
+        await addTwice(tester, superAdmin: superAdmin);
+        expect(people.asked.last.$2, superAdmin ? 'g2,g0' : 'g2');
+        expect(find.text(said), findsOneWidget);
+        expect(find.text('Copy link'), superAdmin ? findsOneWidget : findsNothing);
+      });
+    }
+
+    testWidgets('is added when no groups were chosen and they are in none', (tester) async {
+      people.found = person();
+      people.inGroups = [];
+      await addTwice(tester, groups: []);
+      expect(find.text('1 person added'), findsOneWidget);
+      expect(find.textContaining('not in all'), findsNothing);
     });
 
     testWidgets('can sign in, where nobody registers', (tester) async {
@@ -327,16 +394,19 @@ void main() {
       });
     }
 
-    testWidgets('can be tried once more if they could not be looked for', (tester) async {
-      people.searchFails = ApiException(504, 'timeout');
-      await addTwice(tester);
-      expect(find.text("They couldn't be added."), findsOneWidget);
+    for (final what in ['looked for', 'read with their groups']) {
+      testWidgets('can be tried once more if they could not be $what', (tester) async {
+        final fails = ApiException(504, 'timeout');
+        what == 'looked for' ? people.searchFails = fails : people.readFails = fails;
+        people.found = person();
+        await addTwice(tester);
+        expect(find.text("They couldn't be added."), findsOneWidget);
 
-      people.searchFails = null;
-      people.found = person();
-      await tap(tester, button('add-people-retry'));
-      expect(find.text('https://omu.example/register?token=sirilak'), findsOneWidget);
-    });
+        people.searchFails = people.readFails = null;
+        await tap(tester, button('add-people-retry'));
+        expect(find.text('https://omu.example/register?token=sirilak'), findsOneWidget);
+      });
+    }
   });
 
   testWidgets('someone who is a user the first time is not looked for', (tester) async {

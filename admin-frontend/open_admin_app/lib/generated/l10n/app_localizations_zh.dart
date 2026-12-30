@@ -6711,7 +6711,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get addPeopleAlready => '该用户已存在。';
 
   @override
-  String get addPeopleSomeGroups => '对方可能未加入您选择的所有用户组。请在用户页面查看。';
+  String get addPeopleSomeGroups => '该用户现已存在，但未加入您选择的所有用户组。请在用户页面查看。';
 
   @override
   String get addPeopleNotAdded => '无法添加该用户。';
