@@ -190,7 +190,7 @@ void main() {
       expect(find.text('1 member'), findsOneWidget);
       expect(message(), 'Lingling Kwong removed from Omu&Co');
 
-      (client.said.last as FHUndoMessage).onUndo();
+      (client.said.last as FHUndoMessage).onPressed();
       await tester.pumpAndSettle();
       expect(client.groupServiceApi.members['g-omu'], ['juad', 'ling']);
       expect(find.text('Lingling Kwong'), findsOneWidget);
@@ -201,7 +201,7 @@ void main() {
     await show(tester);
     await tap(tester, 'group-member-remove-juad');
     expect(client.groupServiceApi.members['g-omu'], ['ling']);
-    (client.said.last as FHUndoMessage).onUndo();
+    (client.said.last as FHUndoMessage).onPressed();
     await tester.pumpAndSettle();
     expect(client.groupServiceApi.members['g-omu'], ['ling', 'juad']);
   });

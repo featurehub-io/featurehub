@@ -6,8 +6,6 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/api/identity_providers.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/admin_sdk_service_account/list_admin_service_accounts_widget.dart';
-import 'package:open_admin_app/widgets/apps/manage_service_accounts_bloc.dart';
-import 'package:open_admin_app/widgets/apps/service_account_list_widget.dart';
 import 'package:open_admin_app/widgets/group/group_bloc.dart';
 import 'package:open_admin_app/widgets/group/group_update_widget.dart';
 import 'package:open_admin_app/widgets/portfolio/portfolio_bloc.dart';
@@ -42,14 +40,6 @@ class _Groups implements GroupBloc {
   @override
   final ManagementRepositoryClientBloc mrClient;
   _Groups(this.mrClient);
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
-}
-
-class _ServiceAccounts implements ManageServiceAccountsBloc {
-  @override
-  final ManagementRepositoryClientBloc mrClient;
-  _ServiceAccounts(this.mrClient);
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
@@ -105,14 +95,6 @@ void main() {
       false,
       "Delete group 'Ormkorn'?",
       '删除用户组「Ormkorn」？'
-    ),
-    (
-      'service account',
-      () => (ServiceAccountDeleteDialogWidget(
-          serviceAccount: ServiceAccount(id: 's', name: 'Ormkorn', version: 1), bloc: _ServiceAccounts(client))),
-      false,
-      "Delete service account 'Ormkorn'?",
-      '删除服务账号「Ormkorn」？'
     ),
     ('user', () => page(const PersonListWidget()), true, "Delete user 'Ormkorn'?", '删除用户「Ormkorn」？'),
     (

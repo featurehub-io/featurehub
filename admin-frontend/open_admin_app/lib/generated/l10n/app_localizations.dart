@@ -1025,53 +1025,23 @@ abstract class AppLocalizations {
   /// **'Create new service account'**
   String get createNewServiceAccount;
 
-  /// Label on service account environment card when it has access
-  ///
-  /// In en, this message translates to:
-  /// **'The service account has permissions to one or more environments in this application'**
-  String get saHasPermissions;
-
-  /// Label on service account environment card when it has no access
-  ///
-  /// In en, this message translates to:
-  /// **'The service account has no permissions to any environments in this application'**
-  String get saHasNoPermissions;
-
-  /// Button on service account environment card when access exists
-  ///
-  /// In en, this message translates to:
-  /// **'Change access'**
-  String get changeAccess;
-
-  /// Button on service account environment card when no access
-  ///
-  /// In en, this message translates to:
-  /// **'Add access'**
-  String get addAccess;
-
   /// Title of the dialog that asks before a service account, or an admin service account, is deleted
   ///
   /// In en, this message translates to:
   /// **'Delete service account \'{name}\'?'**
   String saDeleteTitle(String name);
 
-  /// Body of delete service account confirmation dialog
+  /// Error title when deleting a service account fails
   ///
   /// In en, this message translates to:
-  /// **'All applications using this service account will no longer have access to features!\n\nThis cannot be undone!'**
-  String get saDeleteContent;
+  /// **'Couldn\'t delete service account {name}'**
+  String saDeleteError(String name);
 
   /// Snackbar after a service account is deleted
   ///
   /// In en, this message translates to:
   /// **'Service account \'{name}\' deleted!'**
   String saDeleted(String name);
-
-  /// Error title when deleting a service account fails
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn\'t delete service account {name}'**
-  String saDeleteError(String name);
 
   /// Dialog title when editing a service account
   ///
@@ -1144,18 +1114,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Service account \'{name}\' already exists'**
   String saAlreadyExists(String name);
-
-  /// Tooltip for the reset client API keys button
-  ///
-  /// In en, this message translates to:
-  /// **'Reset client eval API keys'**
-  String get resetClientApiKeys;
-
-  /// Tooltip for the reset server API keys button
-  ///
-  /// In en, this message translates to:
-  /// **'Reset server eval API keys'**
-  String get resetServerApiKeys;
 
   /// Page header for the features dashboard
   ///
@@ -2218,30 +2176,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to reset access token'**
   String get unableToResetToken;
-
-  /// Warning text in the client API key reset dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Are you sure you want to reset ALL client eval API keys for this service account?\nThis will affect the keys across all environments and all applications that this service account has access to!'**
-  String get resetClientApiKeysWarning;
-
-  /// Warning text in the server API key reset dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Are you sure you want to reset ALL server eval API keys for this service account?\nThis will affect the keys across all environments and all applications that this service account has access to!'**
-  String get resetServerApiKeysWarning;
-
-  /// Snackbar after resetting client API keys
-  ///
-  /// In en, this message translates to:
-  /// **'\'Client\' eval API Keys have been reset!'**
-  String get clientApiKeysReset;
-
-  /// Snackbar after resetting server API keys
-  ///
-  /// In en, this message translates to:
-  /// **'\'Server\' eval API Keys have been reset!'**
-  String get serverApiKeysReset;
 
   /// Error when resetting an API key fails
   ///
@@ -10914,6 +10848,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Permissions saved for {names}'**
   String accessSavedSeveral(String names);
+
+  /// Said when nothing matches what was typed
+  ///
+  /// In en, this message translates to:
+  /// **'No service account matches \"{find}\"'**
+  String saNoneFound(String find);
+
+  /// Button that asks which of a service account's API keys to reset
+  ///
+  /// In en, this message translates to:
+  /// **'Reset keys'**
+  String get saResetKeys;
+
+  /// Said before a service account's API keys are reset
+  ///
+  /// In en, this message translates to:
+  /// **'Everything using the old keys stops working'**
+  String get saResetQuestion;
+
+  /// Button that resets the client evaluated API keys
+  ///
+  /// In en, this message translates to:
+  /// **'Reset client keys'**
+  String get saResetClientKeys;
+
+  /// Button that resets the server evaluated API keys
+  ///
+  /// In en, this message translates to:
+  /// **'Reset server keys'**
+  String get saResetServerKeys;
+
+  /// Button that leaves the API keys as they are
+  ///
+  /// In en, this message translates to:
+  /// **'Keep them'**
+  String get saKeepKeys;
+
+  /// Said before a service account is deleted
+  ///
+  /// In en, this message translates to:
+  /// **'Delete it? Everything using its keys stops working, and this can\'t be undone'**
+  String get saDeleteQuestion;
+
+  /// Button that deletes a service account
+  ///
+  /// In en, this message translates to:
+  /// **'Delete for good'**
+  String get saDeleteForGood;
+
+  /// Button that leaves the service account as it is
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it'**
+  String get saKeepIt;
+
+  /// What resetting or deleting affects. places is a list of saReaches
+  ///
+  /// In en, this message translates to:
+  /// **'Affects {places}.'**
+  String saAffects(String places);
+
+  /// Said when the service account reaches no environment
+  ///
+  /// In en, this message translates to:
+  /// **'It has no access to any environment, so nothing should be using it.'**
+  String get saAffectsNothing;
+
+  /// An application, and the names of its environments that a service account reaches
+  ///
+  /// In en, this message translates to:
+  /// **'{application} ({environments})'**
+  String saReaches(String application, String environments);
+
+  /// In the tile of an application that the service account can't reach. Pressing it goes to where access is given
+  ///
+  /// In en, this message translates to:
+  /// **'No access yet. Add some'**
+  String get saNoAccessYet;
+
+  /// Said once the client evaluated API keys were reset
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has new client keys'**
+  String saNewClientKeys(String name);
+
+  /// Said once the server evaluated API keys were reset
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has new server keys'**
+  String saNewServerKeys(String name);
+
+  /// Button that goes to the API keys page
+  ///
+  /// In en, this message translates to:
+  /// **'See API keys'**
+  String get saSeeKeys;
 }
 
 class _AppLocalizationsDelegate

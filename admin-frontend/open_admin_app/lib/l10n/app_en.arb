@@ -502,34 +502,24 @@
   "createNewServiceAccount": "Create new service account",
   "@createNewServiceAccount": { "description": "Button to create a new service account" },
 
-  "saHasPermissions": "The service account has permissions to one or more environments in this application",
-  "@saHasPermissions": { "description": "Label on service account environment card when it has access" },
 
-  "saHasNoPermissions": "The service account has no permissions to any environments in this application",
-  "@saHasNoPermissions": { "description": "Label on service account environment card when it has no access" },
 
-  "changeAccess": "Change access",
-  "@changeAccess": { "description": "Button on service account environment card when access exists" },
 
-  "addAccess": "Add access",
-  "@addAccess": { "description": "Button on service account environment card when no access" },
 
   "saDeleteTitle": "Delete service account '{name}'?",
   "@saDeleteTitle": {"description": "Title of the dialog that asks before a service account, or an admin service account, is deleted", "placeholders": {"name": {"type": "String"}}},
-  "saDeleteContent": "All applications using this service account will no longer have access to features!\n\nThis cannot be undone!",
-  "@saDeleteContent": { "description": "Body of delete service account confirmation dialog" },
-
-  "saDeleted": "Service account '{name}' deleted!",
-  "@saDeleted": {
-    "description": "Snackbar after a service account is deleted",
-    "placeholders": { "name": { "type": "String" } }
-  },
 
   "saDeleteError": "Couldn't delete service account {name}",
   "@saDeleteError": {
     "description": "Error title when deleting a service account fails",
     "placeholders": { "name": { "type": "String" } }
   },
+  "saDeleted": "Service account '{name}' deleted!",
+  "@saDeleted": {
+    "description": "Snackbar after a service account is deleted",
+    "placeholders": { "name": { "type": "String" } }
+  },
+
 
   "editServiceAccount": "Edit service account",
   "@editServiceAccount": { "description": "Dialog title when editing a service account" },
@@ -576,11 +566,7 @@
     "placeholders": { "name": { "type": "String" } }
   },
 
-  "resetClientApiKeys": "Reset client eval API keys",
-  "@resetClientApiKeys": { "description": "Tooltip for the reset client API keys button" },
 
-  "resetServerApiKeys": "Reset server eval API keys",
-  "@resetServerApiKeys": { "description": "Tooltip for the reset server API keys button" },
 
   "featuresConsole": "Features console",
   "@featuresConsole": { "description": "Page header for the features dashboard" },
@@ -1190,17 +1176,9 @@
   "unableToResetToken": "Unable to reset access token",
   "@unableToResetToken": { "description": "Error when resetting an admin SA token fails" },
 
-  "resetClientApiKeysWarning": "Are you sure you want to reset ALL client eval API keys for this service account?\nThis will affect the keys across all environments and all applications that this service account has access to!",
-  "@resetClientApiKeysWarning": { "description": "Warning text in the client API key reset dialog" },
 
-  "resetServerApiKeysWarning": "Are you sure you want to reset ALL server eval API keys for this service account?\nThis will affect the keys across all environments and all applications that this service account has access to!",
-  "@resetServerApiKeysWarning": { "description": "Warning text in the server API key reset dialog" },
 
-  "clientApiKeysReset": "'Client' eval API Keys have been reset!",
-  "@clientApiKeysReset": { "description": "Snackbar after resetting client API keys" },
 
-  "serverApiKeysReset": "'Server' eval API Keys have been reset!",
-  "@serverApiKeysReset": { "description": "Snackbar after resetting server API keys" },
 
   "unableToResetApiKey": "Unable to reset API Key",
   "@unableToResetApiKey": { "description": "Error when resetting an API key fails" },
@@ -4527,5 +4505,37 @@
   "accessChanges": "{count, plural, =1{1 change} other{{count} changes}}",
   "@accessChanges": {"description": "How many permissions were changed and not saved", "placeholders": {"count": {"type": "int"}}},
   "accessSavedSeveral": "Permissions saved for {names}",
-  "@accessSavedSeveral": {"description": "After saving the permissions of several groups or service accounts", "placeholders": {"names": {"type": "String"}}}
+  "@accessSavedSeveral": {"description": "After saving the permissions of several groups or service accounts", "placeholders": {"names": {"type": "String"}}},
+  "saNoneFound": "No service account matches \"{find}\"",
+  "@saNoneFound": {"description": "Said when nothing matches what was typed", "placeholders": {"find": {"type": "String"}}},
+  "saResetKeys": "Reset keys",
+  "@saResetKeys": {"description": "Button that asks which of a service account's API keys to reset"},
+  "saResetQuestion": "Everything using the old keys stops working",
+  "@saResetQuestion": {"description": "Said before a service account's API keys are reset"},
+  "saResetClientKeys": "Reset client keys",
+  "@saResetClientKeys": {"description": "Button that resets the client evaluated API keys"},
+  "saResetServerKeys": "Reset server keys",
+  "@saResetServerKeys": {"description": "Button that resets the server evaluated API keys"},
+  "saKeepKeys": "Keep them",
+  "@saKeepKeys": {"description": "Button that leaves the API keys as they are"},
+  "saDeleteQuestion": "Delete it? Everything using its keys stops working, and this can't be undone",
+  "@saDeleteQuestion": {"description": "Said before a service account is deleted"},
+  "saDeleteForGood": "Delete for good",
+  "@saDeleteForGood": {"description": "Button that deletes a service account"},
+  "saKeepIt": "Keep it",
+  "@saKeepIt": {"description": "Button that leaves the service account as it is"},
+  "saAffects": "Affects {places}.",
+  "@saAffects": {"description": "What resetting or deleting affects. places is a list of saReaches", "placeholders": {"places": {"type": "String"}}},
+  "saAffectsNothing": "It has no access to any environment, so nothing should be using it.",
+  "@saAffectsNothing": {"description": "Said when the service account reaches no environment"},
+  "saReaches": "{application} ({environments})",
+  "@saReaches": {"description": "An application, and the names of its environments that a service account reaches", "placeholders": {"application": {"type": "String"}, "environments": {"type": "String"}}},
+  "saNoAccessYet": "No access yet. Add some",
+  "@saNoAccessYet": {"description": "In the tile of an application that the service account can't reach. Pressing it goes to where access is given"},
+  "saNewClientKeys": "{name} has new client keys",
+  "@saNewClientKeys": {"description": "Said once the client evaluated API keys were reset", "placeholders": {"name": {"type": "String"}}},
+  "saNewServerKeys": "{name} has new server keys",
+  "@saNewServerKeys": {"description": "Said once the server evaluated API keys were reset", "placeholders": {"name": {"type": "String"}}},
+  "saSeeKeys": "See API keys",
+  "@saSeeKeys": {"description": "Button that goes to the API keys page"}
 }

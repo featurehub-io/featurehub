@@ -59,20 +59,21 @@ class ManageServiceAccountsBloc implements Bloc {
     }
   }
 
+  /// Whether it was deleted. An error from the server is left to the caller.
   Future<bool> deleteServiceAccount(String sid) async {
+    if (!await _serviceAccountServiceApi.deleteServiceAccount(sid)) return false;
+    // it is gone even if the list can't be read again, and deleting it once more would be refused
+    final left = _serviceAccountSearchResultSource.valueOrNull?.where((sa) => sa.id != sid).toList();
+    if (left != null && !_serviceAccountSearchResultSource.isClosed) _serviceAccountSearchResultSource.add(left);
     try {
-      final result = await _serviceAccountServiceApi
-          .deleteServiceAccount(sid);
       await addServiceAccountsToStream(portfolioId);
-      await mrClient.streamValley.getCurrentPortfolioServiceAccounts(
-          force: true);
-      // its permissions went with it: the setup progress stepper may need to step back
-      mrClient.streamValley.triggerRocket();
-      return result;
-    } catch (e,s) {
-      mrClient.dialogError(e, s);
-      return false;
+      await mrClient.streamValley.getCurrentPortfolioServiceAccounts(force: true);
+    } catch (e, s) {
+      unawaited(mrClient.dialogError(e, s));
     }
+    // its permissions went with it: the setup progress stepper may need to step back
+    mrClient.streamValley.triggerRocket();
+    return true;
   }
 
   Future<void> updateServiceAccount(ServiceAccount serviceAccount,

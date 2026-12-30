@@ -537,33 +537,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get createNewServiceAccount => '创建新服务账号';
 
   @override
-  String get saHasPermissions => '该服务账号对此应用程序的一个或多个环境拥有权限';
-
-  @override
-  String get saHasNoPermissions => '该服务账号对此应用程序的任何环境均无权限';
-
-  @override
-  String get changeAccess => '修改访问权限';
-
-  @override
-  String get addAccess => '添加访问权限';
-
-  @override
   String saDeleteTitle(String name) {
     return '删除服务账号「$name」？';
   }
 
   @override
-  String get saDeleteContent => '所有使用此服务账号的应用程序将无法再访问功能标志！\n\n此操作无法撤销！';
+  String saDeleteError(String name) {
+    return '无法删除服务账号 $name';
+  }
 
   @override
   String saDeleted(String name) {
     return '服务账号「$name」已删除！';
-  }
-
-  @override
-  String saDeleteError(String name) {
-    return '无法删除服务账号 $name';
   }
 
   @override
@@ -607,12 +592,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String saAlreadyExists(String name) {
     return '服务账号「$name」已存在';
   }
-
-  @override
-  String get resetClientApiKeys => '重置客户端评估 API 密钥';
-
-  @override
-  String get resetServerApiKeys => '重置服务端评估 API 密钥';
 
   @override
   String get featuresConsole => '功能标志控制台';
@@ -1208,20 +1187,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get unableToResetToken => '无法重置访问令牌';
-
-  @override
-  String get resetClientApiKeysWarning =>
-      '您确定要重置此服务账号的所有客户端评估 API 密钥吗？\n这将影响该服务账号可访问的所有环境和应用程序中的密钥！';
-
-  @override
-  String get resetServerApiKeysWarning =>
-      '您确定要重置此服务账号的所有服务端评估 API 密钥吗？\n这将影响该服务账号可访问的所有环境和应用程序中的密钥！';
-
-  @override
-  String get clientApiKeysReset => '「客户端」评估 API 密钥已重置！';
-
-  @override
-  String get serverApiKeysReset => '「服务端」评估 API 密钥已重置！';
 
   @override
   String get unableToResetApiKey => '无法重置 API 密钥';
@@ -6617,4 +6582,62 @@ class AppLocalizationsZh extends AppLocalizations {
   String accessSavedSeveral(String names) {
     return '已保存 $names 的权限';
   }
+
+  @override
+  String saNoneFound(String find) {
+    return '没有与“$find”匹配的服务账号';
+  }
+
+  @override
+  String get saResetKeys => '重置密钥';
+
+  @override
+  String get saResetQuestion => '所有使用旧密钥的程序都将停止工作';
+
+  @override
+  String get saResetClientKeys => '重置客户端密钥';
+
+  @override
+  String get saResetServerKeys => '重置服务端密钥';
+
+  @override
+  String get saKeepKeys => '保留密钥';
+
+  @override
+  String get saDeleteQuestion => '要删除吗？所有使用其密钥的程序都将停止工作，且无法撤销';
+
+  @override
+  String get saDeleteForGood => '永久删除';
+
+  @override
+  String get saKeepIt => '保留';
+
+  @override
+  String saAffects(String places) {
+    return '受影响：$places。';
+  }
+
+  @override
+  String get saAffectsNothing => '它无权访问任何环境，因此应该没有程序在使用它。';
+
+  @override
+  String saReaches(String application, String environments) {
+    return '$application（$environments）';
+  }
+
+  @override
+  String get saNoAccessYet => '尚无访问权限，点击添加';
+
+  @override
+  String saNewClientKeys(String name) {
+    return '$name 已有新的客户端密钥';
+  }
+
+  @override
+  String saNewServerKeys(String name) {
+    return '$name 已有新的服务端密钥';
+  }
+
+  @override
+  String get saSeeKeys => '查看 API 密钥';
 }

@@ -554,36 +554,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get createNewServiceAccount => 'Create new service account';
 
   @override
-  String get saHasPermissions =>
-      'The service account has permissions to one or more environments in this application';
-
-  @override
-  String get saHasNoPermissions =>
-      'The service account has no permissions to any environments in this application';
-
-  @override
-  String get changeAccess => 'Change access';
-
-  @override
-  String get addAccess => 'Add access';
-
-  @override
   String saDeleteTitle(String name) {
     return 'Delete service account \'$name\'?';
   }
 
   @override
-  String get saDeleteContent =>
-      'All applications using this service account will no longer have access to features!\n\nThis cannot be undone!';
+  String saDeleteError(String name) {
+    return 'Couldn\'t delete service account $name';
+  }
 
   @override
   String saDeleted(String name) {
     return 'Service account \'$name\' deleted!';
-  }
-
-  @override
-  String saDeleteError(String name) {
-    return 'Couldn\'t delete service account $name';
   }
 
   @override
@@ -630,12 +612,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String saAlreadyExists(String name) {
     return 'Service account \'$name\' already exists';
   }
-
-  @override
-  String get resetClientApiKeys => 'Reset client eval API keys';
-
-  @override
-  String get resetServerApiKeys => 'Reset server eval API keys';
 
   @override
   String get featuresConsole => 'Features console';
@@ -1268,20 +1244,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get unableToResetToken => 'Unable to reset access token';
-
-  @override
-  String get resetClientApiKeysWarning =>
-      'Are you sure you want to reset ALL client eval API keys for this service account?\nThis will affect the keys across all environments and all applications that this service account has access to!';
-
-  @override
-  String get resetServerApiKeysWarning =>
-      'Are you sure you want to reset ALL server eval API keys for this service account?\nThis will affect the keys across all environments and all applications that this service account has access to!';
-
-  @override
-  String get clientApiKeysReset => '\'Client\' eval API Keys have been reset!';
-
-  @override
-  String get serverApiKeysReset => '\'Server\' eval API Keys have been reset!';
 
   @override
   String get unableToResetApiKey => 'Unable to reset API Key';
@@ -6994,4 +6956,64 @@ class AppLocalizationsEn extends AppLocalizations {
   String accessSavedSeveral(String names) {
     return 'Permissions saved for $names';
   }
+
+  @override
+  String saNoneFound(String find) {
+    return 'No service account matches \"$find\"';
+  }
+
+  @override
+  String get saResetKeys => 'Reset keys';
+
+  @override
+  String get saResetQuestion => 'Everything using the old keys stops working';
+
+  @override
+  String get saResetClientKeys => 'Reset client keys';
+
+  @override
+  String get saResetServerKeys => 'Reset server keys';
+
+  @override
+  String get saKeepKeys => 'Keep them';
+
+  @override
+  String get saDeleteQuestion =>
+      'Delete it? Everything using its keys stops working, and this can\'t be undone';
+
+  @override
+  String get saDeleteForGood => 'Delete for good';
+
+  @override
+  String get saKeepIt => 'Keep it';
+
+  @override
+  String saAffects(String places) {
+    return 'Affects $places.';
+  }
+
+  @override
+  String get saAffectsNothing =>
+      'It has no access to any environment, so nothing should be using it.';
+
+  @override
+  String saReaches(String application, String environments) {
+    return '$application ($environments)';
+  }
+
+  @override
+  String get saNoAccessYet => 'No access yet. Add some';
+
+  @override
+  String saNewClientKeys(String name) {
+    return '$name has new client keys';
+  }
+
+  @override
+  String saNewServerKeys(String name) {
+    return '$name has new server keys';
+  }
+
+  @override
+  String get saSeeKeys => 'See API keys';
 }
