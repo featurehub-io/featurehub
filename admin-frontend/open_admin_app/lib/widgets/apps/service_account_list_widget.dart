@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:bloc_provider/bloc_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
@@ -5,287 +7,361 @@ import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/common/fh_alert_dialog.dart';
-import 'package:open_admin_app/widgets/common/fh_delete_thing.dart';
 import 'package:open_admin_app/widgets/common/fh_error.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_flat_button_transparent.dart';
 import 'package:open_admin_app/widgets/common/fh_icon_button.dart';
+import 'package:open_admin_app/theme/theme_data.dart';
+import 'package:open_admin_app/widgets/common/fh_inline_confirm.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
+import 'package:open_admin_app/widgets/common/fh_shape_avatar.dart';
+import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/common/fh_undo_message.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policy_widgets.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
-import 'package:open_admin_app/widgets/service-accounts/apikey_reset_dialog_widget.dart';
 import 'package:openapi_dart_common/openapi.dart';
 
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
 import 'manage_service_accounts_bloc.dart';
-import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 import 'package:open_admin_app/theme/fh_sizes.dart';
 
-class ServiceAccountsListWidget extends StatelessWidget {
+/// Above this many, there is a field to find one.
+const _findAbove = 10;
+
+/// A card for each service account: what it can reach, and what can be done to it.
+class ServiceAccountsListWidget extends StatefulWidget {
   const ServiceAccountsListWidget({super.key});
+
+  @override
+  State<ServiceAccountsListWidget> createState() => _ServiceAccountsListState();
+}
+
+class _ServiceAccountsListState extends State<ServiceAccountsListWidget> {
+  final _find = TextEditingController();
+
+  /// the one that is being asked about: only one at a time
+  String? _askingId;
+  _Asking _asking = _Asking.reset;
+
+  @override
+  void dispose() {
+    _find.dispose();
+    super.dispose();
+  }
+
+  void _ask(String id, _Asking what) => setState(() {
+        final close = _askingId == id && _asking == what;
+        _askingId = close ? null : id;
+        _asking = what;
+      });
 
   @override
   Widget build(BuildContext context) {
     final bloc = BlocProvider.of<ManageServiceAccountsBloc>(context);
-    final mrBloc = BlocProvider.of<ManagementRepositoryClientBloc>(context);
-
+    final l10n = AppLocalizations.of(context)!;
     return StreamBuilder<List<ServiceAccount>>(
         stream: bloc.serviceAccountsList,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const FHLoadingIndicator();
-          } else if (snapshot.connectionState == ConnectionState.active ||
-              snapshot.connectionState == ConnectionState.done) {
-            if (snapshot.hasError) {
-              return const FHLoadingError();
-            } else if (snapshot.hasData) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  for (ServiceAccount sa in snapshot.data!)
-                    _ServiceAccountWidget(
-                      serviceAccount: sa,
-                      mr: mrBloc,
-                      bloc: bloc,
-                    )
-                ],
-              );
-            }
-          }
-          return const SizedBox.shrink();
+          if (snapshot.hasError) return const FHLoadingError();
+          final all = snapshot.data;
+          if (all == null) return const FHLoadingIndicator();
+          final find = all.length > _findAbove ? _find.text.trim().toLowerCase() : '';
+          final shown = all
+              .where((sa) => [sa.name, sa.description ?? ''].any((text) => text.toLowerCase().contains(find)))
+              .toList();
+          return StreamBuilder<ReleasedPortfolio?>(
+              stream: bloc.mrClient.streamValley.currentPortfolioStream,
+              builder: (context, portfolio) => StreamBuilder<Portfolio>(
+                  stream: bloc.applicationsList,
+                  builder: (context, applications) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (all.length > _findAbove)
+                            Padding(
+                              padding: const EdgeInsets.all(FHSpace.small),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 360.0),
+                                child: FHTestId('sa-find',
+                                    child: TextField(
+                                      controller: _find,
+                                      decoration: InputDecoration(
+                                          labelText: l10n.accessFindServiceAccount,
+                                          prefixIcon: const Icon(Icons.search)),
+                                      onChanged: (_) => setState(() {}),
+                                    )),
+                              ),
+                            ),
+                          if (shown.isEmpty && find.isNotEmpty)
+                            Padding(
+                                padding: const EdgeInsets.all(FHSpace.medium),
+                                child: Text(l10n.saNoneFound(_find.text.trim()))),
+                          for (final sa in shown)
+                            _ServiceAccountCard(
+                              key: ValueKey(sa.id),
+                              serviceAccount: sa,
+                              // just after switching portfolio they are still those of the one before
+                              applications: applications.data?.id == bloc.portfolioId
+                                  ? applications.data?.applications
+                                  : null,
+                              canChange: portfolio.data?.currentPortfolioOrSuperAdmin ?? false,
+                              asking: _askingId == sa.id ? _asking : null,
+                              onAsk: (what) => _ask(sa.id, what),
+                              // another may be being asked about by now
+                              onDone: () {
+                                if (_askingId == sa.id) setState(() => _askingId = null);
+                              },
+                              bloc: bloc,
+                            ),
+                        ],
+                      )));
         });
   }
 }
 
-class _ServiceAccountWidget extends StatelessWidget {
+enum _Asking { reset, delete }
+
+class _ServiceAccountCard extends StatefulWidget {
   final ServiceAccount serviceAccount;
-  final ManagementRepositoryClientBloc mr;
+
+  /// null until they have been read
+  final List<Application>? applications;
+  final bool canChange;
+  final _Asking? asking;
+  final void Function(_Asking what) onAsk;
+  final VoidCallback onDone;
   final ManageServiceAccountsBloc bloc;
 
-  const _ServiceAccountWidget(
-      {required this.serviceAccount, required this.mr, required this.bloc});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.all(8.0),
-      child: Padding(
-        padding: const EdgeInsets.all(8.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisAlignment: MainAxisAlignment.start,
-              children: <Widget>[
-                const SizedBox(width: 4.0),
-                _ServiceAccountDescription(serviceAccount: serviceAccount),
-                const SizedBox(width: 24.0),
-                StreamBuilder<ReleasedPortfolio?>(
-                    stream: bloc.mrClient.streamValley.currentPortfolioStream,
-                    builder: (context, snapshot) {
-                      if (snapshot.hasData &&
-                          snapshot.data!.currentPortfolioOrSuperAdmin) {
-                        return _adminFunctions(context);
-                      } else {
-                        return Container();
-                      }
-                    }),
-              ],
-            ),
-            const SizedBox(height: 8.0),
-            ServiceAccountEnvironments(
-                serviceAccount: serviceAccount, serviceAccountBloc: bloc)
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _adminFunctions(BuildContext context) {
-    return Row(children: [
-      FHIconButton(
-          tooltip: AppLocalizations.of(context)!.editNamed(serviceAccount.name),
-          icon: const Icon(Icons.edit),
-          onPressed: () => bloc.mrClient.addOverlay((BuildContext context) =>
-              updateServiceAccountDialog(bloc, serviceAccount))),
-      FHIconButton(
-          tooltip: AppLocalizations.of(context)!.deleteNamed(serviceAccount.name),
-          icon: const Icon(Icons.delete),
-          onPressed: () => bloc.mrClient.addOverlay((BuildContext context) {
-                return ServiceAccountDeleteDialogWidget(
-                  serviceAccount: serviceAccount,
-                  bloc: bloc,
-                );
-              })),
-      _ResetApiKeyWidget(
-        bloc: bloc,
-        isClientKey: true,
-        sa: serviceAccount,
-      ),
-      _ResetApiKeyWidget(
-        bloc: bloc,
-        isClientKey: false,
-        sa: serviceAccount,
-      ),
-    ]);
-  }
-}
-
-class ServiceAccountEnvironments extends StatelessWidget {
-  final ServiceAccount serviceAccount;
-  final ManageServiceAccountsBloc serviceAccountBloc;
-
-  const ServiceAccountEnvironments(
-      {super.key,
-      required this.serviceAccount,
-      required this.serviceAccountBloc});
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<Portfolio>(
-        stream: serviceAccountBloc.applicationsList,
-        builder: (context, snapshot) {
-          if (!snapshot.hasData || snapshot.hasError) {
-            return const SizedBox.shrink();
-          }
-
-          return Wrap(
-            direction: Axis.horizontal,
-            crossAxisAlignment: WrapCrossAlignment.start,
-            children: snapshot.data!.applications
-                .map((app) => _ServiceAccountEnvironment(
-                      serviceAccount: serviceAccount,
-                      application: app,
-                    ))
-                .toList(),
-          );
-        });
-  }
-}
-
-class _ServiceAccountEnvironment extends StatelessWidget {
-  final ServiceAccount serviceAccount;
-  final Application application;
-
-  const _ServiceAccountEnvironment(
-      {required this.serviceAccount, required this.application});
-
-  @override
-  Widget build(BuildContext context) {
-    final appEnvs = application.environments.map((e) => e.id).toList();
-    final permEnvs =
-        serviceAccount.permissions.map((e) => e.environmentId).toList();
-    // are any app env ids in the perm envs?
-    final found = appEnvs.any((appEnvId) => permEnvs.contains(appEnvId));
-    return Card(
-      color: Theme.of(context).colorScheme.surface,
-      elevation: 4.0,
-      child: SizedBox(
-        width: 240,
-        height: 130,
-        child: Padding(
-          padding: const EdgeInsets.all(8.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              FHSelectableText(application.name),
-              Text(
-                  found
-                      ? AppLocalizations.of(context)!.saHasPermissions
-                      : AppLocalizations.of(context)!.saHasNoPermissions,
-                  style: Theme.of(context).textTheme.bodySmall),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  FHFlatButtonTransparent(
-                    keepCase: true,
-                    title: found
-                        ? AppLocalizations.of(context)!.changeAccess
-                        : AppLocalizations.of(context)!.addAccess,
-                    onPressed: () {
-                      BlocProvider.of<ManagementRepositoryClientBloc>(context)
-                          .currentAid = application.id;
-
-                      ManagementRepositoryClientBloc.router
-                          .navigateTo('/app-settings', params: {
-                        'service-account': [serviceAccount.id],
-                        'tab': ['service-accounts']
-                      });
-                    },
-                  )
-                ],
-              )
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ServiceAccountDescription extends StatelessWidget {
-  const _ServiceAccountDescription({
+  const _ServiceAccountCard({
+    super.key,
     required this.serviceAccount,
+    required this.applications,
+    required this.canChange,
+    required this.asking,
+    required this.onAsk,
+    required this.onDone,
+    required this.bloc,
   });
 
-  final ServiceAccount serviceAccount;
-
   @override
-  Widget build(BuildContext context) {
-    var light = Theme.of(context).brightness == Brightness.light;
-    return SelectionArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(serviceAccount.name,
-              style: Theme.of(context).textTheme.titleMedium!.copyWith(
-                  color: light
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.secondary)),
-          Text(
-            serviceAccount.description ?? '',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
+  State<_ServiceAccountCard> createState() => _ServiceAccountCardState();
 }
 
-class ServiceAccountDeleteDialogWidget extends StatelessWidget {
-  final ServiceAccount serviceAccount;
-  final ManageServiceAccountsBloc bloc;
+class _ServiceAccountCardState extends State<_ServiceAccountCard> {
+  bool _busy = false;
 
-  const ServiceAccountDeleteDialogWidget(
-      {super.key, required this.bloc, required this.serviceAccount});
+  ServiceAccount get _account => widget.serviceAccount;
+
+  List<Environment> _reached(Application application) {
+    final ids = {
+      for (final p in _account.permissions)
+        if (p.permissions.isNotEmpty) p.environmentId
+    };
+    return application.environments.where((e) => ids.contains(e.id)).toList();
+  }
+
+  Future<void> _do(Future<void> Function() action) async {
+    setState(() => _busy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reset(ResetApiKeyType type) async {
+    final l10n = AppLocalizations.of(context)!;
+    final client = widget.bloc.mrClient;
+    // on failing, the question is still there to be tried again
+    if (!await widget.bloc.resetApiKey(_account.id, type)) {
+      client.addSnackbar(Text(l10n.unableToResetApiKey));
+      return;
+    }
+    if (mounted) widget.onDone();
+    client.addSnackbar(FHActionMessage(
+      type == ResetApiKeyType.clientEvalOnly ? l10n.saNewClientKeys(_account.name) : l10n.saNewServerKeys(_account.name),
+      testId: 'sa-see-keys',
+      label: l10n.saSeeKeys,
+      onPressed: () => ManagementRepositoryClientBloc.router.navigateTo('/api-keys'),
+    ));
+  }
+
+  Future<void> _delete() async {
+    final l10n = AppLocalizations.of(context)!;
+    final client = widget.bloc.mrClient;
+    try {
+      if (!await widget.bloc.deleteServiceAccount(_account.id)) {
+        client.customError(messageTitle: l10n.saDeleteError(_account.name));
+        return;
+      }
+    } catch (e, s) {
+      await client.dialogError(e, s, messageTitle: l10n.saDeleteError(_account.name));
+      return;
+    }
+    if (mounted) widget.onDone();
+    client.addSnackbar(Text(l10n.saDeleted(_account.name)));
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return FHDeleteThingWarningWidget(
-      wholeWarning: l10n.saDeleteTitle(serviceAccount.name),
-      content: l10n.saDeleteContent,
-      bloc: bloc.mrClient,
-      deleteSelected: () async {
-        var success = false;
-        try {
-          success = await bloc.deleteServiceAccount(serviceAccount.id);
-
-          if (success) {
-            bloc.mrClient.removeOverlay();
-            bloc.mrClient
-                .addSnackbar(Text(l10n.saDeleted(serviceAccount.name)));
-          }
-        } catch (e, s) {
-          bloc.mrClient.dialogError(e, s,
-              messageTitle: l10n.saDeleteError(serviceAccount.name));
-        }
-
-        return success;
-      },
+    final theme = Theme.of(context);
+    final applications = widget.applications;
+    return Card(
+      margin: const EdgeInsets.all(FHSpace.small),
+      child: Padding(
+        padding: const EdgeInsets.all(FHSpace.medium),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: FHSpace.medium,
+              runSpacing: FHSpace.small,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  FHShapeAvatar(_account.name, machine: true, size: 48.0),
+                  const SizedBox(width: FHSpace.medium),
+                  Flexible(
+                    child: SelectionArea(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(_account.name, style: theme.textTheme.titleMedium),
+                        if (_account.description?.isNotEmpty == true)
+                          Text(_account.description!, style: theme.textTheme.bodySmall),
+                      ]),
+                    ),
+                  ),
+                ]),
+                if (widget.canChange) _actions(l10n),
+              ],
+            ),
+          ),
+          if (applications != null && applications.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: FHSpace.medium),
+              child: _tiles(applications),
+            ),
+          if (widget.canChange) _question(l10n),
+        ]),
+      ),
     );
+  }
+
+  Widget _actions(AppLocalizations l10n) => Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+        FHTestId('sa-reset-${_account.name}',
+            child: FilledButton.tonalIcon(
+              icon: const Icon(Icons.restart_alt),
+              label: Text(l10n.saResetKeys),
+              onPressed: _busy ? null : () => widget.onAsk(_Asking.reset),
+            )),
+        const SizedBox(width: FHSpace.small),
+        FHTestId('sa-edit-${_account.name}',
+            child: FHIconButton(
+                tooltip: l10n.editNamed(_account.name),
+                icon: const Icon(Icons.edit),
+                onPressed: () => widget.bloc.mrClient
+                    .addOverlay((BuildContext context) => updateServiceAccountDialog(widget.bloc, _account)))),
+        FHTestId('sa-delete-${_account.name}',
+            child: FHIconButton(
+                tooltip: l10n.deleteNamed(_account.name),
+                icon: const Icon(Icons.delete),
+                onPressed: () {
+                  if (!_busy) widget.onAsk(_Asking.delete);
+                })),
+      ]);
+
+  Widget _tiles(List<Application> applications) => LayoutBuilder(builder: (context, box) {
+        final columns = max(1, min(applications.length, box.maxWidth ~/ 300.0));
+        final width = (box.maxWidth - FHSpace.small * (columns - 1)) / columns;
+        return Wrap(spacing: FHSpace.small, runSpacing: FHSpace.small, children: [
+          for (final application in applications)
+            SizedBox(
+                width: width,
+                child: _ApplicationTile(
+                    serviceAccount: _account, application: application, environments: _reached(application))),
+        ]);
+      });
+
+  Widget _question(AppLocalizations l10n) {
+    final reached = [
+      for (final application in widget.applications ?? const <Application>[])
+        if (_reached(application) case final environments when environments.isNotEmpty)
+          l10n.saReaches(application.name, environments.map((e) => e.name).join(', '))
+    ];
+    // the applications may not have been read, which isn't the same as it reaching nothing
+    final affects = widget.applications == null
+        ? null
+        : reached.isEmpty
+            ? l10n.saAffectsNothing
+            : l10n.saAffects(reached.join('; '));
+    final delete = widget.asking == _Asking.delete;
+    return FHInlineConfirm(
+      open: widget.asking != null,
+      title: delete ? l10n.saDeleteQuestion : l10n.saResetQuestion,
+      detail: affects,
+      busy: _busy,
+      actions: delete
+          ? [FHConfirmAction(testId: 'sa-confirm-delete', label: l10n.saDeleteForGood, onPressed: () => _do(_delete))]
+          : [
+              FHConfirmAction(
+                  testId: 'sa-confirm-reset-client',
+                  label: l10n.saResetClientKeys,
+                  onPressed: () => _do(() => _reset(ResetApiKeyType.clientEvalOnly))),
+              FHConfirmAction(
+                  testId: 'sa-confirm-reset-server',
+                  label: l10n.saResetServerKeys,
+                  onPressed: () => _do(() => _reset(ResetApiKeyType.serverEvalOnly))),
+            ],
+      keep: delete ? l10n.saKeepIt : l10n.saKeepKeys,
+      onKeep: widget.onDone,
+    );
+  }
+}
+
+/// The environments of an application that a service account reaches. Pressing it goes to where that is changed.
+class _ApplicationTile extends StatelessWidget {
+  final ServiceAccount serviceAccount;
+  final Application application;
+  final List<Environment> environments;
+
+  const _ApplicationTile({required this.serviceAccount, required this.application, required this.environments});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    return FHTestId('sa-application-${serviceAccount.name}-${application.name}',
+        child: Material(
+          color: theme.colorScheme.surface,
+          borderRadius: FHRadius.medium,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              BlocProvider.of<ManagementRepositoryClientBloc>(context).currentAid = application.id;
+              ManagementRepositoryClientBloc.router.navigateTo('/app-settings', params: {
+                'service-account': [serviceAccount.id],
+                'tab': ['service-accounts']
+              });
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(FHSpace.medium),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text(application.name, style: theme.textTheme.titleSmall)),
+                  Icon(Icons.chevron_right, color: theme.colorScheme.primary),
+                ]),
+                const SizedBox(height: FHSpace.small),
+                if (environments.isEmpty)
+                  Text(l10n.saNoAccessYet, style: theme.textTheme.bodyMedium)
+                else
+                  Wrap(spacing: FHSpace.medium, runSpacing: FHSpace.small, children: [
+                    for (final e in environments) EnvironmentName(name: e.name, policy: e.policy),
+                  ]),
+              ]),
+            ),
+          ),
+        ));
   }
 }
 
@@ -562,38 +638,6 @@ class _ServiceAccountUpdateDialogWidgetState
           ],
         );
       },
-    );
-  }
-}
-
-class _ResetApiKeyWidget extends StatelessWidget {
-  final ServiceAccount sa;
-  final ManageServiceAccountsBloc bloc;
-  final bool isClientKey;
-
-  const _ResetApiKeyWidget({
-    required this.sa,
-    required this.bloc,
-    required this.isClientKey,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return FHIconButton(
-      icon: Icon(
-        Icons.refresh,
-        color: Theme.of(context).colorScheme.error,
-      ),
-      tooltip: isClientKey
-          ? AppLocalizations.of(context)!.resetClientApiKeys
-          : AppLocalizations.of(context)!.resetServerApiKeys,
-      onPressed: () => bloc.mrClient.addOverlay((BuildContext context) {
-        return ApiKeyResetDialogWidget(
-          sa: sa,
-          bloc: bloc,
-          isClientKey: isClientKey,
-        );
-      }),
     );
   }
 }

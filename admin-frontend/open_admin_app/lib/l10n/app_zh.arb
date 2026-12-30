@@ -147,15 +147,10 @@
   "serviceAccountsDocumentation": "服务账号文档",
   "createNewServiceAccount": "创建新服务账号",
 
-  "saHasPermissions": "该服务账号对此应用程序的一个或多个环境拥有权限",
-  "saHasNoPermissions": "该服务账号对此应用程序的任何环境均无权限",
-  "changeAccess": "修改访问权限",
-  "addAccess": "添加访问权限",
 
   "saDeleteTitle": "删除服务账号「{name}」？",
-  "saDeleteContent": "所有使用此服务账号的应用程序将无法再访问功能标志！\n\n此操作无法撤销！",
-  "saDeleted": "服务账号「{name}」已删除！",
   "saDeleteError": "无法删除服务账号 {name}",
+  "saDeleted": "服务账号「{name}」已删除！",
 
   "editServiceAccount": "编辑服务账号",
   "saNameLabel": "服务账号名称",
@@ -171,8 +166,6 @@
   "saCreated": "服务账号「{name}」已创建！",
   "saAlreadyExists": "服务账号「{name}」已存在",
 
-  "resetClientApiKeys": "重置客户端评估 API 密钥",
-  "resetServerApiKeys": "重置服务端评估 API 密钥",
 
   "featuresConsole": "功能标志控制台",
   "featuresDocumentation": "功能标志文档",
@@ -371,10 +364,6 @@
   "adminSdkTokenResetSnackbar": "管理员 SDK 访问令牌已重置！",
   "unableToResetToken": "无法重置访问令牌",
 
-  "resetClientApiKeysWarning": "您确定要重置此服务账号的所有客户端评估 API 密钥吗？\n这将影响该服务账号可访问的所有环境和应用程序中的密钥！",
-  "resetServerApiKeysWarning": "您确定要重置此服务账号的所有服务端评估 API 密钥吗？\n这将影响该服务账号可访问的所有环境和应用程序中的密钥！",
-  "clientApiKeysReset": "「客户端」评估 API 密钥已重置！",
-  "serverApiKeysReset": "「服务端」评估 API 密钥已重置！",
   "unableToResetApiKey": "无法重置 API 密钥",
 
   "viewMetadataFor": "查看「{name}」的元数据",
@@ -1873,5 +1862,21 @@
   "membersAdministrators": "项目组合管理员",
   "membersSearchFailed": "无法搜索人员，请重试。",
   "accessChanges": "{count, plural, other{{count} 项更改}}",
-  "accessSavedSeveral": "已保存 {names} 的权限"
+  "accessSavedSeveral": "已保存 {names} 的权限",
+  "saNoneFound": "没有与“{find}”匹配的服务账号",
+  "saResetKeys": "重置密钥",
+  "saResetQuestion": "所有使用旧密钥的程序都将停止工作",
+  "saResetClientKeys": "重置客户端密钥",
+  "saResetServerKeys": "重置服务端密钥",
+  "saKeepKeys": "保留密钥",
+  "saDeleteQuestion": "要删除吗？所有使用其密钥的程序都将停止工作，且无法撤销",
+  "saDeleteForGood": "永久删除",
+  "saKeepIt": "保留",
+  "saAffects": "受影响：{places}。",
+  "saAffectsNothing": "它无权访问任何环境，因此应该没有程序在使用它。",
+  "saReaches": "{application}（{environments}）",
+  "saNoAccessYet": "尚无访问权限，点击添加",
+  "saNewClientKeys": "{name} 已有新的客户端密钥",
+  "saNewServerKeys": "{name} 已有新的服务端密钥",
+  "saSeeKeys": "查看 API 密钥"
 }

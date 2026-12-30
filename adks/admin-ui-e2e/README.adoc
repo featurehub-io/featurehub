@@ -93,6 +93,9 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
   groups
   only, `group-permissions-feature-role-{none|create|all}`, `group-permissions-strategy-role-{none|create|all}`. In both,
   once something has changed: `group-permissions-update`, `group-permissions-cancel`
+* On the Service accounts page: `sa-find` (above ten), `sa-edit-{name}`, `sa-application-{name}-{application name}`,
+  `sa-reset-{name}`, then `sa-confirm-reset-client` or `sa-confirm-reset-server`, and `sa-see-keys` in the message after;
+  `sa-delete-{name}`, then `sa-confirm-delete`. `confirm-keep` is the way out of any question asked inside a card
 * `feature-value-{feature key}-{environment name}` (the cell in the features table), which opens
   `feature-value-editor` (the whole editor; wait for this rather than the side sheet's label), and in the editor
   `feature-value-{boolean|string|number}`, `feature-value-retired`, `feature-value-save`, `feature-value-cancel`
