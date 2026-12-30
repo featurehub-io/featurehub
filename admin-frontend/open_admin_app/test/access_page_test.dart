@@ -143,7 +143,11 @@ class _Accounts implements ServiceAccountServiceApi {
   dynamic noSuchMethod(Invocation invocation) {
     final args = invocation.positionalArguments;
     if (invocation.memberName == #searchServiceAccountsInPortfolio) {
-      return Future<List<ServiceAccount>>.value([for (final a in server.accounts) _now(a)]);
+      // the other application is in another portfolio, which has none
+      return Future<List<ServiceAccount>>.value([
+        if (invocation.namedArguments[#applicationId] == _app)
+          for (final a in server.accounts) _now(a)
+      ]);
     }
     if (invocation.memberName == #getServiceAccount) {
       return server.read<ServiceAccount>(_now(server.accounts.firstWhere((a) => a.id == args[0])));
@@ -665,12 +669,17 @@ void main() {
 
     testWidgets('a save is finished in the application it was made in, though another is chosen meanwhile',
         (tester) async {
+      server.accounts.add(ServiceAccount(id: 'sa-chago', name: 'chago', version: 1, description: 'kwong pastry'));
       client.routes.add(RouteChange('/app-settings', params: {'tab': ['service-accounts']}));
       await show(tester, const ServiceAccountPermissionsWidget());
       await tap(tester, 'sa-access-tofu-kohn kaen');
       await tap(tester, 'sa-access-level-view');
+      await tap(tester, 'sa-access-chago-isaan');
+      await tap(tester, 'sa-access-level-view');
       await switchDuringSave(tester, 'sa-permissions-update');
       expect(server.accountRoles['sa-tofu'], {'e-isaan': [RoleType.READ], 'e-kk': [RoleType.READ]});
+      expect(server.accountRoles['sa-chago'], {'e-isaan': [RoleType.READ], 'e-kk': <RoleType>[]});
+      expect(client.said, ['Permissions saved for tofu, chago']);
     });
 
     testWidgets('access someone else takes away during the save is not given back', (tester) async {
