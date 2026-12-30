@@ -11071,6 +11071,12 @@ abstract class AppLocalizations {
   /// **'They are already a user.'**
   String get addPeopleAlready;
 
+  /// Someone was added by a request that failed before it was finished
+  ///
+  /// In en, this message translates to:
+  /// **'They may not be in all of the groups you chose. Check on the Users page.'**
+  String get addPeopleSomeGroups;
+
   /// Someone wasn't added, for a reason that isn't known
   ///
   /// In en, this message translates to:

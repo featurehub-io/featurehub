@@ -61,6 +61,11 @@ class _People extends ListUsersBloc {
   final asked = <(String, String)>[];
   final refuse = <String, Object>{};
 
+  /// what the server finds when it is searched, or an error
+  SearchPersonResult found = SearchPersonResult(max: 0, people: [], summarisedPeople: [], outstandingRegistrations: []);
+  Object? searchFails;
+  final searched = <String?>[];
+
   _People(super.search, super.mrClient);
 
   @override
@@ -73,6 +78,15 @@ class _People extends ListUsersBloc {
     asked.add((email, groupIds.join(',')));
     if (refuse[email] case final why?) throw why;
     return email.split('@').first;
+  }
+
+  @override
+  Future<SearchPersonResult> findPeople(
+      int? pageSize, int? startAt, String? filter, SortOrder? sortOrder, PersonType personType,
+      {SearchPersonSortBy? sortBy, bool? includeDeactivated, PersonStatus? status}) async {
+    searched.add(filter);
+    if (searchFails case final why?) throw why;
+    return found;
   }
 }
 
@@ -107,6 +121,32 @@ void main() {
       expect(emails.wrong, isFalse, reason: 'it is still being typed');
       type('Lingling Kwong <ling@omu.example>, "Orm, Kornaphat" <orm@omu.example>');
       expect(emails.addresses, containsAll(['ling@omu.example', 'orm@omu.example']));
+    });
+
+    for (final typed in [
+      'Lingling Kwong <ling@omu.example>',
+      '"Kwong, Lingling" <ling@omu.example>',
+      'หลิงหลิง ศิริลักษณ์ คอง <ling@omu.example>',
+    ]) {
+      test('can be typed with a name, which is never said to be wrong: $typed', () {
+        for (final letter in typed.split('')) {
+          type(emails.text.text + letter);
+          expect(emails.wrong, isFalse, reason: 'after "${emails.text.text}"');
+        }
+        expect(emails.addresses, ['ling@omu.example']);
+        expect(emails.text.text, isEmpty);
+      });
+    }
+
+    test('that are words still being typed are only wrong once they are finished', () {
+      type('Lingling ');
+      expect((emails.wrong, emails.text.text), (false, 'Lingling '));
+      expect(emails.finish(), isFalse);
+      expect((emails.wrong, emails.text.text), (true, 'Lingling'));
+      for (final end in [',', ';', '\n']) {
+        type('tofu$end');
+        expect(emails.wrong, isTrue, reason: 'nothing more of a name comes after "$end"');
+      }
     });
 
     test('leave what is not one in the field', () {
@@ -212,6 +252,100 @@ void main() {
     expect(people.asked.map((a) => a.$1), ['chago@omu.example', 'juad@omu.example']);
     expect(find.text('3 people added'), findsOneWidget);
     expect(button('add-people-retry'), findsNothing);
+  });
+
+  group('someone added by a request that failed, when tried again', () {
+    const orm = 'orm@omu.example';
+
+    /// what the server has of them once they were added after all
+    SearchPersonResult person({PersonStatus status = PersonStatus.invited, bool expired = false, bool token = true, int groups = 1}) {
+      SearchPerson someone(String id, String email) => SearchPerson(
+          id: id, name: 'No name', email: email, version: 1, personType: PersonType.person, groupCount: groups, status: status);
+      return SearchPersonResult(max: 2, people: [], summarisedPeople: [
+        someone('kornaphat', 'kornaphat.$orm'),
+        someone('orm', orm),
+      ], outstandingRegistrations: [
+        OutstandingRegistration(id: 'kornaphat', token: 'not-orm', expired: false),
+        if (token) OutstandingRegistration(id: 'orm', token: 'sirilak', expired: expired),
+      ]);
+    }
+
+    Future<void> addTwice(WidgetTester tester, {Object? first}) async {
+      people.refuse[orm] = first ?? ApiException(504, 'timeout');
+      await show(tester);
+      await enter(tester, '$orm ');
+      await tap(tester, find.text('Tasters'));
+      await tap(tester, button('add-people-submit'));
+      expect(find.text("They couldn't be added."), findsOneWidget);
+      people.refuse[orm] = ApiException(409, '');
+      await tap(tester, button('add-people-retry'));
+    }
+
+    for (final (how, first) in [('the server failed', ApiException(504, 'timeout')), ('the network did', Exception('chago'))]) {
+      testWidgets('is added, with their registration link: $how', (tester) async {
+        people.found = person();
+        await addTwice(tester, first: first);
+
+        expect(people.searched, [orm]);
+        expect(find.text('1 person added'), findsOneWidget);
+        expect(find.text('https://omu.example/register?token=sirilak'), findsOneWidget);
+        expect(button('add-people-copy-$orm'), findsOneWidget);
+        expect(find.text('They are already a user.'), findsNothing);
+        expect(find.textContaining('may not be in all'), findsNothing);
+        expect(button('add-people-retry'), findsNothing);
+      });
+    }
+
+    testWidgets('may have been put in only some of the groups, which is said', (tester) async {
+      people.found = person(groups: 0);
+      await addTwice(tester);
+      expect(find.text('https://omu.example/register?token=sirilak'), findsOneWidget);
+      expect(find.text('They may not be in all of the groups you chose. Check on the Users page.'), findsOneWidget);
+    });
+
+    testWidgets('can sign in, where nobody registers', (tester) async {
+      client.identityProviders.hasLocal = false;
+      people.found = person(token: false);
+      await addTwice(tester);
+      expect(find.text('1 person added'), findsOneWidget);
+      expect(find.text('They can sign in now.'), findsOneWidget);
+      expect(find.text('Copy link'), findsNothing);
+    });
+
+    for (final (what, found) in [
+      ('has registered', person(status: PersonStatus.active, token: false)),
+      ('was added long before', person(expired: true)),
+      ('has a link this person may not have', person(token: false)),
+      ('is not found', SearchPersonResult(max: 0, people: [], summarisedPeople: [], outstandingRegistrations: [])),
+    ]) {
+      testWidgets('is already a user if they are one who $what', (tester) async {
+        people.found = found;
+        await addTwice(tester);
+        expect(find.text('No one was added'), findsOneWidget);
+        expect(find.text('They are already a user.'), findsOneWidget);
+        expect(find.text('Copy link'), findsNothing);
+      });
+    }
+
+    testWidgets('can be tried once more if they could not be looked for', (tester) async {
+      people.searchFails = ApiException(504, 'timeout');
+      await addTwice(tester);
+      expect(find.text("They couldn't be added."), findsOneWidget);
+
+      people.searchFails = null;
+      people.found = person();
+      await tap(tester, button('add-people-retry'));
+      expect(find.text('https://omu.example/register?token=sirilak'), findsOneWidget);
+    });
+  });
+
+  testWidgets('someone who is a user the first time is not looked for', (tester) async {
+    people.refuse['orm@omu.example'] = ApiException(409, '');
+    await show(tester);
+    await enter(tester, 'orm@omu.example ');
+    await tap(tester, button('add-people-submit'));
+    expect(find.text('They are already a user.'), findsOneWidget);
+    expect(people.searched, isEmpty);
   });
 
   testWidgets('super admins are only made when that is switched on, which is off again for the next', (tester) async {

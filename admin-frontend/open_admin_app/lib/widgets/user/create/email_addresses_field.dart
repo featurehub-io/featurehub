@@ -20,7 +20,10 @@ class EmailAddressesController extends ChangeNotifier {
   bool get isEmpty => _addresses.isEmpty && text.text.trim().isEmpty;
 
   static final _between = RegExp(r'[\s,;]+');
-  static final _named = RegExp(r'[^,;\n<]*<([^<>]*)>');
+  static final _named = RegExp(r'(?:"[^"\n]*"|[^",;\n<])*<([^<>]*)>');
+
+  /// a name in quotes, which may have a comma, or as much of one as there is
+  static final _quoted = RegExp(r'"[^"\n]*"?');
 
   void typed(String typed) {
     _wrong = false;
@@ -31,8 +34,11 @@ class EmailAddressesController extends ChangeNotifier {
     }
   }
 
-  /// "Amara Okafor <amara@exam" isn't finished until the bracket is closed
-  static bool _typingName(String typed) => typed.lastIndexOf('<') > typed.lastIndexOf('>');
+  /// "Amara Okafor <amara@exam" isn't finished until the bracket is closed, and "Amara " may be the start of that
+  static bool _typingName(String typed) {
+    if (typed.lastIndexOf('<') > typed.lastIndexOf('>')) return true;
+    return !typed.replaceAll(_quoted, '').contains(RegExp(r'[@,;\n]'));
+  }
 
   /// Takes what is in the field. Whether there was nothing wrong with it: what isn't an address stays there.
   bool finish() {

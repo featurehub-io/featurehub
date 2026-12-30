@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:bloc_provider/bloc_provider.dart';
+import 'package:collection/collection.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
 
@@ -118,6 +119,11 @@ class ListUsersBloc implements Bloc {
       (await mrClient.personServiceApi.createPerson(
               CreatePersonDetails(email: email, personType: PersonType.person, groupIds: groupIds)))
           .token;
+
+  /// Whoever has this email address, unless they are deactivated.
+  Future<SearchPersonEntry?> findByEmail(String email) async =>
+      transformPeople(await findPeople(_mostAtOnce, 0, email, null, PersonType.person))
+          .firstWhereOrNull((entry) => entry.person.email.toLowerCase() == email.toLowerCase());
 
   /// The portfolios this person may put people in the groups of, with those groups.
   Future<List<Portfolio>> findPortfoliosWithGroups() async {
