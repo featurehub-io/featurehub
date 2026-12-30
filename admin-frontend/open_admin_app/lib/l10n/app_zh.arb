@@ -1900,7 +1900,7 @@
   "addPeopleSendLinks": "请将链接分别发送给每个人。对方可通过该链接设置账户，链接 7 天内有效。您可以在用户页面再次复制。",
   "addPeopleCanSignIn": "他们现在可以登录了。",
   "addPeopleAlready": "该用户已存在。",
-  "addPeopleSomeGroups": "对方可能未加入您选择的所有用户组。请在用户页面查看。",
+  "addPeopleSomeGroups": "该用户现已存在，但未加入您选择的所有用户组。请在用户页面查看。",
   "addPeopleNotAdded": "无法添加该用户。",
   "addPeopleNotAddedWhy": "无法添加该用户：{reason}",
   "addPeopleCopied": "已复制",

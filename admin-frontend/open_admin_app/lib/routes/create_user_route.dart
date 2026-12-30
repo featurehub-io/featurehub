@@ -26,8 +26,8 @@ class CreateUserRoute extends StatelessWidget {
 }
 
 /// What came of adding someone: [link] is where they register, where people do. If [failed], they weren't added, and
-/// [reason] is why, when the server said. If it is [unsure], the server may have added them all the same. They may be
-/// missing from [someGroups] they were to be in.
+/// [reason] is why, when the server said. If it is [unsure], the server may have added them all the same. If they are
+/// a user but aren't in [someGroups] of those chosen, they aren't said to be added, as someone else may have done that.
 typedef _Added = ({String? link, bool failed, bool already, bool unsure, bool someGroups, String? reason});
 
 /// Adds one person or several, all to the same groups, and then has the registration link of each.
@@ -133,13 +133,19 @@ class _AddPeopleState extends State<AddPeopleWidget> {
     }
   }
 
-  /// What came of the try before, null if they were a user before that: they have registered, or their link has expired.
+  /// What came of the try before, null if they were a user before that: they have registered, their link has expired, or
+  /// they are in a group that wasn't chosen. The server makes someone and then puts them in the groups, leaving out any
+  /// that whoever is adding them can't add people to. So they may be missing from some, but are never in others.
   Future<_Added?> _addedBefore(String address, List<String> groups) async {
     final found = await _bloc.findByEmail(address);
     if (found == null || found.person.status != PersonStatus.invited) return null;
     final registration = found.registration;
     if (_client.identityProviders.hasLocal && (registration.token.isEmpty || registration.expired)) return null;
-    return _done(registration.token, someGroups: found.person.groupCount < groups.length);
+    final now = (await _bloc.getPerson(found.person.id)).groups;
+    // the server puts a super admin in the administrators of every portfolio as well
+    final superAdmin = now.any((g) => g.admin == true && g.portfolioId == null);
+    if (now.any((g) => !groups.contains(g.id) && !(superAdmin && g.admin == true && g.portfolioId != null))) return null;
+    return _done(registration.token, someGroups: !groups.every((id) => now.any((g) => g.id == id)));
   }
 
   void _again() => setState(() {
@@ -235,7 +241,8 @@ class _AddPeopleState extends State<AddPeopleWidget> {
     final l10n = AppLocalizations.of(context)!;
     final text = Theme.of(context).textTheme;
     final hasLocal = _client.identityProviders.hasLocal;
-    final done = _added.values.where((a) => !a.failed).length;
+    final done = _added.values.where((a) => !a.failed && !a.someGroups).length;
+    final links = _added.values.any((a) => a.link != null);
     final again = [
       for (final MapEntry(key: address, value: result) in _added.entries)
         if (result.failed && !result.already) address
@@ -249,7 +256,8 @@ class _AddPeopleState extends State<AddPeopleWidget> {
               title: _busy ? l10n.addPeopleProgress('$done', '${_emails.addresses.length}') : l10n.addPeopleDone(done)),
         ),
       ),
-      if (done > 0) Text(hasLocal ? l10n.addPeopleSendLinks : l10n.addPeopleCanSignIn, style: text.bodyMedium),
+      if (hasLocal ? links : done > 0)
+        Text(hasLocal ? l10n.addPeopleSendLinks : l10n.addPeopleCanSignIn, style: text.bodyMedium),
       const SizedBox(height: FHSpace.medium),
       for (final MapEntry(key: address, value: result) in _added.entries)
         Padding(padding: const EdgeInsets.only(bottom: FHSpace.small), child: _result(l10n, address, result)),

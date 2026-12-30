@@ -7092,7 +7092,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get addPeopleSomeGroups =>
-      'They may not be in all of the groups you chose. Check on the Users page.';
+      'They are a user now, but not in all of the groups you chose. Check on the Users page.';
 
   @override
   String get addPeopleNotAdded => 'They couldn\'t be added.';
