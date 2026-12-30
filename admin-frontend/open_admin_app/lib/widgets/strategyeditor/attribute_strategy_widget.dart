@@ -52,7 +52,7 @@ class AttributeStrategyWidget extends StatelessWidget {
                 key: ValueKey(attribute.id),
               ),
               if (violation != null)
-                Text(violation.violation.toDescription(l10n),
+                Text(violation.toDescription(l10n),
                     style: Theme.of(context)
                         .textTheme
                         .bodyMedium!

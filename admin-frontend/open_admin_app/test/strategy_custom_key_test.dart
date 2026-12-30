@@ -523,6 +523,51 @@ void main() {
       });
     }
 
+    for (final (how, keep) in <(String, Future<void> Function(WidgetTester))>[
+      ('removing the other', (tester) => remove(tester, 'false')),
+      ('choosing the other', (tester) => choose(tester, booleanDropdown, 'false')),
+    ]) {
+      testEditor('to boolean with both true and false says it can have one, and $how saves one', (tester) async {
+        await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS, values: ['true', 'false']);
+        await changeType(tester, 'boolean');
+        await choose(tester, conditionDropdown, 'equals');
+        await _click(tester, find.byType(FHFlatButton));
+
+        expect(_provider.saved, isEmpty);
+        expect(shown(tester), ['true', 'false']);
+        expect(find.text(l10n.strategyAttrBooleanBothValues), findsOneWidget);
+
+        await keep(tester);
+        await _click(tester, find.byType(FHFlatButton));
+        expect(_provider.saved.single.attributes.single.values, [how.startsWith('removing') ? 'true' : 'false']);
+      });
+    }
+
+    testEditor('a boolean rule saved with both, through the API, is left with the one chosen', (tester) async {
+      await _open(tester, key: 'chago', type: T.BOOLEAN, conditional: C.EQUALS, values: [true, false]);
+      await _click(tester, find.byType(FHFlatButton));
+      expect(_provider.saved, isEmpty);
+      expect(find.text(l10n.strategyAttrBooleanBothValues), findsOneWidget);
+
+      await choose(tester, booleanDropdown, 'false');
+      expect(shown(tester), ['false']);
+      await _click(tester, find.byType(FHFlatButton));
+      expect(_provider.saved.single.attributes.single.values, ['false']);
+    });
+
+    testEditor('to boolean with both and another value has them all sorted out before it is saved', (tester) async {
+      await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS, values: ['true', 'tofu', 'false']);
+      await changeType(tester, 'boolean');
+      await choose(tester, conditionDropdown, 'equals');
+      await _click(tester, find.byType(FHFlatButton));
+      expect(find.text(l10n.strategyAttrInvalidWellKnownEnum), findsOneWidget);
+
+      await remove(tester, 'tofu');
+      await _click(tester, find.byType(FHFlatButton));
+      expect(_provider.saved, isEmpty);
+      expect(find.text(l10n.strategyAttrBooleanBothValues), findsOneWidget);
+    });
+
     testEditor('to boolean shows text that was typed but not added', (tester) async {
       await _open(tester, key: 'chago', type: T.STRING, conditional: C.EQUALS);
       await tester.enterText(find.widgetWithText(TextFormField, l10n.customValues), 'vietnam');

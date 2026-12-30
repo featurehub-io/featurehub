@@ -2090,7 +2090,9 @@
   "@strategyArrayAttributeNoValues": { "description": "Validation: array attribute rule has no values" },
 
   "strategyAttrInvalidWellKnownEnum": "This rule has a value that isn't in its list. Remove it, and select from the list instead.",
-  "@strategyAttrInvalidWellKnownEnum": { "description": "Validation: a country, device or platform rule has a value that isn't one of the choices, typed while its key was a custom one" },
+  "@strategyAttrInvalidWellKnownEnum": { "description": "Validation: a country, device, platform or boolean rule has a value that isn't one of the choices, typed while it was another kind of rule" },
+  "strategyAttrBooleanBothValues": "This rule has both true and false, and can only have one. Remove the one below the list, or select it instead.",
+  "@strategyAttrBooleanBothValues": { "description": "Validation: a boolean rule has both values. One is selected in the list, and the other is shown below it with a button to remove it" },
 
   "strategyAttrMissingValue": "Please provide a value for this rule",
   "@strategyAttrMissingValue": { "description": "Validation: attribute rule is missing a value" },

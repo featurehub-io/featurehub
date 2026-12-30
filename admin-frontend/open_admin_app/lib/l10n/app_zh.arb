@@ -669,6 +669,7 @@
   "strategyPercentageOver100": "所有策略的百分比总和超过 100%，请降低百分比规则",
   "strategyArrayAttributeNoValues": "请为此规则提供至少一个值",
   "strategyAttrInvalidWellKnownEnum": "此规则包含不在列表中的值。请将其移除，并从列表中选择。",
+  "strategyAttrBooleanBothValues": "此规则同时包含 true 和 false，但只能有一个值。请移除列表下方的值，或在列表中改选该值。",
   "strategyAttrMissingValue": "请为此规则提供一个值",
   "strategyConditionNeverMatches": "永远不会匹配",
   "strategyAttrConditionalNeverMatches": "此条件永远不会匹配这种类型的值，因此该规则不会生效。请选择其他条件。",

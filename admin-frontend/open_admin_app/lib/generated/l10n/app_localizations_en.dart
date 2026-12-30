@@ -2206,6 +2206,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This rule has a value that isn\'t in its list. Remove it, and select from the list instead.';
 
   @override
+  String get strategyAttrBooleanBothValues =>
+      'This rule has both true and false, and can only have one. Remove the one below the list, or select it instead.';
+
+  @override
   String get strategyAttrMissingValue => 'Please provide a value for this rule';
 
   @override

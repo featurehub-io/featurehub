@@ -14,6 +14,13 @@ extension EditingTransformFS on GroupRolloutStrategy {
   }
 }
 
+/// A boolean rule with both true and false. Only the editor refuses it, so the API has no type of violation for it: it
+/// has a message of its own in place of its type's.
+class BooleanBothValuesViolation extends RolloutStrategyViolation {
+  BooleanBothValuesViolation({super.id})
+      : super(violation: RolloutStrategyViolationType.attrInvalidWellKnownEnum);
+}
+
 /// this represents a rollout strategy attribute that we are _EDITING_ - as such, it
 /// can have null for any and all of its fields. However the API version *cannot*
 /// have null for any of its fields
@@ -110,7 +117,11 @@ class EditingRolloutStrategyAttribute {
   /// Chooses [value] in a rule for booleans, in place of the one chosen before.
   void chooseBoolean(String value) {
     final chosen = chosenBoolean;
-    values = [value, for (var i = 0; i < values.length; i++) if (i != chosen && values[i] != value) values[i]];
+    values = [
+      value,
+      for (final (i, v) in values.indexed)
+        if (i != chosen && _fits(v.toString()) != value) v
+    ];
   }
 
   /// Adds what they typed to the values, and answers whether it did. It is one or more values with commas between them,
@@ -193,6 +204,10 @@ class EditingRolloutStrategyAttribute {
       violations.add(RolloutStrategyViolation(
           violation: RolloutStrategyViolationType.attrInvalidWellKnownEnum,
           id: id));
+    } else if (type == RolloutStrategyFieldType.BOOLEAN &&
+        values.map((v) => _fits(v.toString())).toSet().length > 1) {
+      // it would use only the first of them, whatever the other is there for
+      violations.add(BooleanBothValuesViolation(id: id));
     }
     if (conditionalNeverMatches(type, conditional)) {
       violations.add(RolloutStrategyViolation(
