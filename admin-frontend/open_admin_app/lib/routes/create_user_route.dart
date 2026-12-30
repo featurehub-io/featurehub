@@ -124,7 +124,8 @@ class _AddPeopleState extends State<AddPeopleWidget> {
         link: null,
         failed: true,
         already: already,
-        unsure: false,
+        // refused for another reason: whether the try before added them is still not known
+        unsure: again && !already,
         someGroups: false,
         reason: e.message?.trim()
       );

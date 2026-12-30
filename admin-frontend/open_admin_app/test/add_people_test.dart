@@ -407,6 +407,24 @@ void main() {
         expect(find.text('https://omu.example/register?token=sirilak'), findsOneWidget);
       });
     }
+
+    testWidgets('is still looked for if a try in between was refused for another reason', (tester) async {
+      people.found = person();
+      people.refuse[orm] = ApiException(504, 'timeout');
+      await show(tester);
+      await enter(tester, '$orm ');
+      await tap(tester, find.text('Tasters'));
+      await tap(tester, button('add-people-submit'));
+      people.refuse[orm] = ApiException(429, 'Too many');
+      await tap(tester, button('add-people-retry'));
+      expect(people.searched, isEmpty);
+
+      people.refuse[orm] = ApiException(409, '');
+      await tap(tester, button('add-people-retry'));
+      expect(people.searched, [orm]);
+      expect(find.text('https://omu.example/register?token=sirilak'), findsOneWidget);
+      expect(find.text('They are already a user.'), findsNothing);
+    });
   });
 
   testWidgets('someone who is a user the first time is not looked for', (tester) async {
