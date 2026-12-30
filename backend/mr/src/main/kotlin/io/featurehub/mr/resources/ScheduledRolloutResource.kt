@@ -33,9 +33,12 @@ import io.featurehub.mr.model.ScheduledRolloutStepBack
 import io.featurehub.mr.model.ScheduledRolloutStepBackPreview
 import io.featurehub.mr.model.ScheduledRolloutStepBackTo
 import io.featurehub.mr.model.ScheduledRolloutVersion
+import io.featurehub.mr.model.ScheduledRolloutsAffected
 import io.featurehub.mr.model.SkipScheduledRolloutPull
 import io.featurehub.mr.model.UpdateScheduledRollout
 import io.featurehub.mr.model.UpdateScheduledRolloutEditors
+import io.featurehub.mr.utils.ApplicationUtils
+import io.featurehub.mr.utils.PortfolioAuthUtils
 import io.featurehub.utils.FallbackPropertyConfig
 import jakarta.inject.Inject
 import jakarta.persistence.OptimisticLockException
@@ -56,6 +59,8 @@ class ScheduledRolloutResource @Inject constructor(
   private val authManager: AuthManagerService,
   private val api: ScheduledRolloutApi,
   private val groupApi: GroupApi,
+  private val applicationUtils: ApplicationUtils,
+  private val portfolioAuthUtils: PortfolioAuthUtils,
 ) : ScheduledRolloutServiceDelegate {
   private fun <T : Any> asked(securityContext: SecurityContext, work: (by: UUID) -> T?): T {
     val by = authManager.who(securityContext)
@@ -130,6 +135,23 @@ class ScheduledRolloutResource @Inject constructor(
   override fun scheduledRolloutImpact(
     eid: UUID, scheduledRolloutImpactRequest: ScheduledRolloutImpactRequest, securityContext: SecurityContext
   ): ScheduledRolloutImpact = asked(securityContext) { by -> api.impact(eid, scheduledRolloutImpactRequest, by) }
+
+  /** for whoever can delete it, whatever they can see */
+  override fun applicationStrategyScheduledRollouts(
+    appId: UUID, appStrategyId: UUID, securityContext: SecurityContext
+  ): ScheduledRolloutsAffected {
+    applicationUtils.applicationStrategyDelete(securityContext, appId)
+    return affected(api.deletingApplicationStrategyAffects(appId, appStrategyId))
+  }
+
+  override fun portfolioStrategyScheduledRollouts(
+    portfolioId: UUID, portfolioStrategyId: UUID, securityContext: SecurityContext
+  ): ScheduledRolloutsAffected {
+    portfolioAuthUtils.portfolioStrategyDelete(securityContext, portfolioId)
+    return affected(api.deletingPortfolioStrategyAffects(portfolioId, portfolioStrategyId))
+  }
+
+  private fun affected(affected: Boolean?) = ScheduledRolloutsAffected().affected(affected ?: throw NotFoundException())
 
   override fun enableScheduledRollout(id: UUID, scheduledRolloutVersion: ScheduledRolloutVersion, securityContext: SecurityContext) =
     asked(securityContext) { by -> api.enable(id, scheduledRolloutVersion.version, by) }

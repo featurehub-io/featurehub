@@ -108,6 +108,78 @@ paths:
           description: "Not allowed"
         404:
           description: "No such thing, or the caller can't see it"
+  /mr-api/application/{appId}/rollout-strategy/{appStrategyId}/scheduled-rollouts:
+    parameters:
+      - name: appId
+        description: "The application"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: appStrategyId
+        description: "The application strategy"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      description: "Whether deleting the strategy would take something away from live scheduled rollouts, for someone who can delete it but may see none of the environments it is used in. It says no more than yes or no."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: applicationStrategyScheduledRollouts
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRolloutsAffected"
+        401:
+          description: "Not signed in"
+        403:
+          description: "They can't delete the application's strategies"
+        404:
+          description: "The application has no such strategy"
+  /mr-api/portfolio/{portfolioId}/rollout-strategy/{portfolioStrategyId}/scheduled-rollouts:
+    parameters:
+      - name: portfolioId
+        description: "The portfolio"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: portfolioStrategyId
+        description: "The portfolio strategy"
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      description: "Whether deleting the strategy would take something away from live scheduled rollouts, for someone who can delete it but may see none of the environments it is used in. It says no more than yes or no."
+      tags:
+        - ScheduledRolloutService
+      security:
+        - bearerAuth: [ ]
+      operationId: portfolioStrategyScheduledRollouts
+      responses:
+        200:
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduledRolloutsAffected"
+        401:
+          description: "Not signed in"
+        403:
+          description: "They can't delete the portfolio's strategies"
+        404:
+          description: "The portfolio has no such strategy"
   /mr-api/environment/{eid}/feature/{key}/scheduled-rollouts:
     parameters:
       - name: eid
@@ -2016,6 +2088,14 @@ components:
         others:
           type: boolean
           description: "Whether it would also take something away from scheduled rollouts in environments the caller can't see. Nothing more is said of them, not even how many there are"
+    ScheduledRolloutsAffected:
+      type: object
+      description: "Whether live scheduled rollouts would have something taken away. Nothing more is said of them"
+      required:
+        - affected
+      properties:
+        affected:
+          type: boolean
     ScheduledRolloutImpactTarget:
       type: object
       description: "A target that would no longer be there"

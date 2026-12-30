@@ -13,8 +13,10 @@ import io.featurehub.db.model.DbScheduledRolloutEditor
 import io.featurehub.db.model.DbScheduledRolloutLog
 import io.featurehub.db.model.DbScheduledRolloutOwnerHistory
 import io.featurehub.db.model.DbScheduledRolloutUpstreamHistory
+import io.featurehub.db.model.query.QDbApplicationRolloutStrategy
 import io.featurehub.db.model.query.QDbFeatureValue
 import io.featurehub.db.model.query.QDbPerson
+import io.featurehub.db.model.query.QDbPortfolioRolloutStrategy
 import io.featurehub.db.model.query.QDbScheduledRollout
 import io.featurehub.db.model.query.QDbScheduledRolloutEditor
 import io.featurehub.db.model.query.QDbScheduledRolloutFeatureValue
@@ -159,6 +161,22 @@ class ScheduledRolloutSqlApi @Inject constructor(
       }
     })
   }
+
+  override fun deletingApplicationStrategyAffects(applicationId: UUID, strategyId: UUID): Boolean? =
+    if (QDbApplicationRolloutStrategy().id.eq(strategyId).application.id.eq(applicationId).whenArchived.isNull.exists())
+      changed(ScheduledRolloutTargetType.FV_APP_LINK, strategyId) else null
+
+  override fun deletingPortfolioStrategyAffects(portfolioId: UUID, strategyId: UUID): Boolean? =
+    if (QDbPortfolioRolloutStrategy().id.eq(strategyId).portfolio.id.eq(portfolioId).whenArchived.isNull.exists())
+      changed(ScheduledRolloutTargetType.FV_PORTFOLIO_LINK, strategyId) else null
+
+  /** whether any live scheduled rollout changes that strategy */
+  private fun changed(type: ScheduledRolloutTargetType, strategyId: UUID): Boolean =
+    QDbScheduledRolloutTarget().targetType.eq(type).strategyRef.eq(strategyId.toString())
+      .state.eq(ScheduledRolloutTargetState.OK).whenRemoved.isNull
+      .rollout.organizationId.eq(conversions.organizationId())
+      .rollout.id.`in`(QDbScheduledRolloutFeatureValue().select(QDbScheduledRolloutFeatureValue.Alias.rollout.id).live.isTrue.query())
+      .exists()
 
   override fun log(id: UUID, by: UUID): ScheduledRolloutLog? {
     find(id, by) ?: return null

@@ -62,6 +62,13 @@ class _Server extends ApiClient {
   var refused = <String, int>{};
   final asked = <(String, Map<String, dynamic>)>[];
 
+  /// whether a strategy's deletion affects any, as is said without an environment, or what asking is refused with
+  Object affected = false;
+  final askedUnseen = <String>[];
+
+  /// what listing the environments is refused with
+  int? refuseEnvironments;
+
   /// what was saved or deleted
   final did = <String>[];
 
@@ -80,6 +87,15 @@ class _Server extends ApiClient {
       await slow?.future;
       if (refused[env] case final code?) throw ApiException(code, 'no');
       json = ScheduledRolloutImpact(targets: targets, others: others).toJson();
+    } else if (path.endsWith('/scheduled-rollouts') &&
+        path.contains('/rollout-strategy/')) {
+      askedUnseen.add(path);
+      if (affected case final int code) throw ApiException(code, 'no');
+      json = ScheduledRolloutsAffected(affected: affected as bool).toJson();
+    } else if (refuseEnvironments case final code?
+        when options.method == 'GET' &&
+            (path.endsWith('/environment') || path.endsWith('/application'))) {
+      throw ApiException(code, 'no');
     } else if (options.method != 'GET') {
       did.add('${options.method} ${path.split('/').last}');
       json = options.method == 'PUT' && path.contains('/feature-environments/')
@@ -559,10 +575,7 @@ void main() {
       await tap(tester, find.byTooltip('Remove kwong_pastry'));
       await tap(tester, find.text('Apply all changes'));
       expect(question, findsOneWidget);
-      expect(
-        find.text('kwong_pastry: Feature group fwend'),
-        findsOneWidget,
-      );
+      expect(find.text('kwong_pastry: Feature group fwend'), findsOneWidget);
       expect(server.asked.single.$1, 'dev');
       expect(server.asked.single.$2['featureGroupId'], 'g');
       expect(server.asked.single.$2['featureIdsLeavingGroup'], [
@@ -675,6 +688,7 @@ void main() {
         await delete(tester);
         expect(server.asked.map((a) => a.$1), ['dev', 'prod']);
         expect(server.asked.last.$2[field], id);
+        expect(server.askedUnseen, isEmpty);
         expect(find.text('Delete $words?'), findsOneWidget);
         expect(find.text('This affects 1 scheduled rollout'), findsOneWidget);
         expect(find.textContaining('use this strategy'), findsOneWidget);
@@ -751,6 +765,62 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('0 scheduled'), findsNothing);
+      });
+
+      for (final (how, unseen) in [
+        (
+          'none that they can see',
+          () => server.refused = {'dev': 404, 'prod': 403},
+        ),
+        ('a list they can not read', () => server.refuseEnvironments = 403),
+      ]) {
+        testWidgets('says so if it affects some, with $how', (tester) async {
+          unseen();
+          server.affected = true;
+          await delete(tester);
+          expect(server.askedUnseen, [
+            type == ScheduledRolloutTargetType.FV_APP_LINK
+                ? '/mr-api/application/app/rollout-strategy/$id/scheduled-rollouts'
+                : '/mr-api/portfolio/p/rollout-strategy/$id/scheduled-rollouts',
+          ]);
+          expect(
+            find.text("This affects scheduled rollouts you can't see"),
+            findsOneWidget,
+          );
+          await tap(tester, find.text('Delete'));
+          expect(server.did, ['DELETE $id']);
+        });
+      }
+
+      for (final answer in [false, 403, 404]) {
+        testWidgets('has no warning for someone who sees no environment, if '
+            'the answer is $answer', (tester) async {
+          server.refused = {'dev': 404, 'prod': 404};
+          server.affected = answer;
+          await delete(tester);
+          expect(server.askedUnseen, hasLength(1));
+          expect(find.text('Delete'), findsOneWidget);
+          expect(find.textContaining('scheduled rollout'), findsNothing);
+        });
+      }
+
+      testWidgets('says so if that could not be checked either', (
+        tester,
+      ) async {
+        server.refused = {'dev': 404, 'prod': 404};
+        server.affected = 500;
+        await delete(tester);
+        expect(unknown, findsOneWidget);
+        expect(find.text('Delete'), findsOneWidget);
+      });
+
+      testWidgets('says so if the environments could not be read', (
+        tester,
+      ) async {
+        server.refuseEnvironments = 500;
+        await delete(tester);
+        expect(server.askedUnseen, isEmpty);
+        expect(unknown, findsOneWidget);
       });
 
       testWidgets('that no rollout changes is only asked about as before', (

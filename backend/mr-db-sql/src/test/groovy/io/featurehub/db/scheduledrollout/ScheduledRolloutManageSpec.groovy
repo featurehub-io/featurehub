@@ -1042,6 +1042,50 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       owner << ["portfolio", "application"]
   }
 
+  def "whether deleting a strategy of the #owner affects any that are live is said without an environment"() {
+    given:
+      def shared = owner == "portfolio" ? portfolioStrategy(feature, "chago") : appStrategy(feature, "chago")
+      def unused = newFeature()
+      def another = owner == "portfolio" ? portfolioStrategy(unused, "fiona") : appStrategy(unused, "fiona")
+      def (UUID mine, UUID other) = owner == "portfolio" ?
+        [portfolio.id, portfolioSqlApi.createPortfolio(new CreatePortfolio().name(ranName()).description("omu&co"), Opts.empty(), superuser).id] :
+        [app1.id, applicationSqlApi.createApplication(portfolio.id, new CreateApplication().name(ranName()).description("juad"), superPerson).id]
+      def affects = { UUID strategy, UUID of = mine -> owner == "portfolio" ?
+        api.deletingPortfolioStrategyAffects(of, strategy) : api.deletingApplicationStrategyAffects(of, strategy) }
+      def r = draft([covering(feature, target(owner == "portfolio" ? FV_PORTFOLIO_LINK : FV_APP_LINK, shared, toPercentage(10, 5)))])
+    expect: "a draft does nothing yet"
+      affects(shared) == false
+    when:
+      r = api.enable(r.id, r.version, ling.id)
+    then:
+      affects(shared) == true
+      affects(another) == false
+    and: "only where it belongs, and not as the other kind"
+      affects(shared, other) == null
+      affects(UUID.randomUUID()) == null
+      (owner == "portfolio" ? api.deletingApplicationStrategyAffects(app1.id, shared) :
+        api.deletingPortfolioStrategyAffects(portfolio.id, shared)) == null
+    when: "it no longer changes the strategy"
+      r = update(r, [values([(10): "a"])])
+    then:
+      affects(shared) == false
+    when: "it does again, and then ends"
+      r = update(r, [covering(feature, target(owner == "portfolio" ? FV_PORTFOLIO_LINK : FV_APP_LINK, shared, toPercentage(10, 5)))])
+    then:
+      affects(shared) == true
+    when:
+      api.cancel(r.id, ling.id)
+    then:
+      affects(shared) == false
+    when: "it has been deleted"
+      if (owner == "portfolio") portfolioStrategyApi.archiveStrategy(mine, shared, superuser)
+      else appStrategyApi.archiveStrategy(mine, shared, superuser)
+    then:
+      affects(shared) == null
+    where:
+      owner << ["portfolio", "application"]
+  }
+
   def "it says which targets a change to a feature value, strategy or group would take away"() {
     given:
       def ref = inline(feature, "lingling", 100000, "char-siu")
