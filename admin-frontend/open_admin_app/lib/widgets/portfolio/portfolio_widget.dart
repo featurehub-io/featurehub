@@ -195,8 +195,8 @@ class _PortfolioCardState extends State<_PortfolioCard> {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final motion = FHMotion.fast(context);
-    final applications = l10n.portfolioApplicationCount(_portfolio.applications.length);
-    final groups = l10n.portfolioGroupCount(_portfolio.groups.length);
+    final applications = l10n.portfolioApplicationCount(_portfolio.applicationCount ?? 0);
+    final groups = l10n.portfolioGroupCount(_portfolio.groupCount ?? 0);
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),

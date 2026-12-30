@@ -10,8 +10,11 @@ import io.featurehub.db.api.PortfolioApi
 import io.featurehub.db.model.DbGroup
 import io.featurehub.db.model.DbOrganization
 import io.featurehub.db.model.DbPortfolio
+import io.featurehub.db.model.query.QDbApplication
 import io.featurehub.db.model.query.QDbGroup
 import io.featurehub.db.model.query.QDbPortfolio
+import io.featurehub.db.model.query.QPortfolioApplicationsAgg
+import io.featurehub.db.model.query.QPortfolioGroupsAgg
 import io.featurehub.mr.model.CreatePortfolio
 import io.featurehub.mr.model.Portfolio
 import io.featurehub.mr.model.SortOrder
@@ -34,13 +37,9 @@ class PortfolioSqlApi @Inject constructor(
   ): List<Portfolio> {
     val personDoingFind = convertUtils.byPerson(currentPerson) ?: return mutableListOf()
 
-    var pFinder = QDbPortfolio().organization.eq(
-      convertUtils.dbOrganization()
-    )
-
-    if (filter != null && filter.trim { it <= ' ' }.isNotEmpty()) {
-      pFinder = pFinder.name.ilike('%'.toString() + filter.trim { it <= ' ' } + '%')
-    }
+    val personIsNotSuperAdmin = convertUtils.personIsNotSuperAdmin(personDoingFind)
+    val visible = { visiblePortfolios(filter, opts, personDoingFind.id, personIsNotSuperAdmin) }
+    var pFinder = visible()
 
     if (ordering != null) {
       if (ordering == SortOrder.ASC) {
@@ -49,15 +48,73 @@ class PortfolioSqlApi @Inject constructor(
         pFinder = pFinder.orderBy().name.desc()
       }
     }
-    val personIsNotSuperAdmin = convertUtils.personIsNotSuperAdmin(personDoingFind)
-    if (personIsNotSuperAdmin) {
-      pFinder = pFinder.groups.whenArchived.isNull.groups.groupMembers.person.id.eq(personDoingFind.id)
-    }
     pFinder = finder(pFinder, opts)
 
-    return pFinder.findList()
+    val portfolios = pFinder.findList()
       .map { p -> convertUtils.toPortfolio(p, opts, personDoingFind.id, personIsNotSuperAdmin)!! }
+
+    if (opts.contains(FillOpts.PortfolioCounts) && portfolios.isNotEmpty()) {
+      val applications = applicationCounts(visible(), if (personIsNotSuperAdmin) personDoingFind.id else null)
+      val groups = groupCounts(visible())
+      portfolios.forEach {
+        it.applicationCount = applications[it.id] ?: 0
+        it.groupCount = groups[it.id] ?: 0
+      }
+    }
+
+    return portfolios
   }
+
+  /** The portfolios this person can see that match the filter, without anything fetched with them. */
+  private fun visiblePortfolios(filter: String?, opts: Opts, personId: UUID, personIsNotSuperAdmin: Boolean): QDbPortfolio {
+    var pFinder = QDbPortfolio().organization.eq(
+      convertUtils.dbOrganization()
+    )
+
+    if (filter != null && filter.trim { it <= ' ' }.isNotEmpty()) {
+      pFinder = pFinder.name.ilike('%'.toString() + filter.trim { it <= ' ' } + '%')
+    }
+    if (personIsNotSuperAdmin) {
+      pFinder = pFinder.groups.whenArchived.isNull.groups.groupMembers.person.id.eq(personId)
+    }
+    if (!opts.contains(FillOpts.Archived)) {
+      pFinder = pFinder.whenArchived.isNull
+    }
+
+    return pFinder
+  }
+
+  /**
+   * How many applications each of the portfolios has. Those with none are not in it.
+   *
+   * @param onlySeenBy count only what this person can see, as [Conversions.toPortfolio] lists. Null is a superuser, who
+   * sees them all.
+   */
+  private fun applicationCounts(portfolios: QDbPortfolio, onlySeenBy: UUID?): Map<UUID, Int> {
+    var counts = QPortfolioApplicationsAgg()
+      .select(QPortfolioApplicationsAgg.Alias.portfolioId, QPortfolioApplicationsAgg.Alias.counter)
+      .portfolioId.isIn(portfolios.select(QDbPortfolio.Alias.id).query())
+      .whenArchived.isNull
+
+    onlySeenBy?.let { personId ->
+      counts = counts.or()
+        .portfolioId.isIn(
+          QDbGroup().select(QDbGroup.Alias.owningPortfolio.id).adminGroup.isTrue.groupMembers.person.id.eq(personId).query()
+        )
+        .applicationId.isIn(QDbApplication().select(QDbApplication.Alias.id).givenTo(personId).query())
+        .endOr()
+    }
+
+    return counts.findList().associate { it.portfolioId to it.counter }
+  }
+
+  /** How many groups each of the portfolios has. Those with none are not in it. */
+  private fun groupCounts(portfolios: QDbPortfolio): Map<UUID, Int> =
+    QPortfolioGroupsAgg()
+      .select(QPortfolioGroupsAgg.Alias.portfolioId, QPortfolioGroupsAgg.Alias.counter)
+      .portfolioId.isIn(portfolios.select(QDbPortfolio.Alias.id).query())
+      .whenArchived.isNull
+      .findList().associate { it.portfolioId to it.counter }
 
   private fun finder(finder: QDbPortfolio, opts: Opts): QDbPortfolio {
     var pFinder = finder

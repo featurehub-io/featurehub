@@ -206,7 +206,8 @@ class _PortfolioApi implements PortfolioServiceApi {
       bool? includeApplications,
       SortOrder? order,
       String? filter,
-      String? parentPortfolioId}) async {
+      String? parentPortfolioId,
+      bool? includeCounts}) async {
     await held?.future;
     if (failure != null) throw failure!;
     return [

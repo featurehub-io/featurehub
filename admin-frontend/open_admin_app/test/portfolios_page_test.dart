@@ -1,14 +1,18 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:bloc_provider/bloc_provider.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/theme/theme_data.dart';
 import 'package:open_admin_app/widgets/portfolio/portfolio_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/portfolio_widget.dart';
+import 'package:openapi_dart_common/openapi.dart';
 import 'package:rxdart/rxdart.dart';
 
 class _Client implements ManagementRepositoryClientBloc {
@@ -59,12 +63,51 @@ class _Bloc implements PortfolioBloc {
 }
 
 Portfolio _portfolio(String name, {int applications = 1, int groups = 2}) =>
-    Portfolio(id: 'p-$name', name: name, description: '$name pastry', version: 1, applications: [
-      for (var i = 0; i < applications; i++)
-        Application(id: '$name-$i', name: 'uni $i', description: '', portfolioId: 'p-$name', version: 1)
-    ], groups: [
-      for (var i = 0; i < groups; i++) Group(id: '$name-g$i', name: 'Fwend $i', version: 1)
-    ]);
+    Portfolio(
+        id: 'p-$name',
+        name: name,
+        description: '$name pastry',
+        version: 1,
+        applicationCount: applications,
+        groupCount: groups);
+
+/// answers the search for portfolios with one that has only the counts, as the server does
+class _Server implements HttpClientAdapter {
+  final asked = <Uri>[];
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<List<int>>? body, Future<void>? cancelFuture) async {
+    asked.add(options.uri);
+    return ResponseBody.fromString(
+        jsonEncode([_portfolio('Kwong Pastry', applications: 4, groups: 3).toJson()]), 200,
+        headers: {Headers.contentTypeHeader: [Headers.jsonContentType]});
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _Valley implements StreamValley {
+  @override
+  Stream<String?> get globalRefresherStream => const Stream.empty();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ServedClient extends _Client {
+  final _api = ApiClient(basePath: 'http://localhost');
+  final _valley = _Valley();
+
+  _ServedClient(_Server server) : super(true) {
+    _api.setAuthentication('bearerAuth', OAuth(accessToken: 'tofu'));
+    (_api.apiClientDelegate as DioClientDelegate).client.httpClientAdapter = server;
+  }
+
+  @override
+  ApiClient get apiClient => _api;
+  @override
+  StreamValley get streamValley => _valley;
+}
 
 Finder _id(String id) =>
     find.byWidgetPredicate((w) => w is Semantics && w.properties.identifier == id, description: 'test id $id');
@@ -115,6 +158,15 @@ void main() {
     expect(inChip('portfolio-groups-Omu&Co', '2 groups'), findsOneWidget);
     expect(inChip('portfolio-applications-鄺玲玲', '3 applications'), findsOneWidget);
     expect(inChip('portfolio-groups-鄺玲玲', '1 group'), findsOneWidget);
+  });
+
+  test('only how many are in each is asked for, not every application and group', () async {
+    final server = _Server();
+    final bloc = PortfolioBloc(null, _ServedClient(server));
+    addTearDown(bloc.dispose);
+    final found = (await bloc.portfolioSearch.first).single;
+    expect((found.applicationCount, found.groupCount), (4, 3));
+    expect(server.asked.single.queryParameters, {'order': 'ASC', 'includeCounts': 'true'});
   });
 
   testWidgets('is only deleted once its own name is typed', (tester) async {

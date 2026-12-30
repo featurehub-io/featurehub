@@ -146,7 +146,8 @@ class _PortfolioApi implements PortfolioServiceApi {
           bool? includeApplications,
           SortOrder? order,
           String? filter,
-          String? parentPortfolioId}) async =>
+          String? parentPortfolioId,
+          bool? includeCounts}) async =>
       [
         Portfolio(id: 'isaan', name: 'Isaan', version: 1, groups: [
           Group(id: 'g-tofu', name: 'Tofu', version: 1, portfolioId: 'isaan'),
