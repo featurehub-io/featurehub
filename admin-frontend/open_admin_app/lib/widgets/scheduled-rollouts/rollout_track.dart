@@ -1,12 +1,16 @@
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/theme/fh_colors.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/theme/fh_sizes.dart';
 
 /// A slider that stops at each of [count] places, and says where it is in words.
-class RolloutSlider extends StatelessWidget {
+///
+/// It handles the arrow keys itself, as a [Slider] moves from where it was last drawn: of two keys pressed before the
+/// first is drawn, one would be lost.
+class RolloutSlider extends StatefulWidget {
   final String testId;
   final int index;
   final int count;
@@ -27,27 +31,84 @@ class RolloutSlider extends StatelessWidget {
   });
 
   @override
+  State<RolloutSlider> createState() => _RolloutSliderState();
+}
+
+class _RolloutSliderState extends State<RolloutSlider> {
+  late final _focus = FocusNode(onKeyEvent: _onKey);
+
+  /// the way each key goes that was pressed while the one before was still to be drawn
+  final _waiting = <int>[];
+  bool _drawing = false;
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  /// the way a key goes, or null if it isn't for this
+  int? _wayOf(KeyEvent event) {
+    bool pressed(LogicalKeyboardKey key) =>
+        SingleActivator(key).accepts(event, HardwareKeyboard.instance);
+    final right = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
+    if (pressed(LogicalKeyboardKey.arrowUp)) return 1;
+    if (pressed(LogicalKeyboardKey.arrowDown)) return -1;
+    if (pressed(LogicalKeyboardKey.arrowRight)) return right;
+    if (pressed(LogicalKeyboardKey.arrowLeft)) return -right;
+    return null;
+  }
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    final way = widget.onChanged == null ? null : _wayOf(event);
+    if (way == null) return KeyEventResult.ignored;
+    if (!_drawing) {
+      _step(way);
+    } else if (event is KeyDownEvent) {
+      _waiting.add(way);
+    }
+    // one held down moves as fast as it can be drawn, so that it stops when it is let go
+    return KeyEventResult.handled;
+  }
+
+  /// Moves one place on from what is drawn, and then once that is drawn, does what was pressed meanwhile.
+  void _step(int way) {
+    final to = widget.index + way;
+    if (to >= 0 && to < widget.count) widget.onChanged?.call(to);
+    _drawing = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        _drawing = false;
+        if (mounted && _waiting.isNotEmpty) _step(_waiting.removeAt(0));
+      })
+      ..ensureVisualUpdate();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final last = count - 1;
+    final last = widget.count - 1;
+    // the last slider can still ask about its own places once there are others, so it keeps the words that go with them
+    final says = widget.says;
     // a Slider puts an empty layer over the whole of its overlay for its label, shown or not. With accessibility on,
     // that layer would be over every control on the page, so it gets an overlay of its own
     return SizedBox(
       height: 48.0,
       child: Overlay.wrap(
         child: FHTestId(
-          testId,
+          widget.testId,
           child: Slider(
-            value: index.toDouble(),
+            focusNode: _focus,
+            value: widget.index.toDouble(),
             max: max(last, 1).toDouble(),
             divisions: max(last, 1),
             // it is said in words beside it
-            inactiveColor: inactiveColor,
+            inactiveColor: widget.inactiveColor,
             showValueIndicator: ShowValueIndicator.never,
             // it also asks about the next position, which isn't there with nothing to scrub
             semanticFormatterCallback: (v) => says(min(v.round(), last)),
-            onChanged: last == 0 || onChanged == null
+            onChanged: last == 0 || widget.onChanged == null
                 ? null
-                : (v) => onChanged!(v.round()),
+                : (v) => widget.onChanged!(v.round()),
           ),
         ),
       ),
