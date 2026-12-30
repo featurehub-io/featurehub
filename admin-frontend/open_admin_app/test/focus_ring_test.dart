@@ -36,20 +36,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// the colours along a line going out to the left of [finder], from its edge
-  Future<List<Color>> outside(WidgetTester tester, Finder finder) async {
-    final box = tester.getRect(finder);
+  /// the colours drawn at [points]
+  Future<List<Color>> coloursAt(WidgetTester tester, List<Offset> points) async {
     return (await tester.runAsync(() async {
       final boundary = page.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       final image = await boundary.toImage();
       final pixels = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
-      Color at(int x, int y) {
-        final i = (y * image.width + x) * 4;
+      Color at(Offset point) {
+        final i = (point.dy.round() * image.width + point.dx.round()) * 4;
         return Color.fromARGB(255, pixels.getUint8(i), pixels.getUint8(i + 1), pixels.getUint8(i + 2));
       }
 
-      return [for (var out = 1; out <= 4; out++) at(box.left.round() - out, box.center.dy.round())];
+      return points.map(at).toList();
     }))!;
+  }
+
+  /// the colours along a line going out to the left of [finder], from its edge
+  Future<List<Color>> outside(WidgetTester tester, Finder finder, {double? y}) {
+    final box = tester.getRect(finder);
+    return coloursAt(tester, [for (var out = 1; out <= 4; out++) Offset(box.left - out, y ?? box.center.dy)]);
   }
 
   Future<bool> hasRing(WidgetTester tester, Finder finder, ColorScheme scheme) async =>
@@ -140,6 +145,67 @@ void main() {
     scroll.jumpTo(130);
     await tester.pumpAndSettle();
     expect(await hasRing(tester, find.byWidget(button), myTheme.colorScheme), isFalse);
+  });
+
+  testWidgets('something partly scrolled out of sight has a ring round the part that shows', (tester) async {
+    final surface = myTheme.colorScheme.surface;
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    // with a Material of its own, as its highlight would otherwise be drawn on the page's, over what is above
+    final button =
+        SizedBox(width: 80, height: 40, child: Material(child: InkWell(focusColor: surface, onTap: () {})));
+    await show(
+        tester,
+        SizedBox(
+          height: 300,
+          child: SingleChildScrollView(
+            controller: scroll,
+            child: Padding(padding: const EdgeInsets.fromLTRB(20, 100, 20, 800), child: button),
+          ),
+        ));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    final area = tester.getRect(find.byType(SingleChildScrollView));
+
+    // most of it shows, then only a quarter
+    for (final (offset, shows) in [(110.0, 30.0), (130.0, 10.0)]) {
+      scroll.jumpTo(offset);
+      await tester.pumpAndSettle();
+      final box = tester.getRect(find.byWidget(button));
+      expect(box.bottom - area.top, shows);
+
+      final beside = await outside(tester, find.byWidget(button), y: area.top + shows / 2);
+      expect(beside.any((c) => _contrast(c, surface) >= 3), isTrue, reason: 'the ring is there with $shows showing');
+      final above = await coloursAt(tester, [
+        for (var y = box.top - 4; y < area.top; y++)
+          for (final x in [box.left - 1, box.left, box.center.dx, box.right]) Offset(x, y),
+      ]);
+      expect(above, everyElement(surface), reason: 'nothing is drawn above what scrolls with $shows showing');
+    }
+
+    scroll.jumpTo(145);
+    await tester.pumpAndSettle();
+    final box = tester.getRect(find.byWidget(button));
+    final below = await coloursAt(tester, [for (var y = 0; y < 4; y++) Offset(box.center.dx, area.top + y)]);
+    expect(below, everyElement(surface), reason: 'the ring has gone with it');
+  });
+
+  testWidgets('something as wide as what it scrolls in has both sides of its ring, inside that', (tester) async {
+    final row = SizedBox(width: 200, height: 40, child: InkWell(onTap: () {}));
+    await show(tester, SizedBox(width: 200, height: 300, child: ListView(children: [const SizedBox(height: 50), row])));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+
+    final box = tester.getRect(find.byWidget(row));
+    final surface = myTheme.colorScheme.surface;
+    for (final (side, edge, inwards) in [('left', box.left, 1), ('right', box.right - 1, -1)]) {
+      final within =
+          await coloursAt(tester, [for (var x = 0; x < 4; x++) Offset(edge + x * inwards, box.center.dy)]);
+      expect(within.any((c) => _contrast(c, surface) >= 3), isTrue, reason: side);
+      final beyond =
+          await coloursAt(tester, [for (var x = 1; x <= 4; x++) Offset(edge - x * inwards, box.center.dy)]);
+      expect(beyond, everyElement(surface), reason: side);
+    }
   });
 
   testWidgets('a text field has no ring, as it has a border and a cursor', (tester) async {
