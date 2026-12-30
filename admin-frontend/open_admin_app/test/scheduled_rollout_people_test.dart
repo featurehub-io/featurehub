@@ -810,6 +810,82 @@ void main() {
     expect(find.text('Tofu'), findsOneWidget);
   });
 
+  testWidgets('of those already found, only who still matches is shown while '
+      'they type', (tester) async {
+    await open(tester, _rollout());
+    await choose(tester, 'Transfer ownership');
+    await search(tester, 'o');
+    for (final n in ['Orm', 'Fiona', 'Tofu']) {
+      expect(find.text(n), findsOneWidget);
+    }
+    // by email, whatever its case, before the search starts and until it answers
+    final slow = api.slow['FIONA@'] = Completer();
+    await tester.enterText(find.byType(TextField), 'FIONA@ ');
+    await tester.pump();
+    for (var i = 0; i < 2; i++) {
+      expect(find.text('Fiona'), findsOneWidget);
+      expect(find.text('Orm'), findsNothing);
+      expect(find.text('Tofu'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(api.searched, ['r o', 'r FIONA@']);
+    // and by name
+    await tester.enterText(find.byType(TextField), 'to');
+    await tester.pump();
+    expect(find.text('Tofu'), findsOneWidget);
+    expect(find.text('Fiona'), findsNothing);
+    slow.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('nobody is said to match only once the search has answered', (
+    tester,
+  ) async {
+    await open(tester, _rollout());
+    await choose(tester, 'Transfer ownership');
+    await search(tester, 'fio');
+    await tester.enterText(find.byType(TextField), 'fiolling');
+    await tester.pump();
+    expect(find.text('Fiona'), findsNothing);
+    expect(find.textContaining('Nobody you can choose'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('matches “fiolling”'), findsOneWidget);
+    // what is still said is of the earlier search
+    await tester.enterText(find.byType(TextField), 'fio');
+    await tester.pump();
+    expect(find.textContaining('matches “fiolling”'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('Fiona'), findsOneWidget);
+  });
+
+  testWidgets('its editors are shown while they type only if they match', (
+    tester,
+  ) async {
+    await open(tester, _rollout());
+    await choose(tester, 'Transfer ownership');
+    expect(find.text('Current editors'), findsOneWidget);
+    expect(find.text('Orm'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'or');
+    await tester.pump();
+    expect(find.text('Orm'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'tof');
+    await tester.pump();
+    expect(find.text('Orm'), findsNothing);
+    expect(find.text('Current editors'), findsNothing);
+    // they can still be chosen if searching fails, or nothing is typed
+    api.refusePeople = ApiException(500, 'keep silent');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("Couldn't search for people"), findsOneWidget);
+    expect(find.text('Orm'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    expect(find.text('Orm'), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('the server leaves out those who can not be chosen', (
     tester,
   ) async {

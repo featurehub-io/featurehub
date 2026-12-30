@@ -134,6 +134,9 @@ class _PersonSearchState extends State<_PersonSearch> {
   ({String text, List<RolloutPerson> people})? _found;
   String? _error;
 
+  /// what the people shown are for: until what is typed is searched for, it can be something else
+  String _answered = '';
+
   @override
   void didUpdateWidget(_PersonSearch old) {
     super.didUpdateWidget(old);
@@ -153,7 +156,7 @@ class _PersonSearchState extends State<_PersonSearch> {
 
   void _typed(String text) {
     // an answer to what was typed before is dropped
-    _searches++;
+    setState(() => _searches++);
     _typing?.cancel();
     _typing = Timer(_settles, () => _search(text.trim()));
   }
@@ -180,6 +183,7 @@ class _PersonSearchState extends State<_PersonSearch> {
       _searching = false;
       _found = found == null ? null : (text: text, people: found);
       _error = error;
+      _answered = text;
     });
   }
 
@@ -191,8 +195,18 @@ class _PersonSearchState extends State<_PersonSearch> {
       _searching = false;
       _found = null;
       _error = null;
+      _answered = '';
     });
     widget.onChosen(person);
+  }
+
+  /// Whether [person] can still be who is being typed, in the way the server matches people.
+  bool _mayBe(RolloutPerson person) {
+    final text = _text.text.trim();
+    if (text == _answered) return true;
+    final part = text.toLowerCase();
+    return person.name.toLowerCase().contains(part) ||
+        person.email.toLowerCase().contains(part);
   }
 
   @override
@@ -200,10 +214,11 @@ class _PersonSearchState extends State<_PersonSearch> {
     final l10n = AppLocalizations.of(context)!;
     final environment = widget.bloc.environmentOf(widget.rollout);
     final found = _found;
-    final shown = [
+    final people = [
       for (final p in found?.people ?? widget.suggested)
         if (!widget.without.contains(p.id)) p,
     ];
+    final shown = people.where(_mayBe).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: FHSpace.small,
@@ -225,7 +240,7 @@ class _PersonSearchState extends State<_PersonSearch> {
             onChanged: _typed,
           ),
         ),
-        if (found != null && shown.isEmpty)
+        if (found != null && people.isEmpty)
           Semantics(
             liveRegion: true,
             child: Column(
