@@ -73,15 +73,7 @@ ThemeData buildTheme(ColorScheme scheme, FHColors colors) {
       selectedTileColor: scheme.secondaryContainer,
       selectedColor: scheme.onSecondaryContainer,
     ),
-    chipTheme: ChipThemeData(
-      // every state has a side, as changing between the light and dark themes fails on one that doesn't
-      side: WidgetStateBorderSide.resolveWith((states) {
-        final disabled = states.contains(WidgetState.disabled);
-        return states.contains(WidgetState.selected)
-            ? BorderSide(color: disabled ? scheme.outline : scheme.primary, width: 2)
-            : BorderSide(color: disabled ? scheme.onSurface.withValues(alpha: 0.12) : scheme.outlineVariant);
-      }),
-    ),
+    chipTheme: ChipThemeData(shape: _ChipShape(scheme)),
     // its border goes round all of its choices, so the chosen one is filled instead
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
@@ -112,6 +104,35 @@ ThemeData buildTheme(ColorScheme scheme, FHColors colors) {
 /// [colour] for something chosen that can be used, and Material's own otherwise.
 WidgetStateProperty<Color?> _whenChosen(Color colour) => WidgetStateProperty.resolveWith((states) =>
     states.contains(WidgetState.selected) && !states.contains(WidgetState.disabled) ? colour : null);
+
+/// A chip's corners and border. The border isn't given to the theme as its `side`, as one that depends on the state is
+/// read as if nothing were selected while the light and dark themes fade into each other.
+class _ChipShape extends RoundedRectangleBorder implements WidgetStateOutlinedBorder {
+  final ColorScheme scheme;
+
+  const _ChipShape(this.scheme) : super(borderRadius: FHRadius.small);
+
+  @override
+  OutlinedBorder resolve(Set<WidgetState> states) {
+    final disabled = states.contains(WidgetState.disabled);
+    return RoundedRectangleBorder(
+      borderRadius: borderRadius,
+      side: states.contains(WidgetState.selected)
+          ? BorderSide(color: disabled ? scheme.outline : scheme.primary, width: 2)
+          : BorderSide(color: disabled ? scheme.onSurface.withValues(alpha: 0.12) : scheme.outlineVariant),
+    );
+  }
+
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) =>
+      a is _ChipShape ? _ChipShape(ColorScheme.lerp(a.scheme, scheme, t)) : super.lerpFrom(a, t);
+
+  @override
+  bool operator ==(Object other) => other is _ChipShape && other.scheme == scheme;
+
+  @override
+  int get hashCode => scheme.hashCode;
+}
 
 // The colour schemes. The surfaceContainer levels are the backgrounds, each a step further from the page (surface):
 // surfaceContainerLow for cards, surfaceContainer for the top bar, side menu and menus, surfaceContainerHigh for

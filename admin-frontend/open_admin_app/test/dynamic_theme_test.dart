@@ -1,13 +1,36 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/widgets/dynamic-theme/fh_dynamic_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 // The Admin UI is as light or dark as the system, until someone chooses
 
+/// What is stored in the browser, which can't be read until [ready].
+class _SlowStore extends InMemorySharedPreferencesStore {
+  final Future<void> ready;
+
+  _SlowStore(this.ready, Map<String, Object> stored)
+      : super.withData({for (final MapEntry(:key, :value) in stored.entries) 'flutter.$key': value});
+
+  @override
+  Future<Map<String, Object>> getAll() async {
+    await ready;
+    return super.getAll();
+  }
+}
+
 void main() {
-  Future<void> open(WidgetTester tester, {required Brightness system, Map<String, Object> stored = const {}}) async {
+  Future<void> open(WidgetTester tester,
+      {required Brightness system, Map<String, Object> stored = const {}, Future<void>? ready}) async {
     SharedPreferences.setMockInitialValues(stored);
+    if (ready != null) {
+      SharedPreferencesStorePlatform.instance = _SlowStore(ready, stored);
+      // the app's language is read first. Whoever reads first gets the answer last, after setMode has forgotten the choice
+      unawaited(SharedPreferences.getInstance());
+    }
     tester.platformDispatcher.platformBrightnessTestValue = system;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await tester.pumpWidget(DynamicTheme(
@@ -67,9 +90,16 @@ void main() {
   });
 
   testWidgets('following the system is kept when it is chosen before the stored choice has been read', (tester) async {
-    await open(tester, system: Brightness.light, stored: {'isDark': true});
-    await tester.state<DynamicThemeState>(find.byType(DynamicTheme)).setMode(ThemeMode.system);
+    final ready = Completer<void>();
+    await open(tester, system: Brightness.light, stored: {'isDark': true}, ready: ready.future);
+    final chosen = tester.state<DynamicThemeState>(find.byType(DynamicTheme)).setMode(ThemeMode.system);
     await tester.pumpAndSettle();
     expect(find.text('light'), findsOneWidget);
+
+    ready.complete();
+    await chosen;
+    await tester.pumpAndSettle();
+    expect(find.text('light'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).containsKey('isDark'), isFalse);
   });
 }

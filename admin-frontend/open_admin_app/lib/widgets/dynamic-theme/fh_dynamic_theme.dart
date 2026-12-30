@@ -23,7 +23,8 @@ class DynamicTheme extends StatefulWidget {
   final ThemedWidgetBuilder themedWidgetBuilder;
   final ThemeDataWithBrightnessBuilder data;
 
-  /// Used instead of the system's until one is chosen, for an app that doesn't follow the system.
+  /// Used instead of the system's, for an app that doesn't follow the system: until light or dark is chosen, and again
+  /// once [ThemeMode.system] is.
   final Brightness? defaultBrightness;
 
   @override
