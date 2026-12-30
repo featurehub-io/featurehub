@@ -1,7 +1,7 @@
 import { expect, Locator, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, superuser, uniqueSuffix } from './support/mr';
 import {
-  choose, escapeRegExp, idle, pickFromMenu, said, selectApplication, selectPortfolio, signIn, typeInto,
+  choose, escapeRegExp, idle, menuOption, pickFromMenu, said, selectApplication, selectPortfolio, signIn, typeInto,
 } from './support/admin';
 
 /**
@@ -460,6 +460,59 @@ test('deleting a shared strategy that one changes is warned of', async ({ page, 
   } finally {
     await theirs.close();
   }
+});
+
+test('deleting a shared strategy that one changes is warned of without seeing any environment', async ({ page, baseURL }) => {
+  const seeded = await seedFeature('Rollout impact unseen');
+  const uni = await mr.createApplicationStrategy(seeded.application.id, 'uni', 'thailand');
+  const chago = await mr.createPortfolioStrategy(seeded.portfolio.id, 'chago', 'brand', ['kwong']);
+  await mr.setFeatureValue(seeded.environment.id, key, {
+    locked: false,
+    rolloutStrategyInstances: [{ strategyId: uni.id, value: 'chago' }],
+    portfolioStrategyInstances: [{ strategyId: chago.id, value: 'fiona' }],
+  });
+  const value = await mr.featureValue(seeded.environment.id, key);
+  const steps = [{ at: '2099-01-04T10:00:00Z', value: { set: 'juad' } }];
+  const created = await mr.send('POST', `/environment/${seeded.environment.id}/scheduled-rollouts`, {
+    name: 'Fwend hours', featureValues: [{
+      featureValueId: value.id, unlock: true,
+      targets: [
+        { type: 'FV_APP_LINK', strategyRef: uni.id, steps }, { type: 'FV_PORTFOLIO_LINK', strategyRef: chago.id, steps },
+      ],
+    }],
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const rollout = await created.json();
+  const enabled = await mr.send('POST', `/scheduled-rollout/${rollout.id}/enable`, { version: rollout.version });
+  expect(enabled.ok(), await enabled.text()).toBeTruthy();
+
+  const suffix = uniqueSuffix();
+  const applicationOnly = await mr.createGroup(seeded.portfolio.id, `omu-${suffix}`);
+  await mr.setGroupRoles(seeded.portfolio.id, applicationOnly.id,
+    { applicationId: seeded.application.id, application: ['APP_STRATEGY_EDIT_AND_DELETE'] });
+  const portfolioOnly = await mr.createGroup(seeded.portfolio.id, `fwend-${suffix}`);
+  await mr.setGroupRoles(seeded.portfolio.id, portfolioOnly.id, { portfolio: ['PORTFOLIO_STRATEGY_EDIT_AND_DELETE'] });
+  const orm = await mr.createPerson(`Ormkorn ${suffix}`, [applicationOnly.id]);
+  const kornaphat = await mr.createPerson(`Kornaphat ${suffix}`, [portfolioOnly.id]);
+
+  // each is told only yes or no, and only of what they can delete
+  const ofUni = `/application/${seeded.application.id}/rollout-strategy/${uni.id}/scheduled-rollouts`;
+  const ofChago = `/portfolio/${seeded.portfolio.id}/rollout-strategy/${chago.id}/scheduled-rollouts`;
+  for (const [person, theirs, others] of [[orm, ofUni, ofChago], [kornaphat, ofChago, ofUni]] as const) {
+    const api = await MrApi.connectAs(baseURL!, person);
+    expect(await (await api.send('GET', theirs)).json()).toEqual({ affected: true });
+    expect((await api.send('GET', others)).status()).toBe(403);
+    await api.dispose();
+  }
+
+  await signIn(page, kornaphat);
+  await selectPortfolio(page, seeded.portfolio.name);
+  await menuOption(page, 'portfolioStrategies').click();
+  await page.getByRole('button', { name: 'Delete chago' }).click();
+  await expect(said(page, "This affects scheduled rollouts you can't see")).toBeVisible();
+  await expect(said(page, 'Fwend hours')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect.poll(async () => (await mr.portfolioStrategies(seeded.portfolio.id)).length).toBe(0);
 });
 
 test('the list shows one starting without asking the server, until it is refreshed', async ({ page }) => {

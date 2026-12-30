@@ -92,6 +92,8 @@ class RolloutImpactChecker {
         e.id,
     ],
     ScheduledRolloutImpactRequest(applicationStrategyId: strategyId),
+    (api) =>
+        api.applicationStrategyScheduledRollouts(applicationId, strategyId),
   );
 
   Future<RolloutImpact> deletingPortfolioStrategy(
@@ -105,22 +107,42 @@ class RolloutImpactChecker {
         for (final e in a.environments) e.id,
     ],
     ScheduledRolloutImpactRequest(portfolioStrategyId: strategyId),
+    (api) => api.portfolioStrategyScheduledRollouts(portfolioId, strategyId),
   );
 
+  /// Someone who can delete a shared strategy may not see any environment. They are told by [unseen] only whether there
+  /// are any scheduled rollouts.
   Future<RolloutImpact> _find(
     Future<List<String>> Function() environments,
     ScheduledRolloutImpactRequest request,
+    Future<ScheduledRolloutsAffected> Function(ScheduledRolloutServiceApi api)
+    unseen,
   ) async {
+    var seen = const <String>[];
     try {
-      return await _ask(await environments(), request);
+      seen = await environments();
     } catch (e) {
+      if (!_cannotSee(e)) return const RolloutImpact.unknown();
+    }
+    final found = await _askFirst(seen, request);
+    if (found != null) return found;
+    try {
+      final answer = await unseen(ScheduledRolloutServiceApi(_client));
+      return RolloutImpact(const [], others: answer.affected);
+    } catch (e) {
+      // they can't delete it, or it is gone already, which deleting it says
       return _cannotSee(e) ? RolloutImpact.none : const RolloutImpact.unknown();
     }
   }
 
-  /// The first of [environments] that they can see answers for all of them: a shared strategy is looked for in every
-  /// one they can see. Someone who can't see any can't see their scheduled rollouts either.
   Future<RolloutImpact> _ask(
+    List<String> environments,
+    ScheduledRolloutImpactRequest request,
+  ) async => await _askFirst(environments, request) ?? RolloutImpact.none;
+
+  /// The first of [environments] that they can see answers for all of them: a shared strategy is looked for in every
+  /// one they can see. Null if they can't see any.
+  Future<RolloutImpact?> _askFirst(
     List<String> environments,
     ScheduledRolloutImpactRequest request,
   ) async {
@@ -133,7 +155,7 @@ class RolloutImpactChecker {
         if (!_cannotSee(e)) return const RolloutImpact.unknown();
       }
     }
-    return RolloutImpact.none;
+    return null;
   }
 
   static bool _cannotSee(Object e) =>

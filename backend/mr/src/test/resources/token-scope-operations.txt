@@ -85,6 +85,7 @@ read GET PortfolioRolloutStrategyService.getPortfolioStrategy
 read GET PortfolioRolloutStrategyService.listPortfolioStrategies
 read GET PortfolioService.findPortfolios
 read GET PortfolioService.getPortfolio
+read GET ScheduledRolloutService.applicationStrategyScheduledRollouts
 read GET ScheduledRolloutService.findScheduledRolloutPeople
 read GET ScheduledRolloutService.getScheduledRollout
 read GET ScheduledRolloutService.getScheduledRolloutEditors
@@ -94,6 +95,7 @@ read GET ScheduledRolloutService.getScheduledRolloutPositions
 read GET ScheduledRolloutService.listScheduledRolloutProblems
 read GET ScheduledRolloutService.listScheduledRollouts
 read GET ScheduledRolloutService.listScheduledRolloutsForFeature
+read GET ScheduledRolloutService.portfolioStrategyScheduledRollouts
 read GET ScheduledRolloutService.previewScheduledRolloutPull
 read GET ScimService.getScimConfig
 read GET ScimService.listDirectoryGroups

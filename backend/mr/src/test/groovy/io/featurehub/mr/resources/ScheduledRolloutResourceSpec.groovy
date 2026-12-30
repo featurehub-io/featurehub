@@ -1,16 +1,20 @@
 package io.featurehub.mr.resources
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import io.featurehub.db.api.ApplicationApi
 import io.featurehub.db.api.GroupApi
 import io.featurehub.db.api.ScheduledRolloutApi
 import io.featurehub.db.api.ScheduledRolloutTickNowApi
+import io.featurehub.db.services.Conversions
 import io.featurehub.jersey.config.CacheJsonMapper
 import io.featurehub.mr.api.ScheduledRolloutServiceDelegate
 import io.featurehub.mr.auth.AuthManagerService
+import io.featurehub.mr.model.ApplicationRoleType
 import io.featurehub.mr.model.CopyScheduledRollout
 import io.featurehub.mr.model.CreateScheduledRollout
 import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonId
+import io.featurehub.mr.model.PortfolioGroupRoleType
 import io.featurehub.mr.model.PullScheduledRollout
 import io.featurehub.mr.model.ScheduledRollout
 import io.featurehub.mr.model.ScheduledRolloutLinks
@@ -26,6 +30,9 @@ import io.featurehub.mr.model.ScheduledRolloutRefusalCode
 import io.featurehub.mr.model.ScheduledRolloutRefusalReason
 import io.featurehub.mr.model.ScheduledRolloutStepBackTo
 import io.featurehub.mr.model.ScheduledRolloutVersion
+import io.featurehub.mr.model.ScheduledRolloutsAffected
+import io.featurehub.mr.utils.ApplicationUtils
+import io.featurehub.mr.utils.PortfolioAuthUtilsImpl
 import jakarta.persistence.OptimisticLockException
 import jakarta.ws.rs.ForbiddenException
 import jakarta.ws.rs.NotFoundException
@@ -42,7 +49,11 @@ class ScheduledRolloutResourceSpec extends Specification {
   SecurityContext sc = Mock()
   UUID ling = UUID.randomUUID()
   UUID id = UUID.randomUUID()
-  ScheduledRolloutResource resource = new ScheduledRolloutResource(authManager, api, groupApi)
+  ApplicationApi applicationApi = Mock()
+  Conversions conversions = Mock()
+  // the real ones, as what they allow is what matters
+  ScheduledRolloutResource resource = new ScheduledRolloutResource(authManager, api, groupApi,
+    new ApplicationUtils(authManager, applicationApi), new PortfolioAuthUtilsImpl(authManager, conversions, groupApi))
 
   def setup() {
     authManager.who(sc) >> ling
@@ -139,6 +150,81 @@ class ScheduledRolloutResourceSpec extends Specification {
       false | false   || false
       true  | false   || true
       false | true    || true
+  }
+
+  def "whoever can delete an application strategy is told whether that affects scheduled rollouts: #affected"() {
+    given:
+      def (UUID app, UUID uni) = [UUID.randomUUID(), UUID.randomUUID()]
+    when:
+      def answer = resource.applicationStrategyScheduledRollouts(app, uni, sc)
+    then:
+      applicationApi.personApplicationRoles(app, ling) >> ([ApplicationRoleType.APP_STRATEGY_EDIT_AND_DELETE] as Set)
+      1 * api.deletingApplicationStrategyAffects(app, uni) >> affected
+      answer == new ScheduledRolloutsAffected().affected(affected)
+    where:
+      affected << [true, false]
+  }
+
+  def "nobody else is told of an application strategy's, whatever they can do: #roles"() {
+    given: "they can delete another application's"
+      def app = UUID.randomUUID()
+      applicationApi.personApplicationRoles(_, ling) >> { UUID asked, UUID who ->
+        (asked == app ? roles : [ApplicationRoleType.APP_STRATEGY_EDIT_AND_DELETE]) as Set }
+      applicationApi.personIsFeatureReader(_, _) >> true
+    when:
+      resource.applicationStrategyScheduledRollouts(app, UUID.randomUUID(), sc)
+    then:
+      thrown(ForbiddenException)
+      0 * api._
+    where:
+      roles << [[], [ApplicationRoleType.APP_STRATEGY_EDIT, ApplicationRoleType.APP_STRATEGY_CREATE,
+                     ApplicationRoleType.FEATURE_EDIT_AND_DELETE]]
+  }
+
+  def "whoever can delete a portfolio strategy is told whether that affects scheduled rollouts: #who"() {
+    given:
+      def (UUID portfolio, UUID chago) = [UUID.randomUUID(), UUID.randomUUID()]
+      conversions.personIsSuperAdmin(ling) >> (who == "superuser")
+      conversions.isPersonMemberOfPortfolioAdminGroup(portfolio, ling) >> (who == "portfolio admin")
+      groupApi.portfolioRoles(ling, portfolio) >> (who == "group" ? [PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT_AND_DELETE] as Set : [] as Set)
+    when:
+      def answer = resource.portfolioStrategyScheduledRollouts(portfolio, chago, sc)
+    then:
+      1 * api.deletingPortfolioStrategyAffects(portfolio, chago) >> true
+      answer == new ScheduledRolloutsAffected().affected(true)
+    where:
+      who << ["superuser", "portfolio admin", "group"]
+  }
+
+  def "nobody else is told of a portfolio strategy's, whatever they can do: #roles"() {
+    given: "they can delete another portfolio's"
+      def portfolio = UUID.randomUUID()
+      conversions.isPersonMemberOfPortfolioAdminGroup(_, ling) >> { UUID asked, UUID who -> asked != portfolio }
+      groupApi.portfolioRoles(ling, portfolio) >> (roles as Set)
+      groupApi.isPersonMemberOfAnyPortfolioGroup(_, _) >> true
+    when:
+      resource.portfolioStrategyScheduledRollouts(portfolio, UUID.randomUUID(), sc)
+    then:
+      thrown(ForbiddenException)
+      0 * api._
+    where:
+      roles << [[], [PortfolioGroupRoleType.PORTFOLIO_STRATEGY_EDIT, PortfolioGroupRoleType.GROUP_MEMBER_MANAGER]]
+  }
+
+  def "a strategy that isn't the application's or the portfolio's is not found, as when it is deleted"() {
+    given:
+      applicationApi.personApplicationRoles(_, _) >> ([ApplicationRoleType.APP_STRATEGY_EDIT_AND_DELETE] as Set)
+      conversions.personIsSuperAdmin(ling) >> true
+      api.deletingApplicationStrategyAffects(_, _) >> null
+      api.deletingPortfolioStrategyAffects(_, _) >> null
+    when:
+      resource.applicationStrategyScheduledRollouts(id, UUID.randomUUID(), sc)
+    then:
+      thrown(NotFoundException)
+    when:
+      resource.portfolioStrategyScheduledRollouts(id, UUID.randomUUID(), sc)
+    then:
+      thrown(NotFoundException)
   }
 
   def "a refusal says why, as a #status: #codes"() {

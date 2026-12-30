@@ -87,6 +87,13 @@ interface ScheduledRolloutApi {
   fun impact(environmentId: UUID, request: ScheduledRolloutImpactRequest, by: UUID): ScheduledRolloutImpact?
 
   /**
+   * Whether deleting a shared strategy would take something away from any live scheduled rollout, wherever it is. Null if
+   * the application, or portfolio, has no such strategy. Whoever asks has to be able to delete it: these don't check.
+   */
+  fun deletingApplicationStrategyAffects(applicationId: UUID, strategyId: UUID): Boolean?
+  fun deletingPortfolioStrategyAffects(portfolioId: UUID, strategyId: UUID): Boolean?
+
+  /**
    * Schedules it, in the name of [by]: they are its enabler, whose permissions are checked at every point. It carries on
    * in their name if someone else becomes its owner.
    */
