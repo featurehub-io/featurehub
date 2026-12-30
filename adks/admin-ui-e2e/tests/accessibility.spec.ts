@@ -1,6 +1,9 @@
 import { expect, Locator, Page, test } from '@playwright/test';
 import { MrApi, Seeded, superuser, uniqueSuffix } from './support/mr';
-import { closeMenu, contrastOf, fromProfileMenu, idle, menuOption, openFeatures, selectPortfolio, signedIn, signIn, typeInto } from './support/admin';
+import {
+  chooseTheme, closeMenu, contrastOf, fromProfileMenu, idle, menuOption, openFeatures, selectPortfolio, signedIn,
+  signIn, typeInto,
+} from './support/admin';
 
 /**
  * What makes the Admin UI usable by everyone: its text can be read in light and dark, it follows the system's dark mode,
@@ -109,7 +112,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   });
 }
 
-test('the Admin UI follows the system\'s dark mode until someone chooses', async ({ page }) => {
+test('the Admin UI follows the system\'s dark mode until someone chooses, and again once they choose that', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/?accessibility=on');
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
@@ -118,11 +121,16 @@ test('the Admin UI follows the system\'s dark mode until someone chooses', async
   await expect.poll(() => backgroundBrightness(page), 'it follows the system').toBeGreaterThan(200);
 
   await signIn(page);
-  await fromProfileMenu(page, 'Dark mode');
+  await chooseTheme(page, 'dark');
   await expect.poll(() => backgroundBrightness(page), 'it is dark once chosen').toBeLessThan(60);
   await page.reload();
   await expect(signedIn(page)).toBeVisible();
   await expect.poll(() => backgroundBrightness(page), 'what was chosen stays').toBeLessThan(60);
+
+  await chooseTheme(page, 'system');
+  await expect.poll(() => backgroundBrightness(page), 'it is as the system is again').toBeGreaterThan(200);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(() => backgroundBrightness(page), 'it follows the system again').toBeLessThan(60);
 });
 
 test('someone can sign in and open a page from the menu with the keyboard alone', async ({ page }) => {

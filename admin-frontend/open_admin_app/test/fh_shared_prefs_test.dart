@@ -126,7 +126,7 @@ void main() {
     await tester.runAsync(() async {
       await tester
           .state<DynamicThemeState>(find.byType(DynamicTheme))
-          .setBrightness(Brightness.dark);
+          .setMode(ThemeMode.dark);
       await FHSharedPrefs().setEmail('orm@kwongpastry.com');
     });
     await open();

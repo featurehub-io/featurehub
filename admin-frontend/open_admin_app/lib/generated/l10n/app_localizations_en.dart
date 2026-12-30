@@ -61,10 +61,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backToSignIn => 'Back to sign in';
 
   @override
-  String get darkMode => 'Dark mode';
+  String get theme => 'Theme';
 
   @override
-  String get lightMode => 'Light mode';
+  String get themeLight => 'Light';
+
+  @override
+  String get themeDark => 'Dark';
+
+  @override
+  String get themeSystem => 'System';
 
   @override
   String get screenReaderSupportOn => 'Turn on screen reader support';

@@ -19,8 +19,10 @@
   "forgotPasswordHelp": "请联系您的 FeatureHub 管理员：管理员可以在「用户」页面重置您的密码，并将新密码告诉您。FeatureHub 不会发送电子邮件。",
   "backToSignIn": "返回登录",
 
-  "darkMode": "深色模式",
-  "lightMode": "浅色模式",
+  "theme": "主题",
+  "themeLight": "浅色",
+  "themeDark": "深色",
+  "themeSystem": "跟随系统",
   "screenReaderSupportOn": "开启屏幕阅读器支持",
   "screenReaderSupportOff": "关闭屏幕阅读器支持",
   "signOut": "退出登录",

@@ -114,7 +114,7 @@ class _ProfileMenu extends StatelessWidget {
       {required this.mrBloc, required this.person, required this.showName});
 
   static const _signOut = '#sign-out';
-  static const _theme = '#theme';
+  static const _theme = '#theme:';
   static const _screenReader = '#screen-reader';
 
   String _role(AppLocalizations l10n) {
@@ -127,7 +127,6 @@ class _ProfileMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final light = theme.brightness == Brightness.light;
     final tokens = mrBloc.identityProviders.accessTokensSupported;
     final mcp = mrBloc.identityProviders.mcpSupported;
     final name = person.name ?? '';
@@ -141,13 +140,16 @@ class _ProfileMenu extends StatelessWidget {
               child: PopupMenuButton<String>(
                 tooltip: l10n.userMenu(name),
                 offset: const Offset(0, kToolbarHeight),
+                // wide enough for the three themes side by side
+                constraints:
+                    const BoxConstraints(minWidth: 112, maxWidth: 360),
                 onSelected: (choice) async {
                   if (choice == _signOut) {
                     await mrBloc.logout();
                     ManagementRepositoryClientBloc.router.navigateTo('/');
-                  } else if (choice == _theme) {
-                    DynamicTheme.of(context).setBrightness(
-                        light ? Brightness.dark : Brightness.light);
+                  } else if (choice.startsWith(_theme)) {
+                    DynamicTheme.of(context).setMode(ThemeMode.values
+                        .byName(choice.substring(_theme.length)));
                   } else if (choice == _screenReader) {
                     screenReaderSupport.choose(!screenReaderSupport.value);
                   } else if (choice.startsWith('#locale:')) {
@@ -196,15 +198,9 @@ class _ProfileMenu extends StatelessWidget {
                           const SizedBox(width: 12),
                           Text('${l10n.userLanguage}: ${language.value}'),
                         ])),
-                  PopupMenuItem(
-                      value: _theme,
-                      child: Row(children: [
-                        Icon(light
-                            ? Icons.dark_mode_outlined
-                            : Icons.light_mode_outlined, size: 18),
-                        const SizedBox(width: 12),
-                        Text(light ? l10n.darkMode : l10n.lightMode),
-                      ])),
+                  const PopupMenuDivider(),
+                  _ThemeChoice(DynamicTheme.of(context).mode),
+                  const PopupMenuDivider(),
                   PopupMenuItem(
                       value: _screenReader,
                       child: Row(children: [
@@ -251,6 +247,64 @@ class _ProfileMenu extends StatelessWidget {
                 ),
               ));
         });
+  }
+}
+
+/// Light, dark or as the system is, in one row of the profile menu.
+class _ThemeChoice extends PopupMenuEntry<String> {
+  final ThemeMode mode;
+
+  const _ThemeChoice(this.mode);
+
+  @override
+  double get height => 88;
+
+  @override
+  bool represents(String? value) => false;
+
+  @override
+  State<_ThemeChoice> createState() => _ThemeChoiceState();
+}
+
+class _ThemeChoiceState extends State<_ThemeChoice> {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    ButtonSegment<ThemeMode> segment(
+            ThemeMode mode, IconData icon, String label) =>
+        ButtonSegment(
+            value: mode,
+            icon: Icon(icon, size: 18),
+            label: FHTestId('profile-menu-theme-${mode.name}',
+                child: Text(label)));
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(l10n.theme, style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: 8),
+        Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: l10n.theme,
+          child: SegmentedButton<ThemeMode>(
+            showSelectedIcon: false,
+            segments: [
+              segment(ThemeMode.light, Icons.light_mode_outlined,
+                  l10n.themeLight),
+              segment(
+                  ThemeMode.dark, Icons.dark_mode_outlined, l10n.themeDark),
+              segment(ThemeMode.system, Icons.computer, l10n.themeSystem),
+            ],
+            selected: {widget.mode},
+            // so that choosing the one there already closes the menu, as it does for a language
+            emptySelectionAllowed: true,
+            onSelectionChanged: (chosen) => Navigator.pop(context,
+                '${_ProfileMenu._theme}${(chosen.firstOrNull ?? widget.mode).name}'),
+          ),
+        ),
+      ]),
+    );
   }
 }
 

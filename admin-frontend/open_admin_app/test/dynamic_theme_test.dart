@@ -41,11 +41,35 @@ void main() {
   testWidgets('once someone chooses, the system is no longer followed', (tester) async {
     await open(tester, system: Brightness.light);
     await tester.pumpAndSettle();
-    await tester.state<DynamicThemeState>(find.byType(DynamicTheme)).setBrightness(Brightness.light);
+    await tester.state<DynamicThemeState>(find.byType(DynamicTheme)).setMode(ThemeMode.light);
 
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     await tester.pumpAndSettle();
     expect(find.text('light'), findsOneWidget);
     expect((await SharedPreferences.getInstance()).getBool('isDark'), isFalse);
+  });
+
+  testWidgets('the system can be followed again after choosing', (tester) async {
+    await open(tester, system: Brightness.light, stored: {'isDark': true});
+    await tester.pumpAndSettle();
+    final theme = tester.state<DynamicThemeState>(find.byType(DynamicTheme));
+    expect(theme.mode, ThemeMode.dark);
+
+    await theme.setMode(ThemeMode.system);
+    await tester.pumpAndSettle();
+    expect(theme.mode, ThemeMode.system);
+    expect(find.text('light'), findsOneWidget);
+
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pumpAndSettle();
+    expect(find.text('dark'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).containsKey('isDark'), isFalse);
+  });
+
+  testWidgets('following the system is kept when it is chosen before the stored choice has been read', (tester) async {
+    await open(tester, system: Brightness.light, stored: {'isDark': true});
+    await tester.state<DynamicThemeState>(find.byType(DynamicTheme)).setMode(ThemeMode.system);
+    await tester.pumpAndSettle();
+    expect(find.text('light'), findsOneWidget);
   });
 }
