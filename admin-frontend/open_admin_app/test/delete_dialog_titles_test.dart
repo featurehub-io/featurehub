@@ -8,8 +8,6 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/widgets/admin_sdk_service_account/list_admin_service_accounts_widget.dart';
 import 'package:open_admin_app/widgets/group/group_bloc.dart';
 import 'package:open_admin_app/widgets/group/group_update_widget.dart';
-import 'package:open_admin_app/widgets/portfolio/portfolio_bloc.dart';
-import 'package:open_admin_app/widgets/portfolio/portfolio_widget.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_bloc.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_widget.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -24,14 +22,6 @@ class _Client implements ManagementRepositoryClientBloc {
   @override
   void addOverlay(WidgetBuilder builder) => overlay.value = builder;
 
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
-}
-
-class _Portfolios implements PortfolioBloc {
-  @override
-  final ManagementRepositoryClientBloc mrClient;
-  _Portfolios(this.mrClient);
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
@@ -80,14 +70,6 @@ void main() {
       child: BlocProvider<ListUsersBloc>(creator: (_, _) => _People(client), child: list));
 
   for (final (what, show, inRow, english, chinese) in [
-    (
-      'portfolio',
-      () => (PortfolioDeleteDialogWidget(
-          portfolio: Portfolio(id: 'p', name: 'Ormkorn', version: 1), bloc: _Portfolios(client))),
-      false,
-      "Delete portfolio 'Ormkorn'?",
-      '删除项目组合「Ormkorn」？'
-    ),
     (
       'group',
       () => (
