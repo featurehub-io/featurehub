@@ -143,9 +143,10 @@ class _Accounts implements ServiceAccountServiceApi {
   dynamic noSuchMethod(Invocation invocation) {
     final args = invocation.positionalArguments;
     if (invocation.memberName == #searchServiceAccountsInPortfolio) {
-      // the other application is in another portfolio, which has none
+      // the whole portfolio when no application is given; the other application is in another portfolio, which has none
+      final applicationId = invocation.namedArguments[#applicationId];
       return Future<List<ServiceAccount>>.value([
-        if (invocation.namedArguments[#applicationId] == _app)
+        if (applicationId == null || applicationId == _app)
           for (final a in server.accounts) _now(a)
       ]);
     }
