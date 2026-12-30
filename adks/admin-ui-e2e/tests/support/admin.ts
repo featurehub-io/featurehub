@@ -394,14 +394,18 @@ export async function contrastOf(page: Page, text: Locator, after = 0): Promise<
 /**
  * Scrolls the page with the mouse wheel until all of [control] can be seen: in the window, and not scrolled under what
  * is above or below the part that scrolls, such as a row of tabs. The Admin UI only puts what is on screen, or close to
- * it, into the page, so a control further away isn't there to find or click: scroll until it appears.
+ * it, into the page, so a control further away isn't there to find or click: scroll until it appears. One that is only on
+ * its way, on a page or dialog that is still opening, is given a moment to come first.
  */
 export async function scrollTo(page: Page, control: Locator) {
   const window = page.viewportSize()!;
+  await page.locator('flt-semantics').first().waitFor({ state: 'attached' }); // the Admin UI has started
+  await control.first().waitFor({ state: 'attached', timeout: 2_000 }).catch(() => {});
   let step = 300;
   let last = 0;
   for (let scrolls = 0; scrolls < 40; scrolls++) {
-    const box = await control.first().boundingBox();
+    // boundingBox waits for a control that isn't in the page, which only scrolling may bring there
+    const box = await control.count() > 0 ? await control.first().boundingBox() : null;
     const seen = box && await seenPart(control.first());
     if (box && seen && seen.height >= box.height - 1) return;
     const up = box && (seen ? seen.y > box.y + 1 : box.y < window.height / 2);
