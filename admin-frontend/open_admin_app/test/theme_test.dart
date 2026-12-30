@@ -167,6 +167,40 @@ void main() {
     expect(ThemeData.lerp(darkTheme, myTheme, 0.5), isNotNull);
   });
 
+  testWidgets('a selected chip keeps its border while one theme fades into the other', (tester) async {
+    Future<void> show(ThemeData theme) => tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Scaffold(
+            body: Column(children: [
+          ChoiceChip(label: const Text('Ling'), selected: true, onSelected: (_) {}),
+          FilterChip(label: const Text('Orm'), selected: true, onSelected: (_) {}),
+          const FilterChip(label: Text('Char siu'), selected: true, onSelected: null),
+          ChoiceChip(label: const Text('Fiona'), selected: false, onSelected: (_) {}),
+          const Chip(label: Text('Tofu')),
+        ]))));
+    BorderSide side(String label) => tester
+        .widgetList<Material>(find.ancestor(of: find.text(label), matching: find.byType(Material)))
+        .map((m) => m.shape)
+        .whereType<OutlinedBorder>()
+        .first
+        .side;
+
+    final light = myTheme.colorScheme, dark = darkTheme.colorScheme;
+    Matcher between(Color a, Color b, double t, {double width = 1}) => isA<BorderSide>()
+        .having((s) => s.color, 'color', isSameColorAs(Color.lerp(a, b, t)!, threshold: 0.01))
+        .having((s) => s.width, 'width', width);
+    await show(myTheme);
+    await show(darkTheme);
+    for (final t in [0.0, 0.25, 0.5, 0.75, 1.0]) {
+      if (t > 0) await tester.pump(kThemeAnimationDuration * 0.25);
+      expect(side('Ling'), between(light.primary, dark.primary, t, width: 2), reason: 'at $t');
+      expect(side('Orm'), between(light.primary, dark.primary, t, width: 2), reason: 'at $t');
+      expect(side('Char siu'), between(light.outline, dark.outline, t, width: 2), reason: 'at $t');
+      expect(side('Fiona'), between(light.outlineVariant, dark.outlineVariant, t), reason: 'at $t');
+      expect(side('Tofu'), between(light.outlineVariant, dark.outlineVariant, t), reason: 'at $t');
+    }
+  });
+
   test('the two themes differ only in their colours', () {
     expect(myTheme.textTheme.bodyMedium?.fontSize, darkTheme.textTheme.bodyMedium?.fontSize);
     expect(myTheme.dividerTheme.space, darkTheme.dividerTheme.space);
