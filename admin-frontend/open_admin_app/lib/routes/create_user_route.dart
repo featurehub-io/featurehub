@@ -26,8 +26,9 @@ class CreateUserRoute extends StatelessWidget {
 }
 
 /// What came of adding someone: [link] is where they register, where people do. If [failed], they weren't added, and
-/// [reason] is why, when the server said.
-typedef _Added = ({String? link, bool failed, bool already, String? reason});
+/// [reason] is why, when the server said. If it is [unsure], the server may have added them all the same. They may be
+/// missing from [someGroups] they were to be in.
+typedef _Added = ({String? link, bool failed, bool already, bool unsure, bool someGroups, String? reason});
 
 /// Adds one person or several, all to the same groups, and then has the registration link of each.
 class AddPeopleWidget extends StatefulWidget {
@@ -85,24 +86,60 @@ class _AddPeopleState extends State<AddPeopleWidget> {
     final superAdmins = _superAdmin ? _client.personState.personInSuperuserGroup()?.id : null;
     final groups = [..._groups, ?superAdmins];
     for (final address in addresses) {
-      final result = await _addOne(address, groups);
+      final result = await _addOne(address, groups, again: _added[address]?.unsure ?? false);
       if (!mounted) return;
       setState(() => _added[address] = result);
     }
     setState(() => _busy = false);
   }
 
-  Future<_Added> _addOne(String address, List<String> groups) async {
+  static const _Added _unsure =
+      (link: null, failed: true, already: false, unsure: true, someGroups: false, reason: null);
+
+  _Added _done(String token, {bool someGroups = false}) => (
+        link: _client.identityProviders.hasLocal ? _client.registrationUrl(token) : null,
+        failed: false,
+        already: false,
+        unsure: false,
+        someGroups: someGroups,
+        reason: null
+      );
+
+  /// If it is done [again], the try before may have added them though it failed: they are then a user already.
+  Future<_Added> _addOne(String address, List<String> groups, {required bool again}) async {
     try {
-      final token = await _bloc.addPerson(address, groups);
-      final link = _client.identityProviders.hasLocal ? _client.registrationUrl(token) : null;
-      return (link: link, failed: false, already: false, reason: null);
+      return _done(await _bloc.addPerson(address, groups));
     } on ApiException catch (e) {
-      final refused = e.code >= 400 && e.code < 500;
-      return (link: null, failed: true, already: e.code == 409, reason: refused ? e.message?.trim() : null);
+      if (e.code < 400 || e.code >= 500) return _unsure;
+      final already = e.code == 409;
+      if (already && again) {
+        try {
+          final before = await _addedBefore(address, groups);
+          if (before != null) return before;
+        } catch (_) {
+          return _unsure;
+        }
+      }
+      return (
+        link: null,
+        failed: true,
+        already: already,
+        unsure: false,
+        someGroups: false,
+        reason: e.message?.trim()
+      );
     } catch (_) {
-      return (link: null, failed: true, already: false, reason: null);
+      return _unsure;
     }
+  }
+
+  /// What came of the try before, null if they were a user before that: they have registered, or their link has expired.
+  Future<_Added?> _addedBefore(String address, List<String> groups) async {
+    final found = await _bloc.findByEmail(address);
+    if (found == null || found.person.status != PersonStatus.invited) return null;
+    final registration = found.registration;
+    if (_client.identityProviders.hasLocal && (registration.token.isEmpty || registration.expired)) return null;
+    return _done(registration.token, someGroups: found.person.groupCount < groups.length);
   }
 
   void _again() => setState(() {
@@ -259,6 +296,7 @@ class _AddPeopleState extends State<AddPeopleWidget> {
                     style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onErrorContainer))
               else if (link != null)
                 Text(link, style: theme.textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+              if (result.someGroups) Text(l10n.addPeopleSomeGroups, style: theme.textTheme.bodySmall),
             ]),
           ),
         ),

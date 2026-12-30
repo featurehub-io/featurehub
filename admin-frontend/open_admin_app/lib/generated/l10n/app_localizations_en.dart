@@ -7091,6 +7091,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addPeopleAlready => 'They are already a user.';
 
   @override
+  String get addPeopleSomeGroups =>
+      'They may not be in all of the groups you chose. Check on the Users page.';
+
+  @override
   String get addPeopleNotAdded => 'They couldn\'t be added.';
 
   @override
