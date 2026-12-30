@@ -58,18 +58,20 @@ class ScheduledRolloutConverter @Inject constructor(
     return rollouts.map { rollout ->
       val application = rollout.environment.parentApplication.id
       toApi(rollout, by, administered.getOrPut(application) { permissions.isAdmin(application, by) },
-        active.getOrPut(rollout.owner.id) { permissions.isActive(rollout.owner, rollout.organizationId) }
+        !ScheduledRollouts.needsOwner(rollout) ||
+          active.getOrPut(rollout.owner.id) { permissions.isActive(rollout.owner, rollout.organizationId) }
       ) { environment -> seen.getOrPut(environment.id) { permissions.canView(environment, by) } }
     }
   }
 
   /**
-   * What needs attention. Only one that is live is told when its owner goes, but anyone who can see one, such as a
-   * draft, can take it from an owner who has gone.
+   * What needs attention. Only one that is live is told when its owner goes, but anyone who can see a draft can take it
+   * from an owner who has gone too. It is said of no other, even if it was told while it was live.
    */
   private fun problems(rollout: DbScheduledRollout, ownerIsActive: Boolean): List<RolloutProblem> {
     val problems = ScheduledRollouts.problems(rollout)
-    return if (ownerIsActive || rollout.archivedAt != null || problems.any { it.code == ScheduledRolloutProblemCode.OWNER_ARCHIVED })
+    if (!ScheduledRollouts.needsOwner(rollout)) return problems.filter { it.code != ScheduledRolloutProblemCode.OWNER_ARCHIVED }
+    return if (ownerIsActive || problems.any { it.code == ScheduledRolloutProblemCode.OWNER_ARCHIVED })
       problems
     else problems + RolloutProblem(ScheduledRolloutProblemCode.OWNER_ARCHIVED, null, null,
       instant(rollout.owner.whenArchived ?: rollout.whenUpdated), rollout.owner.name)
