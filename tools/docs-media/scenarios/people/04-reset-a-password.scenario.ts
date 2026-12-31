@@ -37,7 +37,9 @@ scenario({
       await ui.signInHere(people.administrator);
       await ui.click(ui.menu('Users'));
       await ui.type(ui.field('Search by name or email'), 'Henrik');
-      await ui.click(ui.id(`person-${email}`));
+      await expect(ui.page.getByText('1–1 of 1')).toBeVisible();
+      // the row, as what is in it is sometimes missing from the accessibility tree after a search
+      await ui.click(ui.page.getByRole('row').last());
       await ui.click(ui.id('person-edit'));
     });
     await say('reset', async () => {

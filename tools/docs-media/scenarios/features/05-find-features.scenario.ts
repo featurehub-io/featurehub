@@ -42,7 +42,7 @@ scenario({
     await say('filter', async () => {
       await ui.click(ui.button(/^Filters( \d+)?$/));
       await ui.click(ui.page.getByRole('checkbox', { name: 'NUMBER' }));
-      await ui.closePanel();
+      await ui.closePanel(ui.page.getByRole('checkbox', { name: 'NUMBER' }));
       await expect(ui.page.getByText('Showing 1–1 of 1 feature')).toBeVisible();
     });
     await ui.click(ui.button('Remove Type: NUMBER'));
@@ -53,7 +53,7 @@ scenario({
     });
     await say('all', async () => {
       await ui.click(ui.button('Show all'));
-      await ui.closePanel();
+      await ui.closePanel(ui.page.getByRole('checkbox', { name: 'test' }));
     });
     await say('comfortable', () => ui.click(ui.page.getByText('Comfortable').last()));
   },
