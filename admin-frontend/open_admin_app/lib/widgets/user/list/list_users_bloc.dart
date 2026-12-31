@@ -126,9 +126,15 @@ class ListUsersBloc implements Bloc {
           .firstWhereOrNull((entry) => entry.person.email.toLowerCase() == email.toLowerCase());
 
   /// The portfolios this person may put people in the groups of, with those groups.
-  Future<List<Portfolio>> findPortfoliosWithGroups() async {
+  Future<List<Portfolio>> findPortfoliosWithGroups() => _withGroups(mrClient.canManageGroupMembers);
+
+  /// The portfolios with groups that someone new can be put in as they are added. Managing a portfolio's group members
+  /// isn't enough: the server leaves those groups out, without saying so.
+  Future<List<Portfolio>> findPortfoliosForNewPeople() => _withGroups(mrClient.isPortfolioOrSuperAdmin);
+
+  Future<List<Portfolio>> _withGroups(bool Function(String id) may) async {
     final found = await mrClient.portfolioServiceApi.findPortfolios(includeGroups: true, order: SortOrder.ASC);
-    return found.where((p) => p.groups.isNotEmpty && mrClient.canManageGroupMembers(p.id)).toList();
+    return found.where((p) => p.groups.isNotEmpty && may(p.id)).toList();
   }
 
   /// Whether they were added. If not, whoever is adding them has been told why.

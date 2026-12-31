@@ -196,7 +196,7 @@ class RouteCreator {
   Widget createAdminApiKey(ManagementRepositoryClientBloc mrBloc,
       {Map<String, List<String>> params = const {}}) {
     return BlocProvider<SelectPortfolioGroupBloc>.builder(
-        creator: (context, bag) => SelectPortfolioGroupBloc(mrBloc),
+        creator: (context, bag) => SelectPortfolioGroupBloc(mrBloc, forNewAccount: true),
         builder: (context, select) => BlocProvider<CreateUserBloc>.builder(
             creator: (context, bag) =>
                 CreateUserBloc(mrBloc, selectGroupBloc: select),
