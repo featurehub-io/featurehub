@@ -121,9 +121,14 @@ class ListUsersBloc implements Bloc {
           .token;
 
   /// Whoever has this email address, unless they are deactivated.
-  Future<SearchPersonEntry?> findByEmail(String email) async =>
-      transformPeople(await findPeople(_mostAtOnce, 0, email, null, PersonType.person))
-          .firstWhereOrNull((entry) => entry.person.email.toLowerCase() == email.toLowerCase());
+  Future<SearchPersonEntry?> findByEmail(String email) async {
+    // the server finds everyone whose address or name has it as a part, which can be more than it gives at once
+    for (var startAt = 0;; startAt += _mostAtOnce) {
+      final page = transformPeople(await findPeople(_mostAtOnce, startAt, email, null, PersonType.person));
+      final found = page.firstWhereOrNull((entry) => entry.person.email.toLowerCase() == email.toLowerCase());
+      if (found != null || page.length < _mostAtOnce) return found;
+    }
+  }
 
   /// The portfolios this person may put people in the groups of, with those groups.
   Future<List<Portfolio>> findPortfoliosWithGroups() async {
