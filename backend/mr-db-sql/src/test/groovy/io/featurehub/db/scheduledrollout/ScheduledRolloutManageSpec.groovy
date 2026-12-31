@@ -988,12 +988,14 @@ class ScheduledRolloutManageSpec extends ScheduledRolloutSpecification {
       def orm = person("Ormkorn")
       draft([values([(10): "a"])], orm)
       def asked = {
+        def sql
         LoggedSql.start()
         try {
           api.listProblems(orm.id)
         } finally {
-          return LoggedSql.stop().size()
+          sql = LoggedSql.stop()
         }
+        return sql.size()
       }
       def before = asked()
     when:
