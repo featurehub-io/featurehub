@@ -248,6 +248,22 @@ countdown, where after n number of retries, it will automatically disable the we
 - `ga.tracking-id` - If provided, this will enable tracking on the usage of your Admin UI and tell you what features people are using.
 - `mr.dacha2.api-keys` - This swaps the Dacha2 endpoint to the public interface and protects it to expect a `key` header with one of the keys listed here; a request without the header is refused. See Dacha2 below for more details. Without it, the Dacha2 endpoint is only served on the internal monitoring port (`monitor.port`), never on the public one. If `monitor.port` is `0` and no keys are set, the endpoint is not served at all, so standalone Dacha2 instances cannot reach the Management Repository. This setting applies to a standalone Management Repository only. The Party Server never serves the Dacha2 endpoint, on any port and whether or not keys are set: its Edge, Dacha2 and Management Repository talk to each other in-process, so standalone Dacha2 instances cannot use a Party Server.
 
+==== Scheduled rollouts
+
+These are for xref:scheduled-rollouts.adoc[scheduled rollouts]:
+
+- `mr.scheduled-rollout.enabled` (true) - whether this server makes the changes of scheduled rollouts when they are due. At least one
+Management Repository has to. People can still set up and change scheduled rollouts on a server that doesn't.
+- `mr.scheduled-rollout.min-poll-seconds` (15) - the shortest time allowed between looks for changes that are due. How often each
+server looks is the system setting `scheduled-rollout.poll-seconds`, which is also 15 to start with, and can't be set lower than this.
+- `mr.scheduled-rollout.missed-grace-seconds` (180) - a point that is found later than this after its time counts as missed, so its
+rollout pauses for someone to check. The system setting above can be at most half of this.
+- `mr.scheduled-rollout.archive-after-days` (7) - how long after it has finished or been cancelled a scheduled rollout is archived. 0
+never archives them.
+- `mr.scheduled-rollout.archive-drafts-after-days` (90) - how long a draft can go unchanged before it is archived. 0 never archives them.
+- `mr.scheduled-rollout.max-feature-values` (50) - the most features one scheduled rollout can change.
+- `mr.scheduled-rollout.max-points` (100) - the most points in time one can have.
+
 ==== SDK Feature Extension Properties
 
 The system is capable of letting you _extend_ the data you publish to the SDK and control access to that data

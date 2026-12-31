@@ -1,0 +1,153 @@
+= Scheduled Rollouts
+
+A scheduled rollout changes feature values in one environment at times you choose, one step after another. You can use
+one to give a feature to more people every day, or to turn several features on together on launch day, without anyone
+having to be there.
+
+At each point in time, it can change:
+
+* the default value of a feature;
+* the value or the percentage of a strategy, whether it is set on the feature or is an
+xref:application-strategies.adoc[application strategy] or a xref:portfolio-strategies.adoc[portfolio strategy];
+* the value a xref:feature-groups.adoc[feature group] gives a feature.
+
+It doesn't add or remove strategies, or change who they are for: set those up on the feature first.
+
+Choose *Scheduled Rollouts* in the menu, then an application and an environment, to see those there are.
+
+image::fh_rollouts-light.png[Scheduled Rollouts page, 1500]
+
+== Creating a scheduled rollout
+
+Choose *New scheduled rollout*, give it a name, and add the features it changes. Each feature gets a row for everything
+that can be changed, and each point in time is a column. Choose a cell to set what changes then. An empty cell leaves
+things as they are.
+
+To raise the percentage of a strategy bit by bit, choose *Fill in a ramp*. It adds the points for you, evenly spaced.
+The strategy has to be on the feature already.
+
+image::fh_rollout_ramp-light.png[Filling in a ramp, 600]
+
+The preview shows what each feature will serve after every point. Press play, or drag the slider, to go through them.
+
+image::fh_rollout_edit-light.png[Editing a scheduled rollout, 1500]
+
+*Save as a draft* keeps it for later: a draft does nothing. *Save and enable* starts it, and it then makes its changes at
+their times. They are made in the name of the person who enabled it, with that person's permissions, and show in the
+history of each feature like any other change.
+
+A feature value can be in only one enabled scheduled rollout at a time. Drafts can share features, but the second one
+can't be enabled until the first has finished or been cancelled.
+
+NOTE: Times are in your own time zone. A change is normally made within 15 seconds of its time.
+
+=== Locked features
+
+If a feature is locked when a change is due, the change is skipped, and the rollout says so. Unlock the feature, then choose
+*Retry now*. You can instead have the rollout unlock the feature when it starts, and lock it again when it ends.
+
+== Following a scheduled rollout
+
+View a scheduled rollout to see how far it is. Drag along the timeline to compare what the environment serves now with
+what it serves at any other point. It also tells you if someone has changed a value since the rollout set it. Its history
+lists what ran and when, what was changed, and what was skipped and why.
+
+image::fh_rollout_view-light.png[Viewing a scheduled rollout, 1500]
+
+The features table marks each value that a scheduled rollout is changing, and the page of the feature value says what
+changes next and when.
+
+Until it starts, you can *Disable* it, which makes it a draft again. After that you can:
+
+* *Pause* it. Nothing more changes until you resume it, and what it has changed stays. If points have passed in the
+meantime, resuming applies them all at once, unless you edit it first and move them.
+* *Finish now*, once it is paused, which applies all the points that are left.
+* *Cancel* it. It stops, and what it has changed stays. You can still resume it later.
+
+To edit one that is running, pause it first. Points it has already applied can't be changed.
+
+If the server was down and a point was missed, the rollout pauses, so that you can check it before you resume it.
+
+=== Notifications
+
+Its owner and whoever enabled it are notified when it starts and when it finishes. When it needs attention, for example if a
+change couldn't be made, its editors and the portfolio's administrators are notified as well. The bell beside your name shows
+how many notifications you haven't read. *View* takes you to the rollout. A notification about a problem goes away once the
+problem is solved, and you can dismiss any of them for yourself.
+
+=== Archiving
+
+A scheduled rollout is archived 7 days after it has finished or been cancelled, and a draft after nobody has changed it for
+90 days. You can also archive one yourself once it has finished or been cancelled. Turn on *Show archived* to see them, and
+choose *Unarchive* to use one again, which makes you its owner.
+
+== Stepping back
+
+If something goes wrong, you can put back what a rollout has changed, even after it has finished. Drag to an earlier point,
+or to before it started, and choose *Step back to here*. One that is running is paused first. You then see what would change,
+and nothing is undone until you confirm it.
+
+image::fh_rollout_step_back-light.png[Stepping a scheduled rollout back, 1500]
+
+A value that someone has changed since is kept, unless you choose to overwrite it. A locked feature is only
+changed if you choose to unlock it.
+
+The rollout stays paused after it has been stepped back. Before you resume it, edit it to move the points that
+have passed.
+
+== Copying to another environment
+
+Once a rollout works in one environment, you can use it in another environment of the same application. Choose the copy icon
+beside it, then the environment to copy it to. You can also start from the environment you want it in, with *Copy from another
+environment*.
+
+. *Match strategies.* Default values, and application and portfolio strategies, are matched for you. The strategies that are set
+on a feature, and those of a feature group, are separate in each environment, so you say which is which, or choose
+*Leave it out*. Each choice says whether its rules are the same. *Use all that are the same* chooses those with the same name
+and the same rules.
+. *Review and create.* You see what the copy will do, and what is left out and why. Set the time of the first change: the other
+points stay as far apart as they are.
+
+image::fh_rollout_copy-light.png[Matching the strategies of a copied rollout, 1500]
+
+The copy is a draft that you own, so nothing changes until someone enables it. If you own the original
+or are one of its editors, its editors can edit the copy too, as long as they have access to the environment it is copied to.
+
+=== Pulling changes from the original
+
+A copy stays linked to the rollout it was copied from. When what the original does is changed, the list and the page of the
+copy say that there are changes to pull. Nothing changes in the copy unless someone who can edit it decides so:
+
+* *Review changes* shows what each point will do after pulling, with the old values crossed out beside the new ones. *Pull
+changes* then makes them.
+* *Skip this change* leaves the copy as it is. If the original changes again, you can pull then, and that includes what you
+skipped.
+
+image::fh_rollout_pull-light.png[Reviewing changes to pull, 1500]
+
+The copy keeps its own name, owner, editors, times and choices of what to unlock, though you can choose to space its points as
+the original does. Points it has already applied never change. To use what the original now has there, step the copy back to
+before that point, then pull.
+
+A copy that is running is paused when you pull, and stays paused until someone resumes it.
+
+*Linked rollouts*, on the page of a rollout, lists what it was copied from and the copies made of it. *Unlink* ends the link
+for good: the copy carries on as it is, but can't pull changes any more.
+
+== Who can do what
+
+Anyone with access to an environment can see its scheduled rollouts, and make drafts there. A rollout belongs to the
+person who made it. Its *owner*, the *editors* the owner chooses, and the portfolio's administrators can change, enable,
+pause, cancel and step it back. The owner or an administrator can also *Transfer ownership* to someone else, and is told first
+if that person lacks a permission it needs.
+
+To enable a scheduled rollout, or to change what it does once it is enabled, you also need the `SET_VALUE` and `UNLOCK`
+permissions in that environment, and `LOCK` as well if it locks a feature again when it ends. See
+xref:users.adoc#_group_permissions[Group permissions].
+
+Stepping one back needs `SET_VALUE`, and `UNLOCK` or `LOCK` only if it unlocks a feature or locks one again. What it puts back is
+changed in the name of the person stepping it back.
+
+The other changes stay in the name of the person who enabled it, even if it gets a new owner. If that person leaves, or no
+longer has a permission it needs, the rollout pauses. Someone else who can edit it and has the permissions can then
+*Take over*, and resume it. If its owner leaves, anyone who has the permissions can *Take ownership*.
