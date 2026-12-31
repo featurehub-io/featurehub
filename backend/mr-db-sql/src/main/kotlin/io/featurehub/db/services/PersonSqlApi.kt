@@ -272,6 +272,10 @@ open class PersonSqlApi @Inject constructor(
       }
     }
 
+    // many can have the same name (nobody has one until they register), and without an order among those the pages
+    // could repeat some of them and leave others out
+    search = search.orderBy().id.asc()
+
     search = when (status) {
       // the same rules as statusOf
       PersonStatus.ACTIVE -> search.whenArchived.isNull
