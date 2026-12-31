@@ -46,7 +46,7 @@ scenario({
       await expect(ui.dialog()).toHaveCount(0);
     });
     await say('change', () => expect(ui.page.getByRole('group', { name: `${thailand.name} ${thailand.description}` })).toBeVisible());
-    await shot('fh_portfolios', { pageOnly: true, bottom: 660 });
+    await shot('fh_portfolios', { pageOnly: true });
     await say('switch', () => ui.openPortfolio(thailand.name));
     await say('done');
   },

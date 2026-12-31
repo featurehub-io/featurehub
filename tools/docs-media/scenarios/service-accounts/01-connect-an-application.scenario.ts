@@ -3,6 +3,7 @@ import { scenario } from '../../src/scenario';
 import { people } from '../../src/world';
 
 const application = 'Vuelos y hoteles';
+const portfolio = 'Viajes en línea'; // the service accounts page lists all of its applications
 const account = 'website-production';
 
 scenario({
@@ -11,19 +12,20 @@ scenario({
   narration: {
     why: 'To ask FeatureHub for its features, your application needs an API key. Keys belong to a service account.',
     create: 'Create a service account for our website. Use one for production, and another for everything else.',
-    access: 'It has no access yet. Add access to our application.',
-    read: 'Reading is all a website needs, and only in production.',
-    update: 'Update it, and its keys are made for you.',
+    access: 'It has no access yet. Choose our application, to add some.',
+    read: 'To view the values is all a website needs, and only in production.',
+    update: 'Save it, and its keys are made for you.',
     keys: 'They are on the API keys page. There are two for each environment.',
     server: 'With a server evaluated key, FeatureHub decides what one user gets. Use it in browsers and mobile apps.',
     client: 'With a client evaluated key, your application decides for all its users. Use it on your servers.',
     copy: 'Copy the one you need, and give it to the SDK in your application.',
   },
   prepare: async (world, ui) => {
-    const created = await world.application(application, 'Búsqueda y reserva de vuelos y hoteles');
+    await world.portfolio(portfolio, 'Sitio web de viajes');
+    const created = await world.application(application, 'Búsqueda y reserva de vuelos y hoteles', { portfolio });
     await world.feature(created, { key: 'FLEXIBLE_DATES', name: 'Fechas flexibles', values: { development: true } });
     await ui.signIn(people.administrator);
-    await ui.openFeatures(application);
+    await ui.openFeatures(application, portfolio);
     await ui.click(ui.menu('Service Accounts'));
     await ui.settled();
   },
@@ -37,10 +39,11 @@ scenario({
       await expect(ui.button(`Edit ${account}`)).toBeVisible();
     });
     await shot('fh-service-accounts', { pageOnly: true, bottom: 520 });
-    const permission = ui.id('sa-permission-production-READ');
+    const permission = ui.id('sa-level-production-view');
     await say('access', async () => {
-      const row = ui.page.getByRole('group').filter({ hasText: application }).filter({ has: ui.button('Add access') }).last();
-      await ui.click(row.getByRole('button', { name: 'Add access' }).last());
+      const tile = ui.id(`sa-application-${account}-${application}`);
+      await ui.scrollTo(tile);
+      await ui.click(tile);
       await expect(permission).toBeVisible();
       await expect(ui.id('sa-permissions-service-account')).toContainText(account);
     });

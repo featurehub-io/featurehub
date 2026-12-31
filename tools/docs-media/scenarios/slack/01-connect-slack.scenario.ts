@@ -11,8 +11,8 @@ scenario({
     app: 'The button at the top takes you to Slack, where you create an app for FeatureHub in your workspace. The documentation takes you through it.',
     token: 'Slack gives you a token for the app. Copy it into this field.',
     channel: 'Then type the ID of the channel that messages go to, unless an environment has one of its own.',
+    enable: 'And enable it.',
     save: 'Save it. FeatureHub encrypts the token, so nobody can read it here.',
-    enable: 'Now that there is a token, you can enable Slack. Then save again.',
     done: 'Nothing is sent yet. For that, you choose the environments your team wants to hear about.',
   },
   prepare: async (world, ui) => {
@@ -29,16 +29,10 @@ scenario({
     await say('app', () => expect(ui.page.getByText('Connect FeatureHub to Slack').first()).toBeVisible());
     await say('token', () => ui.type(ui.field('Slack Bot User OAuth Token'), 'xoxb-the-token-slack-gives-you'));
     await say('channel', () => ui.type(ui.field('Default Slack channel ID'), 'C0150T7AF25'));
+    await say('enable', () => ui.click(ui.id('slack-system-enabled')));
     await shot('slack-system-config', { pageOnly: true });
     const saved = ui.page.getByText(/was successfully updated/);
-    const enable = ui.page.getByRole('checkbox').first();
     await say('save', async () => {
-      await ui.click(ui.button('Save'));
-      await expect(enable).toBeVisible();
-    });
-    await expect(saved).toHaveCount(0);
-    await say('enable', async () => {
-      await ui.click(enable);
       await ui.click(ui.button('Save'));
       await expect(saved.first()).toBeVisible();
     });

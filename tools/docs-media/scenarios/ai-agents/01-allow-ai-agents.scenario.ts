@@ -26,8 +26,7 @@ scenario({
     await say('why');
     await say('open', async () => {
       await ui.click(ui.menu('System Config'));
-      await ui.page.getByRole('group', { name: 'Who may connect AI agents, which ones, and what they may do' })
-        .click({ position: { x: 30, y: 32 } });
+      await ui.openSection(ui.section('Who may connect AI agents, which ones, and what they may do'));
     });
     await say('who', () => ui.click(ui.id('mcp-access-GROUPS')));
     await say('group', async () => {

@@ -23,11 +23,11 @@ scenario({
   prepare: async (world, ui) => {
     await world.portfolio(portfolio, portfolios.operations.description);
     await world.application(application, 'Conductores, rutas y horarios',
-      { portfolio, environments: ['development', 'test', 'production', 'staging'], policies: { development: 'dev', test: 'test', staging: 'test' } });
+      { portfolio, environments: ['development', 'production', 'staging'], policies: { development: 'dev', staging: 'test' } });
     await ui.signIn(people.administrator);
     await ui.openPortfolio(portfolio);
     await ui.click(ui.menu('Environments'));
-    await ui.choose(ui.id('application-selector'), application);
+    await ui.openApplication(application);
     await ui.settled();
   },
   play: async ({ ui, say, shot }) => {

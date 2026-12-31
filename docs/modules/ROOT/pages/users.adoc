@@ -38,6 +38,10 @@ If you would like to cancel user access to your FeatureHub app, pick the user on
 
 === Password reset (only for non-SSO, SAML or social logins)
 
+*Forgot password?* on the sign-in page tells people to ask an administrator:
+
+image::fh-forgot-password-light.png[What somebody who forgot their password sees, 600]
+
 If a user forgets their password, a "Super Admin" can reset it to a temporary password. A "Portfolio Admin" can also do this, but only for users who belong to no groups outside the portfolios they administer (see <<portfolio-admin-people>>). Share the temporary password with the user. They will be able to reset it to a permanent password next time they attempt to login.
 
 image::fh-reset-password-light.png[Resetting a password to a temporary one, 600]

@@ -35,7 +35,7 @@ scenario({
     await ui.settled();
   },
   play: async ({ ui, say, shot }) => {
-    const tile = (application: string) => ui.page.getByRole('group', { name: new RegExp(`^Environments ${application} `) });
+    const tile = (application: string) => ui.page.getByRole('group', { name: new RegExp(`^${application} `) });
     await say('why');
     await say('tiles');
     await say('create', async () => {

@@ -31,6 +31,8 @@ complex, and each scenario shows one thing somebody wants to do.
   delete the old picture. Crop to what the text is about: `around` some controls, or `pageOnly`.
 - The browser calls the server `http://featurehub.example.com`, so links on a page look like a company's. A picture of an API key
   or a link with a token in it is new in every run: if nothing else in it changed, `git checkout` it.
+- `fh_portfolios` and `fh-add-user` show everything that is in FeatureHub, so take them from a run of all the scenarios.
+- Click with `ui.click`, never `locator.click()`: it also hides the outline that is for people using the keyboard.
 - Find controls as `adks/admin-ui-e2e/README.adoc` says: by test id, else by role and name, never by position. If a control
   can't be found that way, give it an `FHTestId` in the Admin UI.
 - If a page gets shorter while it is scrolled, as when a panel closes, Flutter can leave its accessibility tree where it
