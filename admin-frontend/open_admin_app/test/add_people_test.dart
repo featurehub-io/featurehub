@@ -63,6 +63,9 @@ class _People extends ListUsersBloc {
 
   /// what the server finds when it is searched, or an error
   SearchPersonResult found = SearchPersonResult(max: 0, people: [], summarisedPeople: [], outstandingRegistrations: []);
+
+  /// how many others it finds before that, who have the address as part of theirs
+  int othersFirst = 0;
   Object? searchFails;
 
   /// the groups the server has anyone in, or an error: g0 is the super admins', and p1-admins a portfolio's administrators'
@@ -90,7 +93,18 @@ class _People extends ListUsersBloc {
       {SearchPersonSortBy? sortBy, bool? includeDeactivated, PersonStatus? status}) async {
     searched.add(filter);
     if (searchFails case final why?) throw why;
-    return found;
+    final others = [
+      for (var i = startAt!; i < othersFirst && i < startAt + pageSize!; i++)
+        SearchPerson(id: 'other$i', name: 'No name', email: 'n$i.$filter', version: 1, personType: PersonType.person, groupCount: 0, status: PersonStatus.active)
+    ];
+    if (others.length == pageSize) {
+      return SearchPersonResult(max: othersFirst, people: [], summarisedPeople: others, outstandingRegistrations: []);
+    }
+    return SearchPersonResult(
+        max: othersFirst + found.summarisedPeople.length,
+        people: [],
+        summarisedPeople: [...others, ...found.summarisedPeople],
+        outstandingRegistrations: found.outstandingRegistrations);
   }
 
   @override
@@ -150,6 +164,34 @@ void main() {
         expect(emails.text.text, isEmpty);
       });
     }
+
+    test('are not cut short while they are typed after a name', () {
+      for (final letter in 'Lingling ling@omu.example'.split('')) {
+        type(emails.text.text + letter);
+        expect(emails.addresses, isEmpty, reason: 'after "${emails.text.text}"');
+        expect(emails.wrong, isFalse, reason: 'after "${emails.text.text}"');
+      }
+      expect(emails.finish(), isFalse, reason: 'the name is not an address');
+      expect(emails.addresses, ['ling@omu.example']);
+      expect(emails.text.text, 'Lingling');
+    });
+
+    test('are not cut short while one is put right before another', () {
+      type('ling orm,');
+      for (final typed in ['ling@ orm', 'ling@o orm', 'ling@om orm', 'ling@omu.ex orm', 'ling@omu.exa orm']) {
+        type(typed);
+        expect(emails.addresses, isEmpty, reason: 'after "$typed"');
+        expect(emails.text.text, typed);
+      }
+      type('ling@omu.example, orm');
+      expect(emails.addresses, ['ling@omu.example']);
+    });
+
+    test('are all taken from a pasted list, with nothing after the last', () {
+      type('Lingling ');
+      type('Lingling ling@omu.example\norm@omu.example');
+      expect(emails.addresses, ['ling@omu.example', 'orm@omu.example']);
+    });
 
     test('that are words still being typed are only wrong once they are finished', () {
       type('Lingling ');
@@ -407,6 +449,15 @@ void main() {
         expect(find.text('https://omu.example/register?token=sirilak'), findsOneWidget);
       });
     }
+
+    testWidgets('is found among many whose addresses have theirs in them', (tester) async {
+      people.found = person();
+      people.othersFirst = 200;
+      await addTwice(tester);
+      expect(people.searched, [orm, orm, orm]);
+      expect(find.text('https://omu.example/register?token=sirilak'), findsOneWidget);
+      expect(find.text('They are already a user.'), findsNothing);
+    });
 
     testWidgets('is still looked for if a try in between was refused for another reason', (tester) async {
       people.found = person();

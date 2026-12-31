@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/theme/fh_sizes.dart';
@@ -10,6 +12,9 @@ class EmailAddressesController extends ChangeNotifier {
   final text = TextEditingController();
   final _addresses = <String>{};
   bool _wrong = false;
+
+  /// what was in the field before it last changed
+  String _before = '';
 
   List<String> get addresses => List.unmodifiable(_addresses);
 
@@ -27,11 +32,31 @@ class EmailAddressesController extends ChangeNotifier {
 
   void typed(String typed) {
     _wrong = false;
-    if (typed.contains(_between) && !_typingName(typed)) {
+    final ended = _ends.hasMatch(_entered(_before, typed));
+    _before = typed;
+    // a letter never finishes an address, as "ling@omu.co" may be the start of "ling@omu.com"
+    if (ended && typed.contains(_between) && !_typingName(typed)) {
       finish();
     } else {
       notifyListeners();
     }
+  }
+
+  /// what finishes an address
+  static final _ends = RegExp(r'[\s,;>]');
+
+  /// what was typed or pasted to make [before] into [now], wherever in it that was
+  static String _entered(String before, String now) {
+    final shortest = min(before.length, now.length);
+    var start = 0;
+    while (start < shortest && before[start] == now[start]) {
+      start++;
+    }
+    var end = 0;
+    while (end < shortest - start && before[before.length - 1 - end] == now[now.length - 1 - end]) {
+      end++;
+    }
+    return now.substring(start, now.length - end);
   }
 
   /// "Amara Okafor <amara@exam" isn't finished until the bracket is closed, and "Amara " may be the start of that
@@ -55,6 +80,7 @@ class EmailAddressesController extends ChangeNotifier {
     _wrong = left.isNotEmpty;
     text.value = TextEditingValue(
         text: left.join(' '), selection: TextSelection.collapsed(offset: left.join(' ').length));
+    _before = text.text;
     notifyListeners();
     return !_wrong;
   }
@@ -67,6 +93,7 @@ class EmailAddressesController extends ChangeNotifier {
   void clear() {
     _addresses.clear();
     text.clear();
+    _before = '';
     _wrong = false;
     notifyListeners();
   }
