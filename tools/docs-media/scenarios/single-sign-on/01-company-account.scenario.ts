@@ -30,7 +30,7 @@ scenario({
     const keycloak = ui.button('Sign in with Keycloak');
     await say('why');
     await say('button');
-    await shot('sso-sign-in', { around: [keycloak, ui.button('Sign in')], margin: 150, bottom: 530 });
+    await shot('sso-sign-in', { around: [keycloak, ui.button('Sign in')], margin: 150, bottom: 550 });
     await say('company', async () => {
       await ui.click(keycloak);
       await ui.signInAtCompany(people.developer);

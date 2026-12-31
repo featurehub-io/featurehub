@@ -48,7 +48,7 @@ scenario({
       await ui.click(ui.button('Add').last());
       await expect(ui.page.getByRole('row', { name: new RegExp(`^${strategy} `) })).toBeVisible();
     });
-    await shot('portfolio-strategy-landing', { pageOnly: true, bottom: 420 });
+    await shot('portfolio-strategy-landing', { pageOnly: true, bottom: 480 });
     await say('website', async () => {
       await ui.click(ui.menu('Features'));
       await ui.settled();

@@ -42,10 +42,7 @@ scenario({
     await say('add', async () => {
       await ui.click(ui.button('Create'));
       await expect(ui.button(`Edit ${group}`)).toBeVisible();
-      await ui.click(ui.button('Add members'));
-      await ui.search(ui.dialog().getByRole('textbox'), people.teamLead.name);
-      await ui.click(ui.button('Add to group'));
-      await expect(ui.page.getByRole('row', { name: new RegExp(people.teamLead.email) })).toBeVisible();
+      await ui.addMember(people.teamLead);
     });
     await say('limits', async () => {
       await ui.signOut();
@@ -53,7 +50,7 @@ scenario({
     });
     await say('groups', async () => {
       await ui.click(ui.menu('Groups'));
-      await ui.choose(ui.button(/^(Entwicklung|Teamleitung|Buchungsplattform Administrators)$/).first(), 'Entwicklung');
+      await ui.click(ui.id('group-select-Entwicklung'));
       await ui.settled();
     });
     await say('done');

@@ -13,7 +13,7 @@ scenario({
     why: 'Usually, everybody with a company account can sign in to FeatureHub. Here, a setting allows only people who have been added.',
     refused: 'Chloé has a company account, but nobody has added her yet. This is what happens when she tries to sign in with it.',
     page: 'So she isn\'t let in, and is asked to contact an administrator.',
-    administrator: 'So she asks Amelia, who is an administrator. Amelia signs in, opens the users page, and creates a new user.',
+    administrator: 'So she asks Amelia, who is an administrator. Amelia signs in, opens the users page, and adds her.',
     details: 'She enters the email address of Chloé\'s company account, and puts her in a group, which decides what she may see and do.',
     link: 'The registration link is only for people who want a password. Chloé doesn\'t need it.',
     done: 'Now, Chloé can sign in with her company account.',
@@ -44,16 +44,17 @@ scenario({
     await say('administrator', async () => {
       await ui.signIn(people.administrator);
       await ui.click(ui.menu('Users'));
-      await ui.click(ui.button('Create new user'));
+      await ui.click(ui.id('people-create'));
     });
     await say('details', async () => {
-      await ui.type(ui.field('Email address'), email);
-      await ui.pick(ui.button('Select portfolio'), firstPortfolio);
-      await ui.pick(ui.button('Select group'), group);
+      await ui.type(ui.field('Email addresses'), email);
+      await ui.page.keyboard.press('Enter');
+      await ui.pickGroup(firstPortfolio, group);
     });
     await say('link', async () => {
-      await ui.click(ui.button('Create'));
-      await expect(ui.page.getByRole('group', { name: /^User created!/ })).toBeVisible();
+      await ui.scrollTo(ui.id('add-people-submit'));
+      await ui.click(ui.id('add-people-submit'));
+      await expect(ui.id(`add-people-copy-${email}`)).toBeVisible();
     });
     await say('done', async () => {
       await ui.signOut();

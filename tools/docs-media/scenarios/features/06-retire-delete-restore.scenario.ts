@@ -37,14 +37,14 @@ scenario({
     await say('meaning', () => expect(ui.value(key, 'development')).toHaveAccessibleName(/Retired/));
     await say('remove', () => ui.featureMenu(name, 'Delete'));
     await say('confirm', async () => {
-      await ui.click(ui.dialog('delete the feature').getByRole('button', { name: 'Delete', exact: true }));
+      await ui.click(ui.dialog('Delete feature').getByRole('button', { name: 'Delete', exact: true }));
       await expect(ui.feature(name)).toHaveCount(0);
       await ui.settled();
     });
     await say('archived', async () => {
       await ui.click(ui.button(/^Filters( \d+)?$/));
       await ui.click(ui.page.getByRole('checkbox', { name: 'Show archived' }));
-      await ui.page.keyboard.press('Escape');
+      await ui.closePanel();
       await expect(ui.feature(name)).toBeVisible();
     });
     await shot('fh_restore_feature', { pageOnly: true, bottom: 500 });

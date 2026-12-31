@@ -10,12 +10,12 @@ const group = 'Travel agents';
 scenario({
   id: 'single-sign-on/03-company-accounts-only',
   title: 'Let your company\'s accounts decide who has access',
-  signOn: {},
+  signOn: { 'auth.disable-login': 'true' },
   narration: {
     why: 'FeatureHub can do without passwords of its own. One setting turns them off, so that everybody has to use their company account.',
     straight: 'FeatureHub then has no sign-in page. Opening it takes you straight to the company\'s, which is where we are now.',
     back: 'Once you have signed in there, FeatureHub opens.',
-    add: 'You can add people before they sign in for the first time, so that they are in the right groups from the start. Enter their email address, and choose a portfolio, and a group in it.',
+    add: 'You can add people before they sign in for the first time, so that they are in the right groups from the start. Enter their email address, and choose their groups.',
     ready: 'There is no registration link to send them. They can sign in straight away.',
     scim: 'But you don\'t have to add everybody by hand. The identity provider, which has the company\'s accounts, can do it for you, using SCIM. '
       + 'The settings are on the user provisioning page.',
@@ -28,8 +28,10 @@ scenario({
     member: 'Somchai is one of them, and signs in for the first time.',
     done: 'Nobody had to add him here, and the features of his team are ready for him. When he leaves the company, his access ends, too.',
   },
-  prepare: async (world, ui, signOn) => {
-    // it is set up with a password, as the administrator can't be somebody with only a company account
+  prepare: async (world, ui) => {
+    // the first person to sign in is the administrator
+    await ui.setUpAtCompany(people.administrator);
+    await world.useSessionOf(ui.page);
     const portfolio = await world.portfolio(firstPortfolio);
     const lounges = await world.application(application, 'Zugang zu den Lounges');
     await world.feature(lounges, { key: 'GUEST_ACCESS', name: 'Begleitpersonen', values: { development: true } });
@@ -37,7 +39,8 @@ scenario({
     await world.groupPermissions(portfolio, await world.group(portfolio, group), lounges, [],
       { development: ['READ'], test: ['READ'], production: ['READ'] });
     await world.settings({ 'site.url': 'https://featurehub.example.com', 'scim.enabled': false });
-    await signOn.restart({ 'auth.disable-login': 'true' });
+    // as if in a new browser
+    await ui.page.context().clearCookies();
     await ui.page.goto('/?accessibility=on');
     await ui.field('Username or email').waitFor({ timeout: 45_000 });
   },
@@ -47,14 +50,15 @@ scenario({
     await say('back', () => ui.finishSignInAtCompany());
     await say('add', async () => {
       await ui.click(ui.menu('Users'));
-      await ui.click(ui.button('Create new user'));
-      await ui.type(ui.field('Email address'), people.teamLead.email);
-      await ui.pick(ui.button('Select portfolio'), firstPortfolio);
-      await ui.pick(ui.button('Select group'), `${firstPortfolio} Administrators`);
+      await ui.click(ui.id('people-create'));
+      await ui.type(ui.field('Email addresses'), people.teamLead.email);
+      await ui.page.keyboard.press('Enter');
+      await ui.pickGroup(firstPortfolio, `${firstPortfolio} Administrators`);
     });
     await say('ready', async () => {
-      await ui.click(ui.button('Create'));
-      await expect(ui.page.getByRole('group', { name: /^User created!/ })).toBeVisible();
+      await ui.scrollTo(ui.id('add-people-submit'));
+      await ui.click(ui.id('add-people-submit'));
+      await expect(ui.id('add-people-finish')).toBeVisible();
     });
     await shot('sso-user-created', { pageOnly: true, bottom: 360 });
 

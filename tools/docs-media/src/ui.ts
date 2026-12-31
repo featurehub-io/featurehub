@@ -1,6 +1,6 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { address, mode } from './settings';
-import { firstPortfolio } from './world';
+import { company, firstPortfolio } from './world';
 
 /**
  * Uses the Admin UI as a person would. It is Flutter, drawn onto a canvas: it is opened with ?accessibility=on so its
@@ -40,9 +40,33 @@ export class Ui {
     return [this.page.getByText(title, { exact: true }).last(), this.field('Split strategy name'), last];
   }
 
-  async click(what: Locator) {
-    await what.click();
+  async click(what: Locator, position?: { x: number; y: number }) {
+    await this.press(what, position);
     await this.beat();
+  }
+
+  private async press(what: Locator, position?: { x: number; y: number }) {
+    await this.usingMouse(what);
+    await what.click({ position });
+  }
+
+  /**
+   * Hides the outline that is for people using the keyboard. With accessibility on, Flutter is only told that a control
+   * was activated, not that a mouse was used, so it would go on showing it. It is told of a mouse button that goes down
+   * on [where], and is then let go of without a click.
+   */
+  private async usingMouse(where: Locator) {
+    if (!this.isAdminUi()) return;
+    await where.evaluate((control) => {
+      const { x, y, width, height } = control.getBoundingClientRect();
+      const view = document.querySelector('flutter-view');
+      for (const type of ['pointerdown', 'pointercancel']) {
+        view?.dispatchEvent(new PointerEvent(type, {
+          pointerId: 1, pointerType: 'mouse', button: 0, buttons: type === 'pointerdown' ? 1 : 0,
+          clientX: x + width / 2, clientY: y + height / 2, bubbles: true, cancelable: true, composed: true,
+        }));
+      }
+    });
   }
 
   /**
@@ -50,7 +74,7 @@ export class Ui {
    * where to click it, for a field whose middle is covered by something else.
    */
   async type(field: Locator, text: string, at?: { x: number; y: number }) {
-    await field.click({ position: at });
+    await this.press(field, at);
     await this.page.waitForTimeout(150);
     await this.page.keyboard.press('ControlOrMeta+A');
     await this.page.keyboard.type(text, { delay: mode === 'video' ? 25 : 0 });
@@ -59,7 +83,7 @@ export class Ui {
 
   /** Clicks [opener] and picks [option] from the menu it opens, scrolling a long one: only rows that are drawn are there. */
   async pick(opener: Locator, option: string | RegExp) {
-    await opener.first().click();
+    await this.press(opener.first());
     const item = this.page.getByRole('menuitem', { name: option, exact: typeof option === 'string' }).or(this.button(option)).last();
     const menu = this.page.getByRole('menu').or(this.page.getByRole('menuitem').first()).first();
     await menu.waitFor();
@@ -75,14 +99,14 @@ export class Ui {
         await this.page.waitForTimeout(80);
       }
     }
-    await item.click();
+    await this.press(item);
     await this.beat();
   }
 
   /** Types [option] into a field that searches, and picks it from what it finds. */
   async search(field: Locator, option: string) {
     // it can have picks in it already, so nothing in it is replaced
-    await field.click();
+    await this.press(field);
     await this.page.waitForTimeout(150);
     await this.page.keyboard.type(option, { delay: mode === 'video' ? 25 : 0 });
     await this.click(this.page.getByRole('menuitem', { name: option }).or(this.button(new RegExp(escaped(option)))).last());
@@ -94,6 +118,14 @@ export class Ui {
       await this.page.keyboard.press('Escape');
       await expect(this.page.getByRole('menuitem')).toHaveCount(0, { timeout: 1000 });
     }).toPass({ timeout: 10_000 });
+    await this.usingMouse(this.page.locator('flutter-view'));
+  }
+
+  /** Closes a panel with choices in it, which closes on Escape. */
+  async closePanel() {
+    await this.page.keyboard.press('Escape');
+    await expect(this.page.getByRole('checkbox')).toHaveCount(0);
+    await this.usingMouse(this.page.locator('flutter-view'));
   }
 
   /** Has [option] chosen in a dropdown, opening it only if something else is. */
@@ -185,11 +217,27 @@ export class Ui {
 
   async signIn(person: { email: string; password: string }) {
     await this.page.goto('/?accessibility=on');
+    await this.signInHere(person);
+  }
+
+  /** Signs in on the sign-in page, which is open already. */
+  async signInHere(person: { email: string; password: string }) {
     await this.field('Email address').waitFor({ timeout: 45_000 });
     await this.type(this.field('Email address'), person.email);
     await this.type(this.field('Password'), person.password);
     await this.click(this.button('Sign in'));
     await expect(this.id('profile-menu')).toBeVisible();
+  }
+
+  /** Sets up a FeatureHub that has no passwords of its own: whoever signs in with their company account first is its administrator. */
+  async setUpAtCompany(person: { email: string; password: string }) {
+    await this.page.goto('/?accessibility=on');
+    await this.field('Organization Name').waitFor({ timeout: 45_000 });
+    await this.type(this.field('Organization Name'), company);
+    await this.type(this.field('Portfolio'), firstPortfolio);
+    await this.click(this.button('Submit'));
+    await this.signInAtCompany(person);
+    await this.finishSignInAtCompany();
   }
 
   /** Signs in on the company's own sign-in page, which is Keycloak's. */
@@ -228,13 +276,23 @@ export class Ui {
 
   /** Makes [portfolio] the current one, with the button in the bar at the top. */
   async openPortfolio(portfolio: string) {
-    const button = this.id('portfolio-selector');
-    const current = new RegExp(`(^|\\s)${escaped(portfolio)}$`);
+    await this.switchTo('portfolio-selector', 'portfolio-switcher-search', portfolio);
+  }
+
+  /** Makes [application], in the current portfolio, the current one, with the button in the bar at the top. */
+  async openApplication(application: string) {
+    await this.switchTo('current-application-selector', 'application-switcher-search', application);
+  }
+
+  /** Picks [name] from the list that a button in the bar at the top opens, unless it is the current one already. */
+  private async switchTo(buttonId: string, searchId: string, name: string) {
+    const button = this.id(buttonId);
+    const current = new RegExp(`(^|\\s)${escaped(name)}$`);
     await button.waitFor();
     if (!current.test((await button.getAttribute('aria-label') ?? await button.textContent() ?? '').trim())) {
       await this.click(button);
-      await this.type(this.id('portfolio-switcher-search'), portfolio);
-      await this.click(this.button(portfolio));
+      await this.type(this.id(searchId), name);
+      await this.click(this.button(name));
     }
     await expect(button).toHaveAccessibleName(current);
   }
@@ -242,8 +300,25 @@ export class Ui {
   async openFeatures(application: string, portfolio = firstPortfolio) {
     await this.openPortfolio(portfolio);
     await this.click(this.menu('Features'));
-    await this.choose(this.id('application-selector'), application);
+    await this.openApplication(application);
     await this.settled();
+  }
+
+  /** On the page that adds people, picks [group], first looking for it if there are many. */
+  async pickGroup(portfolio: string, group: string) {
+    const find = this.id('group-picker-find');
+    const chip = this.id(`group-picker-${portfolio}-${group}`);
+    await expect(find.or(chip).first()).toBeVisible();
+    if (await find.isVisible()) await this.type(find, group);
+    await this.scrollTo(chip);
+    await this.click(chip);
+  }
+
+  /** On the page of a group, adds somebody to it, by typing their name. */
+  async addMember({ name, email }: { name: string; email: string }) {
+    await this.type(this.field('Find or add someone by name or email'), name);
+    await this.click(this.id(`group-member-add-${email}`));
+    await expect(this.id(`group-member-remove-${email}`)).toBeVisible();
   }
 
   /** A section of the system configuration, by the line under its title. */
@@ -253,8 +328,7 @@ export class Ui {
 
   /** Opens a section that is closed, or closes one that is open. The text in it can be selected, so it is clicked beside that. */
   async openSection(section: Locator) {
-    await section.click({ position: { x: 30, y: 32 } });
-    await this.beat();
+    await this.click(section, { x: 30, y: 32 });
   }
 
   /** Opens an application's integrations, showing what one of its environments sends to [type]. */
@@ -308,9 +382,9 @@ export class Ui {
     return this.page.getByRole('group').filter({ has: remove }).last();
   }
 
-  /** The percentage of a strategy, in its editor. The field takes up the whole row, under the button that removes it. */
+  /** The percentage of a strategy, in its editor. */
   async typePercentage(percentage: string) {
-    await this.type(this.field('Percentage value'), percentage, { x: 60, y: 30 });
+    await this.type(this.field('Percentage value'), percentage);
   }
 
   /** In the features table, shows the strategies of the first [values] values that have any. */

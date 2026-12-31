@@ -1,4 +1,4 @@
-import { APIRequestContext, expect, request } from '@playwright/test';
+import { APIRequestContext, expect, Page, request } from '@playwright/test';
 
 /**
  * The made-up company every scenario takes place in. All of this is shown to the public: keep names businesslike, keep
@@ -108,6 +108,13 @@ export class World {
   /** The same FeatureHub, as somebody else: dispose of it when done. */
   as(person: Person): World {
     return new World(this.baseURL, person);
+  }
+
+  /** Calls the API as whoever is signed in on [page], for a FeatureHub where nobody has a password. */
+  async useSessionOf(page: Page) {
+    const token = (await page.context().cookies()).find((c) => c.name === 'bearer-token')?.value;
+    expect(token, 'somebody is signed in').toBeTruthy();
+    this.connection = request.newContext({ baseURL: this.baseURL, extraHTTPHeaders: { Authorization: `Bearer ${token}` } });
   }
 
   /** Whether somebody has set this FeatureHub up. */

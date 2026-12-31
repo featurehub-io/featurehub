@@ -21,9 +21,8 @@
   },
   "todoImages": [],
   "routesNotShown": {
-    "why": "Pages nobody goes to on purpose. Nothing links to /forgot-password, which has nothing on it yet.",
+    "why": "Pages nobody goes to on purpose.",
     "names": [
-      "/forgot-password",
       "/maintenance",
       "/loading",
       "/404",
@@ -55,6 +54,7 @@
     "/users": "people",
     "/create-user": "people",
     "/register-url": "people",
+    "/forgot-password": "people",
     "/groups": "people",
     "/manage-user": "people",
     "/api-keys": "service-accounts",

@@ -10,10 +10,10 @@ scenario({
   title: 'Replace an API key that got out',
   narration: {
     why: 'One of our keys was published by mistake, in a public repository. We replace it.',
-    reset: 'On the service accounts page, choose the kind of key to reset. This one was a server evaluated key.',
-    warning: 'Read this first. It replaces the keys of this service account in every environment, and every application.',
-    confirm: 'Whatever still uses an old key stops getting features. So have your new release ready, then reset them.',
-    keys: 'The new keys are on the API keys page. Give them to your application.',
+    reset: 'On the service accounts page, choose to reset the keys of this service account.',
+    warning: 'Read this first. It lists every application and environment whose keys are replaced.',
+    confirm: 'Whatever still uses an old key stops getting features. So have your new release ready, then reset them. This one was a server evaluated key.',
+    keys: 'The message takes you to the new keys, on the API keys page. Give them to your application.',
     done: 'This is why each application should have a service account of its own.',
   },
   prepare: async (world, ui) => {
@@ -28,16 +28,16 @@ scenario({
   },
   play: async ({ ui, say, shot }) => {
     await say('why');
-    await say('reset', () => ui.click(ui.button('Reset server eval API keys')));
+    await say('reset', () => ui.click(ui.id(`sa-reset-${account}`)));
     await say('warning');
-    await shot('reset-api-key', { bottom: 620 });
+    await shot('reset-api-key', { pageOnly: true, bottom: 560 });
     await say('confirm', async () => {
-      await ui.click(ui.button('Reset'));
-      await expect(ui.button('Reset')).toHaveCount(0);
+      await ui.click(ui.id('sa-confirm-reset-server'));
+      await expect(ui.id('sa-see-keys')).toBeVisible();
     });
     await say('keys', async () => {
-      await ui.click(ui.menu('API Keys'));
-      await expect(ui.page.getByRole('group', { name: new RegExp(`^${account} `) })).toBeVisible();
+      await ui.click(ui.id('sa-see-keys'));
+      await expect(ui.page.getByRole('group', { name: new RegExp(`^${account}\\s+READ`) })).toBeVisible();
     });
     await say('done');
   },

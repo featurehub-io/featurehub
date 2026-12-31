@@ -11,8 +11,8 @@ scenario({
   title: 'Invite a colleague',
   narration: {
     why: 'Chloé is joining the team, and needs to see our features. We will invite her.',
-    create: 'As an administrator of the organization, open the users page, and create a new user.',
-    email: 'All we need is her email address.',
+    create: 'As an administrator of the organization, open the users page, and add people.',
+    email: 'All we need is her email address. You can also paste a whole list of them.',
     group: 'We also put her in a group, which decides what she may see and do. You can do that later, too.',
     link: 'FeatureHub gives you a registration link. It doesn\'t send emails, so copy the link, and send it to her yourself.',
     register: 'This is what Chloé sees when she opens the link in her browser. Her email address is already filled in.',
@@ -32,22 +32,23 @@ scenario({
     await say('why');
     await say('create', async () => {
       await ui.click(ui.menu('Users'));
-      await ui.click(ui.button('Create new user'));
+      await ui.click(ui.id('people-create'));
     });
-    await say('email', () => ui.type(ui.field('Email address'), email));
-    await say('group', async () => {
-      await ui.pick(ui.button('Select portfolio'), portfolio);
-      await ui.pick(ui.button('Select group'), group);
+    await say('email', async () => {
+      await ui.type(ui.field('Email addresses'), email);
+      await ui.page.keyboard.press('Enter');
     });
-    await shot('fh-add-user', { pageOnly: true, bottom: 530 });
+    await say('group', () => ui.pickGroup(portfolio, group));
+    await shot('fh-add-user', { pageOnly: true });
     let link = '';
     await say('link', async () => {
-      await ui.click(ui.button('Create'));
-      const created = ui.page.getByRole('group', { name: /^User created!/ });
-      link = (await created.getAttribute('aria-label') ?? await created.innerText()).match(/http\S+register-url\S+/)![0];
-      await ui.click(ui.button('Copy URL to Clipboard'));
+      await ui.scrollTo(ui.id('add-people-submit'));
+      await ui.click(ui.id('add-people-submit'));
+      await ui.click(ui.id(`add-people-copy-${email}`));
+      link = await ui.page.evaluate(() => navigator.clipboard.readText());
+      expect(link).toContain('register-url');
     });
-    await shot('fh-add-user-link', { pageOnly: true, bottom: 420 });
+    await shot('fh-add-user-link', { pageOnly: true, bottom: 360 });
     await say('register', async () => {
       await ui.signOut();
       await ui.page.goto(`${link}&accessibility=on`);
