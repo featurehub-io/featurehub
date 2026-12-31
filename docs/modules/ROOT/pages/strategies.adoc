@@ -450,6 +450,8 @@ You can also use percentage rules to perform *_A-B testing_* or *_run experiment
 
 Percentage rules can be mixed with other rules, for example a strategy can have a country rule and a percentage rule, e.g. turn on the feature flag to 25% of the audience in New Zealand.
 
+To raise a percentage at times you choose, see xref:scheduled-rollouts.adoc[Scheduled Rollouts].
+
 For Percentage rule to work you need to set a `Context` with `sessionId` or `userKey` when implementing feature flags through our SDKs. `userKey` can be anything that identifies your user, e.g `userId`, `email` etc..
 
 

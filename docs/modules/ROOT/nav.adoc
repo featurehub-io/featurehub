@@ -6,6 +6,7 @@
 ** xref:features.adoc[Features]
 ** xref:feature-filters.adoc[Feature Filters/Labels]
 ** xref:strategies.adoc[Rollout Strategy and User Targeting]
+** xref:scheduled-rollouts.adoc[Scheduled Rollouts]
 ** xref:feature-groups.adoc[Feature Groups]
 ** xref:application-strategies.adoc[Application Strategies]
 ** xref:portfolio-strategies.adoc[Portfolio Strategies]
