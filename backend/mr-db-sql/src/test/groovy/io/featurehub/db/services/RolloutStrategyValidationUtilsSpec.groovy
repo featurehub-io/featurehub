@@ -375,7 +375,14 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   // or a class that matches more: they have no && either
                   '([\\w&&-]+a)+$',
                   // and \\c is only a control character before a letter
-                  '[\\c](a+)+]']
+                  '[\\c](a+)+]',
+                  // small counts of a group that can match the same text in two ways, that multiply or follow one
+                  // another to a large one
+                  '^(?:(?:ab|ab){10}){3}$', '^(?:(?:ab|ab){10}){10}$', '^(?:ab|ab){10}(?:ab|ab){10}(?:ab|ab){10}$',
+                  '^(?:(?:ab|ab){6}){2}$', '^(?:x|(?:(?:ab|ab){4}y?){3})$', '^(?=(?:(?:ab|ab){10}){3}$)',
+                  '^(?>(?:(?:ab|ab){10}){3}$)', '^(?:(?:ab|ab){10}){3}+$',
+                  // or are written out, also where no quantifier follows the last one
+                  '^' + '(?:ab|ab)' * 30 + '$', '(?:ab|ab){10}((?:ab|ab){10})', '(?:ab|ab){10}((?:ab|ab){10})?x']
   }
 
   def "an ordinary regular expression is accepted: #pattern"() {
@@ -401,7 +408,10 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   // counts that can vary are fine when what must follow ends them
                   '^([a-z]{2,3}-)+$', '^(\\d{1,3}\\.){3}\\d{1,3}$', '(ab?)+$', '(?:GET|POST)(?:,(?:GET|POST))*',
                   // counts inside counts that multiply to no more than the limit, and a back reference to a group
-                  '((?:ab){10}){10}', '^(ling)-\\1$']
+                  '((?:ab){10}){10}', '^(ling)-\\1$',
+                  // a few repetitions of words that start alike, also one after another or in different alternatives
+                  '^(?:GET|POST|PUT){10}$', '^(?:(?:ling|lingling){2}){5}$', '^(?:orm|ormkorn){3} (?:uni|unicorn){3}$',
+                  '^(?:(?:tofu|tom){10}|(?:juad|just){10})$', '^(?:(?:cat|dog){10}){3}$']
   }
 
   def "dates and date-times are checked too, as they match regular expressions as strings"() {
