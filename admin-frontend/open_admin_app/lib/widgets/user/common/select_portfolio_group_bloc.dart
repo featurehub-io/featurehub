@@ -21,7 +21,11 @@ class SelectPortfolioGroupBloc implements Bloc {
   Stream<Set<PortfolioGroup>?> get addedGroupsStream =>
       _addedGroupsSource.stream;
 
-  SelectPortfolioGroupBloc(this.mrClient) {
+  /// Whether the groups are for an account that is about to be made: the server puts those only in groups of portfolios
+  /// this person administers, and leaves out the others without saying so.
+  final bool forNewAccount;
+
+  SelectPortfolioGroupBloc(this.mrClient, {this.forNewAccount = false}) {
     loadInitialData();
   }
 
@@ -36,6 +40,7 @@ class SelectPortfolioGroupBloc implements Bloc {
     try {
       var data = await mrClient.portfolioServiceApi
           .findPortfolios(includeGroups: true, order: SortOrder.ASC);
+      if (forNewAccount) data = data.where((p) => mrClient.isPortfolioOrSuperAdmin(p.id)).toList();
       _currentPortfoliosStream.add(data);
       portfoliosList = data;
     } catch (e, s) {

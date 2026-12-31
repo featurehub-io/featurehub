@@ -11,6 +11,7 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/create_user_route.dart';
 import 'package:open_admin_app/theme/theme_data.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
+import 'package:open_admin_app/widgets/user/common/select_portfolio_group_bloc.dart';
 import 'package:open_admin_app/widgets/user/create/email_addresses_field.dart';
 import 'package:open_admin_app/widgets/user/list/list_users_bloc.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -39,6 +40,36 @@ class _PersonState implements PersonState {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// all that the server lets someone see
+class _Portfolios implements PortfolioServiceApi {
+  @override
+  Future<List<Portfolio>> findPortfolios(
+          {options,
+          bool? includeGroups,
+          bool? includeApplications,
+          SortOrder? order,
+          String? filter,
+          String? parentPortfolioId,
+          bool? includeCounts}) async =>
+      [
+        Portfolio(id: 'p1', name: 'Kwong Pastry', version: 1, groups: [_group('g1', 'Bakers', 'p1')]),
+        Portfolio(id: 'p2', name: 'Omu', version: 1, groups: [_group('g2', 'Tasters', 'p2')]),
+        Portfolio(id: 'p3', name: 'Isaan', version: 1, groups: [_group('g3', 'Growers', 'p3')]),
+      ];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// administers p1, manages the members of p2's groups, and is only a member in p3
+PersonState _adminOfOne() => PersonState()
+  ..updatePerson(
+      Person(id: PersonId(id: 'ling'), name: 'Lingling Kwong', email: 'ling@omu.example', groups: [
+        _group('a1', 'Pastry administrators', 'p1')..admin = true,
+        _group('m2', 'Omu managers', 'p2')..portfolioRoles = {PortfolioGroupRoleType.GROUP_MEMBER_MANAGER},
+        _group('g3', 'Growers', 'p3'),
+      ]),
+      'omu');
+
 class _Client implements ManagementRepositoryClientBloc {
   @override
   final StreamValley streamValley = _Valley();
@@ -47,9 +78,16 @@ class _Client implements ManagementRepositoryClientBloc {
   @override
   final _Capabilities identityProviders = _Capabilities();
   @override
-  final PersonState personState = _PersonState();
+  PersonState personState = _PersonState();
   @override
-  bool get userIsSuperAdmin => true;
+  PortfolioServiceApi portfolioServiceApi = _Portfolios();
+  @override
+  bool userIsSuperAdmin = true;
+  // as the real one has them
+  @override
+  bool isPortfolioOrSuperAdmin(String? pid) => userIsSuperAdmin || personState.userIsPortfolioAdmin(pid);
+  @override
+  bool canManageGroupMembers(String? pid) => isPortfolioOrSuperAdmin(pid) || personState.isPersonGroupManagerRole(pid);
   @override
   String registrationUrl(String token) => 'https://omu.example/register?token=$token';
   @override
@@ -76,7 +114,7 @@ class _People extends ListUsersBloc {
   _People(super.search, super.mrClient);
 
   @override
-  Future<List<Portfolio>> findPortfoliosWithGroups() async => [
+  Future<List<Portfolio>> findPortfoliosForNewPeople() async => [
         Portfolio(id: 'p1', name: 'Kwong Pastry', version: 1, groups: [_group('g1', 'Bakers', 'p1'), _group('g2', 'Tasters', 'p1')]),
       ];
 
@@ -225,7 +263,7 @@ void main() {
   Finder button(String testId) =>
       find.descendant(of: id(testId), matching: find.byWidgetPredicate((w) => w is ButtonStyleButton));
 
-  Future<void> show(WidgetTester tester, {double width = 1000, Locale? locale}) async {
+  Future<void> show(WidgetTester tester, {double width = 1000, Locale? locale, ListUsersBloc? bloc}) async {
     tester.view.physicalSize = Size(width, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -236,7 +274,7 @@ void main() {
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
           body: SingleChildScrollView(
-              child: BlocProvider<ListUsersBloc>(creator: (_, _) => people, child: const AddPeopleWidget()))),
+              child: BlocProvider<ListUsersBloc>(creator: (_, _) => bloc ?? people, child: const AddPeopleWidget()))),
     ));
     await tester.pumpAndSettle();
   }
@@ -278,6 +316,42 @@ void main() {
     expect(copied, 'https://omu.example/register?token=orm');
     expect(find.text('Copied'), findsOneWidget);
     expect(find.text('Copy link'), findsOneWidget);
+  });
+
+  group('the groups offered are those the server puts someone new in', () {
+    testWidgets('of the portfolios this person administers, not where they manage members or are one', (tester) async {
+      client
+        ..userIsSuperAdmin = false
+        ..personState = _adminOfOne();
+      await show(tester, bloc: ListUsersBloc(null, client));
+      expect(find.text('Bakers'), findsOneWidget);
+      expect(find.text('Tasters'), findsNothing);
+      expect(find.text('Growers'), findsNothing);
+    });
+
+    testWidgets('of every portfolio for a super admin', (tester) async {
+      await show(tester, bloc: ListUsersBloc(null, client));
+      for (final group in ['Bakers', 'Tasters', 'Growers']) {
+        expect(find.text(group), findsOneWidget);
+      }
+    });
+
+    test('for a new admin service account too', () async {
+      client
+        ..userIsSuperAdmin = false
+        ..personState = _adminOfOne();
+      final offered = SelectPortfolioGroupBloc(client, forNewAccount: true);
+      addTearDown(offered.dispose);
+      expect((await offered.portfolios.first)!.map((p) => p.id), ['p1']);
+    });
+
+    test('while someone who is there already can be added where this person manages members', () async {
+      client
+        ..userIsSuperAdmin = false
+        ..personState = _adminOfOne();
+      final found = await ListUsersBloc(null, client).findPortfoliosWithGroups();
+      expect(found.map((p) => p.id), ['p1', 'p2']);
+    });
   });
 
   testWidgets('what is not an address stops anyone being added', (tester) async {

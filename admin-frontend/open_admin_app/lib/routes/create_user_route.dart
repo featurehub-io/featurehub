@@ -68,7 +68,7 @@ class _AddPeopleState extends State<AddPeopleWidget> {
   Future<void> _readGroups() async {
     if (_error != null) setState(() => _error = null);
     try {
-      final found = await _bloc.findPortfoliosWithGroups();
+      final found = await _bloc.findPortfoliosForNewPeople();
       if (mounted) setState(() => _portfolios = found);
     } catch (e) {
       if (mounted) setState(() => _error = e);
