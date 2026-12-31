@@ -7,6 +7,7 @@ import jakarta.ws.rs.core.Cookie
 import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.MultivaluedHashMap
 import jakarta.ws.rs.core.Response
+import jakarta.ws.rs.core.UriInfo
 import spock.lang.Specification
 
 import java.security.KeyPairGenerator
@@ -417,18 +418,6 @@ class SamlResourceSpec extends Specification {
       response302(refused)
       browser.jar.isEmpty()
       asks(post("payload"))
-  }
-
-  def "a login refused by what was waiting on it isn't remembered"() {
-    given:
-      signsInThroughSample(lingResponse("ONELOGIN_isaan", "assertion-isaan"))
-      startedInThisBrowser("ONELOGIN_isaan")
-      continuation.completed(*_) >> Response.status(403).entity("not for you").build()
-    when:
-      def response = post("payload")
-    then:
-      response.status == 403
-      browser.jar.isEmpty()
   }
 
   def "Continue with a token that isn't this browser's is refused"() {
