@@ -143,7 +143,6 @@ vPAw98CTIIgwcWti8n9Xch0v
       source.getSourceFromRegistrationId("sample").idpEntityId == "http://entityid"
     and: "the login button goes to our own start of the login, which records the request only when a browser goes there"
       source.requestRedirectUrl("sample") == "http://baseurl/saml/sample/auth"
-      source.continuingLoginUrl("sample", "pending ling") == "http://baseurl/saml/sample/auth?continue=pending+ling"
       source.requestRedirectUrl("orm") == null
   }
 

@@ -14,6 +14,7 @@ import jakarta.ws.rs.core.HttpHeaders
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.NewCookie
 import jakarta.ws.rs.core.Response
+import jakarta.ws.rs.core.UriInfo
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import com.onelogin.saml2.util.Constants
@@ -104,6 +105,10 @@ class SamlResource @Inject constructor(
   var samlMisconfiguredUrl: String? = "https://docs.featurehub.io/featurehub/latest/identity.html#_saml"
 
   var clock: Clock = Clock.systemUTC()
+
+  /** the request's URIs (a proxy, from Jersey), to see whether a response has already been posted again */
+  @field:Context
+  var uriInfo: UriInfo? = null
 
   companion object {
     /** an assertion that doesn't say when it expires is remembered this long, to refuse a replay */
@@ -235,15 +240,6 @@ class SamlResource @Inject constructor(
         // once they are, this browser remembers that its person signs in as them through this provider, so a tile asks once
         val finished = { response: Response ->
           withCookies(response, if (refused(response)) used else used + listOfNotNull(binding.rememberCookie(email, now)))
-        }
-
-        // only a response to a request this server sent (and that nothing has answered before) can carry on something
-        // waiting on a login; an unsolicited one is always an ordinary login
-        if (inResponseTo != null && headers != null) {
-          continuation.completed(loginKey(inResponseTo), VerifiedSsoLogin(email, name, registrationId,
-            samlSource.userMustExist, samlResponse.authnInstant(), uriInfo?.baseUri), headers)?.let {
-            return finished(it)
-          }
         }
 
         return finished(completionListener.successfulCompletion(
