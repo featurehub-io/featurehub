@@ -44,7 +44,7 @@ scenario({
     await say('archived', async () => {
       await ui.click(ui.button(/^Filters( \d+)?$/));
       await ui.click(ui.page.getByRole('checkbox', { name: 'Show archived' }));
-      await ui.closePanel();
+      await ui.closePanel(ui.page.getByRole('checkbox', { name: 'Show archived' }));
       await expect(ui.feature(name)).toBeVisible();
     });
     await shot('fh_restore_feature', { pageOnly: true, bottom: 500 });

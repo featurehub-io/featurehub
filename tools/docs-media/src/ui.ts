@@ -121,10 +121,10 @@ export class Ui {
     await this.usingMouse(this.page.locator('flutter-view'));
   }
 
-  /** Closes a panel with choices in it, which closes on Escape. */
-  async closePanel() {
+  /** Closes the panel that [choice] is in, which closes on Escape. */
+  async closePanel(choice: Locator) {
     await this.page.keyboard.press('Escape');
-    await expect(this.page.getByRole('checkbox')).toHaveCount(0);
+    await expect(choice).toHaveCount(0);
     await this.usingMouse(this.page.locator('flutter-view'));
   }
 
