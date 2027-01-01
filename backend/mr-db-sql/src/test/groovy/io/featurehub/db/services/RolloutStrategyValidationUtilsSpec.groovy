@@ -395,7 +395,12 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   // ways, though what must be there ends each
                   '^(?:(?:ab|ab)c)+$', '^(?:-(?:ab|ab))+$', '^(?:(?:ab|ab){10}c)+$', '^(?:a?a?c)+$',
                   '^(?:a?a?c){30}$', '^(?:(?:a?a?c){10}){3}$', '^(?:[a-z]+\\d?[a-z0-9]*,)+$', '^(?:(?:ab)?(?:ab)?c)*$',
-                  '^(?:(?:ling|lingling)(?:ling)?,)+$', '^(?:(?:a?|b?)c)+$', '^(?=(?:a?a?c)+$)', '^(?:x|(?:-(?:a|ab)b?)+)$']
+                  '^(?:(?:ling|lingling)(?:ling)?,)+$', '^(?:(?:a?|b?)c)+$', '^(?=(?:a?a?c)+$)', '^(?:x|(?:-(?:a|ab)b?)+)$',
+                  // or is repeated a few times, and follows others that are, or is written out
+                  '^(?:a?a?c){10}(?:a?a?c){10}(?:a?a?c){10}$', '^(?:a?a?c){10}-(?:x|(?:a?a?c){2})$', '^(?:(?:a?a?c){4}-){3}$',
+                  '^' + 'a?a?c' * 30 + '$', '^' + '\\w+\\d*-' * 30 + '$', '^(?=(?:a?a?c){10}(?:a?a?c){10})',
+                  // the same fixed length twice, also when it is put together from two
+                  '^(?:(?:[0-9a-f]{24}|[0-9a-f]{24}),)+$', '^(?:(?:[0-9a-f]{20}[0-9a-f]{12}|[0-9a-f]{32}),)+$']
   }
 
   def "an ordinary regular expression is accepted: #pattern"() {
@@ -429,7 +434,11 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   '^(?:(?:GET|POST|PUT|PATCH),)+$', '^(?:(?:ling|lingling),)+$', '^(?:(?:[a-z]+\\.)*[a-z]+\\.[a-z]+,)+$',
                   '^(?:[\\w.-]+@[\\w.-]+\\.[a-z]+;)+$', '^(?:(?:\\d{1,3}\\.){3}\\d{1,3},)+$', '^(?:a?b?c)+$',
                   '^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12} )+$', '^(?:[a-z]+(?:-[a-z]+)*, ?)+$',
-                  '^(?:\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}(?::\\d{2})?)?,)+$']
+                  '^(?:\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}(?::\\d{2})?)?,)+$',
+                  // a few groups that can match the same text in two ways
+                  '^(?:a?a?c){10}$', '^(?:a?a?c){5}-(?:a?a?c){5}$', '^(?:(?:a?a?c){10}|(?:b?b?c){10})$',
+                  // items of two fixed lengths
+                  '^(?:(?:[0-9a-f]{24}|[0-9a-f]{32}),)+$', '^(?:(?:[0-9a-f]{40}|[0-9a-f]{64}),)+$', '^(?:\\d*\\d{1000},)+$']
   }
 
   def "dates and date-times are checked too, as they match regular expressions as strings"() {
