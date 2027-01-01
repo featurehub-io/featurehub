@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart' show Options;
@@ -20,11 +21,17 @@ class _Server extends ApiClient {
     _khonKaen: [RoleType.READ, RoleType.CHANGE_VALUE],
   };
 
+  /// the permissions of these applications are only answered once their completer is completed
+  final slow = <String, Completer<void>>{};
+
   @override
   Future<ApiResponse> invokeAPI(String path, Iterable<QueryParam> queryParams,
       Object? body, List<String> authNames, Options options) async {
     final Object json;
     if (path.endsWith('/permissions')) {
+      for (final app in slow.entries) {
+        if (path.contains(app.key)) await app.value.future;
+      }
       json = ApplicationPermissions(applicationRoles: [], environments: [
         if (path.contains(_pastry))
           for (final e in roles.entries)
@@ -107,6 +114,22 @@ void main() {
     await pumpEventQueue();
 
     expect(bloc.envRoleTypeStream.value, [RoleType.READ]);
+  });
+
+  test('the permissions of an application left meanwhile are ignored when they arrive late',
+      () async {
+    final left = client.apiClient.slow['app-omu-and-co'] = Completer();
+    client.streamValley.appId.add('app-omu-and-co');
+    await pumpEventQueue();
+    client.streamValley.appId.add(_pastry);
+    client.streamValley.envId.add(_khonKaen);
+    await pumpEventQueue();
+    expect(bloc.envRoleTypeStream.value, contains(RoleType.CHANGE_VALUE));
+
+    left.complete();
+    await pumpEventQueue();
+
+    expect(bloc.envRoleTypeStream.value, contains(RoleType.CHANGE_VALUE));
   });
 
   group('the settings page of a group, which asks for its environment\'s roles',

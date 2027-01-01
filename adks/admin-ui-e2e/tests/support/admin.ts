@@ -1,5 +1,6 @@
-import { BrowserContext, expect, Locator, Page } from '@playwright/test';
+import { BrowserContext, expect, Locator, Page, test } from '@playwright/test';
 import { superuser } from './mr';
+import { tokenSession, usingToken } from './token';
 
 /**
  * Lets the pages of [context] use the clipboard, for a test that clicks a copy button and then reads what it copied
@@ -46,6 +47,15 @@ export async function typeInto(page: Page, field: Locator, text: string) {
  * [as] is given.
  */
 export async function signIn(page: Page, as: { email: string; password: string } = superuser) {
+  if (usingToken()) {
+    // no password sign-in: start with the session of the person FEATUREHUB_TOKEN belongs to (see token.ts). That is
+    // the only person it can be, so a test that signs in as anyone else is skipped rather than run as the wrong one.
+    test.skip(as !== superuser, `signs in as ${as.email}, and FEATUREHUB_TOKEN is set`);
+    await page.context().addCookies([{ name: tokenSession.cookie, value: tokenSession.token!, url: test.info().project.use.baseURL! }]);
+    await page.goto('/?accessibility=on');
+    await expect(signedIn(page)).toBeVisible({ timeout: 30_000 });
+    return;
+  }
   await page.goto('/?accessibility=on');
   await typeInto(page, page.getByRole('textbox', { name: 'Email address' }), as.email);
   await typeInto(page, page.getByRole('textbox', { name: 'Password' }), as.password);
@@ -323,8 +333,9 @@ export async function contrastOf(page: Page, text: Locator, after = 0): Promise<
     const commonest = [...counts].sort((a, b) => b[1] - a[1])[0][0];
     const behind = luminance([16, 8, 0].map((shift) => (commonest >> shift) & 255));
     const ratio = (l: number) => (Math.max(l, behind) + 0.05) / (Math.min(l, behind) + 0.05);
-    // anything that differs from the background at all, so the faint edges of smoothed text still count as part of it
-    const marked = (x: number, y: number) => ratio(lum[y * width + x]) >= 1.1;
+    // anything that differs from the background at all, so the faint edges of smoothed text still count as part of it, and
+    // text that can hardly be seen is measured rather than left out
+    const marked = (x: number, y: number) => ratio(lum[y * width + x]) >= 1.02;
 
     // a border or a rule is a long straight run, longer across than a word's strokes and taller than a line of text
     const border = new Uint8Array(width * height);
@@ -434,7 +445,14 @@ export async function scrollTo(page: Page, control: Locator) {
     await page.mouse.wheel(0, direction * step);
     await page.waitForTimeout(150);
   }
-  await expect(control.first()).toBeInViewport();
+  await expect.poll(() => allSeen(control.first()), { message: `all of ${control} can be seen` }).toBe(true);
+}
+
+/** Whether none of [control], which is in the page, is scrolled out of sight. */
+async function allSeen(control: Locator): Promise<boolean> {
+  const box = await control.boundingBox();
+  const seen = box && await seenPart(control);
+  return !!seen && seen.height >= box.height - 1;
 }
 
 /** The top and height of the part of [control] that isn't scrolled out of sight, null when none of it can be seen. */

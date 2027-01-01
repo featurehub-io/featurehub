@@ -27,6 +27,9 @@ class FeatureGroupsBloc implements Bloc, ManagementRepositoryAwareBloc {
   /// the current one
   bool _rolesPinned = false;
 
+  /// which request for the current application's permissions is the latest, so an earlier one that answers late is ignored
+  int _permissionsRequest = 0;
+
   FeatureGroupsBloc(this._mrClient) {
     _currentApplicationsListListener = mrClient
         .streamValley.currentPortfolioApplicationsStream
@@ -117,9 +120,13 @@ class FeatureGroupsBloc implements Bloc, ManagementRepositoryAwareBloc {
       return;
     }
 
-    userRoles = appId == null
+    final request = ++_permissionsRequest;
+    final permissions = appId == null
         ? null
         : await applicationServiceApi.applicationPermissions(appId);
+    // another application was chosen meanwhile, whose permissions may already be in
+    if (request != _permissionsRequest) return;
+    userRoles = permissions;
     _publishCurrentEnvRoles();
   }
 

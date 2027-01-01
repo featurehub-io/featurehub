@@ -69,6 +69,14 @@ test('a faint word beside a clear one on the same line is faint', async ({ page 
     <div style="color: #ffffff">kwong <span style="color: #3a3a48">pastry</span></div>`)).toBeLessThan(2);
 });
 
+test('a word that can hardly be seen at all beside a clear one is faint, not left out', async ({ page }) => {
+  expect(await measure(page, `
+    <div style="color: #ffffff">kwong <span style="color: #23232f">pastry</span></div>`)).toBeLessThan(1.1);
+  expect(await measure(page, `
+    <div style="color: #ffffff">features</div>
+    <div style="color: #23232f">Creating, changing and deleting features</div>`)).toBeLessThan(1.1);
+});
+
 test('a box with no text in it is an error, not faint text', async ({ page }) => {
   await expect(measure(page, '<div style="height: 22px"></div>')).rejects.toThrow('no text');
   await expect(measure(page, '<div style="height: 40px; border: 1px solid #ffffff"></div>')).rejects.toThrow('no text');
