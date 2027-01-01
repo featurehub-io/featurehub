@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Pages take their colours from the theme (see the comment at the top of lib/theme/theme_data.dart), so they look
-/// alike and work in both light and dark. Their corners, field borders, dropdowns and window widths are shared in the
-/// same way. This fails on one written into a page instead.
+/// alike and work in both light and dark. Their text styles, corners, field borders, dropdowns and window widths are
+/// shared in the same way. This fails on one written into a page instead.
 
 /// A colour that isn't the theme's: a Material palette colour (other than transparent) or a hand-written value.
 final _fixedColour = RegExp(
@@ -28,6 +28,10 @@ final _fixedSize = RegExp(r'\bRadius\.circular\(|\bBorderRadius\.circular\(|'
 /// DropdownButtonFormField in a form.
 final _ownField = RegExp(r'\bOutlineInputBorder\(|\bDropdownButton[<(]');
 
+/// A size of text, or a weight other than bold, which is for emphasis within text: use a textTheme style, which has both.
+/// The app has no font between medium (500, the title and label styles) and bold, so 600 is drawn as bold.
+final _ownText = RegExp(r'\bfontSize\s*:|\bFontWeight\.(?!bold\b|normal\b)\w+');
+
 /// Where a page may still do this, and why. Each is a file and what it may contain; one that is no longer needed
 /// fails the test too, so the list stays short.
 const _allowed = <String, ({Pattern what, String why})>{
@@ -37,6 +41,7 @@ const _allowed = <String, ({Pattern what, String why})>{
     what: 'Colors.white|Colors.black87',
     why: "black or white text, whichever reads better on the strategy's own colour"
   ),
+  'lib/widgets/common/fh_shape_avatar.dart': (what: 'fontSize:', why: "its letter is as big as the avatar allows"),
   'lib/widgets/common/fh_dropdown_button.dart': (what: 'DropdownButton<', why: 'the shared dropdown itself'),
   'lib/widgets/common/fh_key_value_table.dart': (
     what: 'OutlineInputBorder(',
@@ -92,7 +97,7 @@ void main() {
 
     for (final path in files) {
       final source = File(path).readAsStringSync();
-      for (final rule in [_fixedColour, _oldThemeName, _fixedSize, _ownField]) {
+      for (final rule in [_fixedColour, _oldThemeName, _fixedSize, _ownField, _ownText]) {
         for (final match in _find(rule, source)) {
           final allowed = _allowed[path];
           if (allowed != null && _isAllowed(allowed.what, match.found)) {
@@ -105,7 +110,7 @@ void main() {
     }
 
     expect(found, isEmpty,
-        reason: 'use a colorScheme role, a text theme style, FHColors, FHRadius, FHWindow or FHDropdownButton (lib/theme/theme_data.dart says '
+        reason: 'use a colorScheme role, a textTheme style, FHColors, FHRadius, FHWindow or FHDropdownButton (lib/theme/theme_data.dart says '
             'which is for what), or, if it really has to stay, add it to _allowed with the reason');
     expect(used, _allowed.keys.toSet(),
         reason: 'an entry in _allowed no longer matches anything: take it out');
@@ -144,6 +149,12 @@ void main() {
     expect(_fixedSize.hasMatch('size.width >= FHWindow.medium'), isFalse);
     expect(_fixedSize.hasMatch('FHWindow.medium <= size.width'), isFalse);
     expect(_fixedSize.hasMatch('if (0 < tofu) return size.width;'), isFalse);
+    for (final own in ['fontSize: 12', 'fontSize: small ? 11 : 13', 'FontWeight.w500', 'FontWeight.w600']) {
+      expect(_ownText.hasMatch(own), isTrue, reason: own);
+    }
+    for (final shared in ['FontWeight.bold', 'FontWeight.normal', 'textTheme.bodySmall']) {
+      expect(_ownText.hasMatch(shared), isFalse, reason: shared);
+    }
     expect(_ownField.hasMatch('border: const OutlineInputBorder()'), isTrue);
     expect(_ownField.hasMatch('child: DropdownButton<String>('), isTrue);
     expect(_ownField.hasMatch('child: FHDropdownButton<String>('), isFalse);

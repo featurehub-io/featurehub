@@ -51,20 +51,14 @@ class NotFoundRouteState extends State<NotFoundRoute>
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                const Text(
-                  '404',
+                Text('404',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                      fontSize: 50,
-                      letterSpacing: 2,
-                      fontWeight: FontWeight.bold),
+                  style: Theme.of(context).textTheme.displayMedium?.copyWith(fontWeight: FontWeight.bold),
                 ),
                 Text(
                   AppLocalizations.of(context)!.notFoundMessage,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 30,
-                  ),
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ],
             ),

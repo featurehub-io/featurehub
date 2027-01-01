@@ -180,7 +180,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                   child: Text(l10n.unsavedChanges,
                       style: TextStyle(
                           color: palette.lockedText,
-                          fontWeight: FontWeight.w600))),
+                          fontWeight: FontWeight.bold))),
               const SizedBox(width: 8),
               FHTestId('feature-value-cancel',
                   child: TextButton(
@@ -220,8 +220,7 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
 
   TextStyle get _headingStyle => Theme.of(context)
       .textTheme
-      .titleSmall!
-      .copyWith(fontWeight: FontWeight.w600);
+      .titleSmall!;
 
   Widget _lockedBanner(AppLocalizations l10n) {
     final palette = FeaturesPalette.of(context);

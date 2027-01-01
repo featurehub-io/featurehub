@@ -68,7 +68,8 @@ class FHErrorDetailsWidget extends StatelessWidget {
               child: Text(
                 '${error.exception.toString()}+\n\n${error.stackTrace.toString()}',
                 style:
-                    const TextStyle(fontFamily: 'SourceCodePro', fontSize: 12),
+                    Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontFamily: 'SourceCodePro', color: Theme.of(context).colorScheme.onSurface),
               ),
             ),
           ),

@@ -385,10 +385,10 @@ class _ServiceAccountPermissionWidget extends StatelessWidget {
         child: Container(
             child: perms.isNotEmpty
                 ? Text(perms.map((p) => p.name).join(', '),
-                    style: const TextStyle(
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         fontFamily: 'SourceCodePro',
-                        fontSize: 12,
-                        letterSpacing: 1.0))
+                        letterSpacing: 1.0,
+                        color: Theme.of(context).colorScheme.onSurface))
                 : Text(AppLocalizations.of(context)!.noPermissionsDefined,
                     style: Theme.of(context).textTheme.bodySmall)),
       ),

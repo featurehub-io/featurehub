@@ -670,9 +670,8 @@ class _Changed extends StatelessWidget {
               child: Text(
                 now,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
+                style: theme.textTheme.titleSmall?.copyWith(
                   color: scheme.onPrimaryContainer,
-                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),

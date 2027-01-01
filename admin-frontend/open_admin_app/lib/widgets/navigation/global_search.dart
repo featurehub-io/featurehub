@@ -566,7 +566,7 @@ class _Section {
               title: Text.rich(TextSpan(children: [
                 TextSpan(
                     text: r.title,
-                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
                 if (r.detail != null && r.detail!.isNotEmpty)
                   TextSpan(
                       text: '  ${r.detail}',

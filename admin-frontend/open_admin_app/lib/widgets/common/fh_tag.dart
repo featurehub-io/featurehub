@@ -39,10 +39,7 @@ class FHTagWidget extends StatelessWidget {
         child: Text(
           text,
           style: style ??
-              Theme.of(context).textTheme.bodyMedium!.copyWith(
-                    color: textColor,
-                    fontSize: 13,
-                  ),
+              Theme.of(context).textTheme.labelMedium!.copyWith(color: textColor),
           overflow: TextOverflow.ellipsis,
         ),
       ),

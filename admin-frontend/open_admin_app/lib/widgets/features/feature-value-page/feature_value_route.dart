@@ -375,16 +375,13 @@ class _FeatureValueHeader extends StatelessWidget {
             children: [
               SelectableText(feature.name, style: text.headlineSmall),
               Text(feature.valueType.name!,
-                  style: TextStyle(
+                  style: text.bodySmall?.copyWith(
                       fontFamily: 'SourceCodePro',
-                      fontSize: 12,
                       letterSpacing: 0.5,
                       color: palette.muted)),
               SelectableText(feature.key,
-                  style: TextStyle(
-                      fontFamily: 'SourceCodePro',
-                      fontSize: 13,
-                      color: palette.muted)),
+                  style: text.bodySmall?.copyWith(
+                      fontFamily: 'SourceCodePro', color: palette.muted)),
             ],
           ),
         ),
@@ -392,7 +389,7 @@ class _FeatureValueHeader extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
           child: Text(l10n.defaultValuePerEnvironment,
-              style: TextStyle(fontSize: 13, color: palette.muted)),
+              style: text.bodySmall?.copyWith(color: palette.muted)),
         ),
         Semantics(
           container: true,
@@ -476,7 +473,7 @@ class _EnvironmentTab extends StatelessWidget {
                       child: Text(environment.environmentName,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.bold,
                               color: value == null ? palette.muted : null))),
                   const SizedBox(width: 8),
                   if (value == null && page.hasAccess(environment)) ...[

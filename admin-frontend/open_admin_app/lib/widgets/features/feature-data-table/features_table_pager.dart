@@ -54,7 +54,7 @@ class FeaturesTablePager extends StatelessWidget {
           children: [
             Text(
               l10n.rowsPerPageTitle,
-              style: TextStyle(fontSize: 13, color: palette.muted),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.muted),
             ),
             const SizedBox(width: 8),
             FHDropdownButton<int>(
@@ -137,9 +137,8 @@ class _PageNumber extends StatelessWidget {
             alignment: Alignment.center,
             child: Text(
               '$number',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: current ? FontWeight.w600 : null,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontWeight: current ? FontWeight.bold : null,
                 color: current ? palette.onAccent : null,
               ),
             ),

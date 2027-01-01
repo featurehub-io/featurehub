@@ -214,10 +214,8 @@ class FeatureCellHolder extends StatelessWidget {
                         ),
                         child: Text(
                           feature.valueType.name!,
-                          style: TextStyle(
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
                             fontFamily: 'SourceCodePro',
-                            fontSize: 10,
-                            letterSpacing: 0.5,
                             color: palette.offText,
                           ),
                         ),
@@ -232,9 +230,8 @@ class FeatureCellHolder extends StatelessWidget {
                               feature.key,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 fontFamily: 'SourceCodePro',
-                                fontSize: 12,
                                 color: palette.muted,
                               ),
                             ),

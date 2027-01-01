@@ -74,7 +74,7 @@ class PortfolioRoute extends StatelessWidget {
       return FHAlertDialog(
         title: Text(
           l10n.republishPortfolioCacheWarningTitle,
-          style: const TextStyle(fontSize: 22.0),
+          
         ),
         content: Text(l10n.republishEntireCacheWarningContent),
         actions: <Widget>[

@@ -65,9 +65,7 @@ class Oauth2FailRoute extends StatelessWidget {
                 Text(
                   heading,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 30,
-                  ),
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
                 const SizedBox(height: 16.0),
                 Text(

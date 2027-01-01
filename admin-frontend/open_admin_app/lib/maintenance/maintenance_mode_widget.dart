@@ -128,7 +128,7 @@ class _MaintenanceModeWidgetState extends State<MaintenanceModeWidget>
                 'We\'ll be right back',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.bold,
                   color: scheme.onSurface,
                 ),
               ),
@@ -139,7 +139,7 @@ class _MaintenanceModeWidgetState extends State<MaintenanceModeWidget>
                 style: theme.textTheme.labelMedium?.copyWith(
                   letterSpacing: 1.6,
                   color: scheme.primary,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 20),
@@ -255,7 +255,7 @@ class _MaintenanceModeWidgetState extends State<MaintenanceModeWidget>
                     TextSpan(
                       text: when,
                       style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w600),
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     TextSpan(
                       text: '  ${_relative(local.difference(now))}',
