@@ -33,12 +33,12 @@ class _Capabilities implements ServerCapabilities {
 Group _group(String id, String name, String? portfolio) =>
     Group(id: id, name: name, portfolioId: portfolio, version: 1, applicationRoles: [], environmentRoles: [], members: []);
 
-class _PersonState implements PersonState {
-  @override
-  Group? personInSuperuserGroup() => _group('g0', 'org_admin', null);
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+PersonState _superuser() => PersonState()
+  ..updatePerson(
+      Person(id: PersonId(id: 'orm'), name: 'Orm Kornaphat', email: 'orm@omu.example', groups: [
+        _group('g0', 'org_admin', null)..admin = true,
+      ]),
+      'omu');
 
 /// all that the server lets someone see
 class _Portfolios implements PortfolioServiceApi {
@@ -78,16 +78,16 @@ class _Client implements ManagementRepositoryClientBloc {
   @override
   final _Capabilities identityProviders = _Capabilities();
   @override
-  PersonState personState = _PersonState();
+  PersonState personState = _superuser();
   @override
   PortfolioServiceApi portfolioServiceApi = _Portfolios();
   @override
-  bool userIsSuperAdmin = true;
-  // as the real one has them
+  bool get userIsSuperAdmin => personState.userIsSuperAdmin;
+  // the real one asks the person's state too, which has the rules
   @override
-  bool isPortfolioOrSuperAdmin(String? pid) => userIsSuperAdmin || personState.userIsPortfolioAdmin(pid);
+  bool isPortfolioOrSuperAdmin(String? pid) => personState.isPersonSuperUserOrPortfolioAdmin(pid);
   @override
-  bool canManageGroupMembers(String? pid) => isPortfolioOrSuperAdmin(pid) || personState.isPersonGroupManagerRole(pid);
+  bool canManageGroupMembers(String? pid) => personState.canManageGroupMembers(pid);
   @override
   String registrationUrl(String token) => 'https://omu.example/register?token=$token';
   @override
@@ -320,9 +320,7 @@ void main() {
 
   group('the groups offered are those the server puts someone new in', () {
     testWidgets('of the portfolios this person administers, not where they manage members or are one', (tester) async {
-      client
-        ..userIsSuperAdmin = false
-        ..personState = _adminOfOne();
+      client.personState = _adminOfOne();
       await show(tester, bloc: ListUsersBloc(null, client));
       expect(find.text('Bakers'), findsOneWidget);
       expect(find.text('Tasters'), findsNothing);
@@ -337,18 +335,14 @@ void main() {
     });
 
     test('for a new admin service account too', () async {
-      client
-        ..userIsSuperAdmin = false
-        ..personState = _adminOfOne();
+      client.personState = _adminOfOne();
       final offered = SelectPortfolioGroupBloc(client, forNewAccount: true);
       addTearDown(offered.dispose);
       expect((await offered.portfolios.first)!.map((p) => p.id), ['p1']);
     });
 
     test('while someone who is there already can be added where this person manages members', () async {
-      client
-        ..userIsSuperAdmin = false
-        ..personState = _adminOfOne();
+      client.personState = _adminOfOne();
       final found = await ListUsersBloc(null, client).findPortfoliosWithGroups();
       expect(found.map((p) => p.id), ['p1', 'p2']);
     });

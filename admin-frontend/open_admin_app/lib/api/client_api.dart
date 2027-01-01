@@ -612,14 +612,13 @@ class ManagementRepositoryClientBloc implements Bloc {
   }
 
   bool isPortfolioOrSuperAdmin(String? pid) {
-    return personState.userIsSuperAdmin ||
-        personState.userIsPortfolioAdmin(pid);
+    return personState.isPersonSuperUserOrPortfolioAdmin(pid);
   }
 
   /// Whether they may add people to and remove people from groups in this portfolio: superusers, its portfolio
   /// admins and anyone with the group member manager role in one of its groups.
   bool canManageGroupMembers(String? pid) {
-    return isPortfolioOrSuperAdmin(pid) || personState.isPersonGroupManagerRole(pid);
+    return personState.canManageGroupMembers(pid);
   }
 
   void addOverlay(WidgetBuilder builder) {

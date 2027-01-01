@@ -190,6 +190,11 @@ class PersonState {
         group.portfolioRoles?.contains(PortfolioGroupRoleType.GROUP_MEMBER_MANAGER) == true);
   }
 
+  /// Whether they may add people to and remove people from groups in this portfolio: superusers, its portfolio
+  /// admins and anyone with the group member manager role in one of its groups.
+  bool canManageGroupMembers(String? portfolioId) =>
+      isPersonSuperUserOrPortfolioAdmin(portfolioId) || isPersonGroupManagerRole(portfolioId);
+
   /// Whether they may search for people, which takes an administrator, or a group member manager, of any portfolio.
   bool get userMaySearchPeople =>
       _userIsAnyPortfolioOrSuperAdmin ||
