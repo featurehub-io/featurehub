@@ -386,6 +386,9 @@ class ScheduledRolloutsBloc
   final ScheduledRolloutServiceApi _api;
   final EnvironmentFeatureServiceApi _features;
   final FeatureGroupServiceApi _groups;
+  final ApplicationServiceApi? _givenApplications;
+  late final ApplicationServiceApi _applications =
+      _givenApplications ?? ApplicationServiceApi(mrClient.apiClient);
 
   final _rollouts = BehaviorSubject<List<ScheduledRollout>?>();
   final _editing = BehaviorSubject<RolloutOpen?>.seeded(null);
@@ -394,9 +397,15 @@ class ScheduledRolloutsBloc
   String? _environmentId;
 
   List<Environment> _known = const [];
+  final _shownEnvironments = BehaviorSubject<List<Environment>>();
+  int _environmentLists = 0;
+  bool _disposed = false;
 
-  /// the current application's environments, as last told
+  /// the current application's environments that the person has a role in, as last told
   List<Environment> get environments => _known;
+
+  /// [environments], each time they change
+  Stream<List<Environment>> get environmentsStream => _shownEnvironments.stream;
 
   /// what each environment is called, by id
   Map<String, String> get _names => {
@@ -429,8 +438,10 @@ class ScheduledRolloutsBloc
     ScheduledRolloutServiceApi? api,
     EnvironmentFeatureServiceApi? features,
     FeatureGroupServiceApi? groups,
+    ApplicationServiceApi? applications,
     DateTime Function() now = DateTime.now,
   }) : _now = now,
+       _givenApplications = applications,
        _startWith = startWith,
        _asked = open,
        _api = api ?? ScheduledRolloutServiceApi(mrClient.apiClient),
@@ -441,7 +452,7 @@ class ScheduledRolloutsBloc
     // before listening, or the one last chosen would be told to this, and shown instead
     if (open != null) mrClient.setCurrentEnvId(open.environmentId);
     _environments = valley.currentApplicationEnvironmentsStream.listen(
-      _environmentsAre,
+      _environmentsTold,
     );
     _environmentChosen = valley.currentEnvIdStream.listen(
       _environmentChosenElsewhere,
@@ -491,8 +502,40 @@ class ScheduledRolloutsBloc
     _moving = Timer(wait > longest ? longest : wait, _show);
   }
 
+  /// The application lists every one of its environments, but the person can only see the scheduled rollouts of those
+  /// they have a role in, so only those are offered.
+  Future<void> _environmentsTold(List<Environment> environments) async {
+    final told = ++_environmentLists;
+    final visible = await _visibleOf(environments);
+    // another application's, or the same one's again, were told meanwhile
+    if (told != _environmentLists || _disposed) return;
+    _environmentsAre(visible);
+  }
+
+  Future<List<Environment>> _visibleOf(List<Environment> environments) async {
+    final applicationId = environments.firstOrNull?.applicationId;
+    if (applicationId == null) return environments;
+    try {
+      final permissions = await _applications.applicationPermissions(
+        applicationId,
+      );
+      final seen = {
+        for (final e in permissions.environments)
+          if (e.roles.isNotEmpty) e.id,
+      };
+      return [
+        for (final e in environments)
+          if (seen.contains(e.id)) e,
+      ];
+    } catch (_) {
+      // offering them all is what it did before, and the server still refuses those the person can't see
+      return environments;
+    }
+  }
+
   void _environmentsAre(List<Environment> environments) {
     _known = environments;
+    _shownEnvironments.add(environments);
     final ids = environments.map((e) => e.id).toSet();
     // the environments of the application being left can come first
     final asked = ids.contains(_asked?.environmentId) ? _asked : null;
@@ -1037,10 +1080,12 @@ class ScheduledRolloutsBloc
 
   @override
   void dispose() {
+    _disposed = true;
     _moving?.cancel();
     _environments.cancel();
     _environmentChosen.cancel();
     _rollouts.close();
     _editing.close();
+    _shownEnvironments.close();
   }
 }
