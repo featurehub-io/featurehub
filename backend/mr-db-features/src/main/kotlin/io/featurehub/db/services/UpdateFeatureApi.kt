@@ -665,7 +665,7 @@ class UpdateFeatureApiImpl@Inject constructor(
    * or only the lock, and sends nothing else: so the value changes only when [changingDefaultValue], the lock only
    * when [updatingLock], and strategies only when they are sent. Retired is sent as it is stored, unless it is being
    * changed: as with a value that has history, changing it on a locked value (one not unlocked in the same update)
-   * is refused.
+   * is refused. So is changing its value or strategies, or changing any of them without the role for it.
    */
   @Throws(FeatureApi.NoAppropriateRole::class, FeatureApi.LockedException::class)
   private fun updateFeatureValue(
@@ -683,13 +683,19 @@ class UpdateFeatureApiImpl@Inject constructor(
       (!dbFeatureValue.isLocked || unlocking)
 
     val retired = convertUtils.safeConvert(featureValue.retired)
-    if (retired != dbFeatureValue.retired) {
+    if (retired != dbFeatureValue.retired ||
+      (changingDefaultValue && valueOrStrategiesDiffer(featureValue, dbFeatureValue, valueType))) {
+      // trying to unlock it without the role for that is refused as such, as it is for a value that has history
+      if (dbFeatureValue.isLocked && updatingLock && java.lang.Boolean.FALSE == featureValue.locked && !unlocking) {
+        log.debug("trying to unlock a feature value and no permission")
+        throw FeatureApi.NoAppropriateRole()
+      }
       if (dbFeatureValue.isLocked && !unlocking) {
-        log.debug("feature value is locked, its retired flag cannot be changed")
+        log.debug("feature value is locked, its value, strategies and retired flag cannot be changed")
         throw FeatureApi.LockedException()
       }
       if (!person.hasChangeValueRole()) {
-        log.debug("trying to change retired and no permission")
+        log.debug("trying to change value, strategies or retired and no permission")
         throw FeatureApi.NoAppropriateRole()
       }
     }
@@ -724,6 +730,42 @@ class UpdateFeatureApiImpl@Inject constructor(
     dbFeatureValue.retired = retired
   }
 
+  /**
+   * Is the value, or are any strategies that were sent, different from what is stored?
+   */
+  private fun valueOrStrategiesDiffer(
+    featureValue: FeatureValue, existing: DbFeatureValue, valueType: FeatureValueType
+  ): Boolean {
+    return comparable(convertFeatureValueToDefaultValue(featureValue, valueType), valueType) !=
+        comparable(existing.defaultValue, valueType) ||
+      featureValue.rolloutStrategies?.let { sent ->
+        sent.map { comparable(it, valueType) } != existing.rolloutStrategies.map { comparable(it, valueType) }
+      } ?: false ||
+      // the order of these isn't stored, so it isn't compared
+      featureValue.rolloutStrategyInstances?.let { sent ->
+        sent.map { Pair(it.strategyId, comparable(it.value, valueType)) }.sortedBy { it.first } !=
+          existing.sharedRolloutStrategies.map { Pair(it.rolloutStrategy.id, comparable(it.value, valueType)) }
+            .sortedBy { it.first }
+      } ?: false
+  }
+
+  /**
+   * A value in a form that is equal whenever it is the same value to the person who reads it and sends it back: 5, 5.0
+   * and 5.00 are one number, and a boolean that was never set is read as false.
+   */
+  private fun comparable(value: Any?, valueType: FeatureValueType): Any? {
+    val text = value?.toString()
+    return when (valueType) {
+      FeatureValueType.BOOLEAN -> text ?: "false"
+      FeatureValueType.NUMBER -> text?.toBigDecimalOrNull()?.stripTrailingZeros() ?: text
+      FeatureValueType.STRING, FeatureValueType.JSON -> text
+    }
+  }
+
+  // everything else about the strategy has to be equal as it is
+  private fun comparable(strategy: RolloutStrategy, valueType: FeatureValueType): RolloutStrategy =
+    strategy.copy().value(comparable(strategy.value, valueType))
+
   private fun updateSharedRolloutStrategies(
     featureValue: FeatureValue,
     dbFeatureValue: DbFeatureValue,
@@ -753,11 +795,27 @@ class UpdateFeatureApiImpl@Inject constructor(
     return newList
   }
 
+  /**
+   * Every way of creating a value comes through here, so this is where the roles for it are checked.
+   */
   @Throws(FeatureApi.NoAppropriateRole::class)
   override fun onlyCreateFeatureValueForEnvironment(
     eid: UUID, key: String, featureValue: FeatureValue,
     person: PersonFeaturePermission
   ): FeatureValue? {
+    if (!person.hasChangeValueRole() && !person.hasLockRole() && !person.hasUnlockRole()) {
+      log.debug("roles {} are not enough to create a value for {} in environment {}", person, key, eid)
+      throw FeatureApi.NoAppropriateRole()
+    }
+
+    // the same parts of a value that need this role to change once it exists
+    if (!person.hasChangeValueRole() && (featureValue.retired == true ||
+        !featureValue.rolloutStrategies.isNullOrEmpty() ||
+        !featureValue.rolloutStrategyInstances.isNullOrEmpty())) {
+      log.debug("trying to create a value with strategies or retired and no permission")
+      throw FeatureApi.NoAppropriateRole()
+    }
+
     val environ = convertUtils.byEnvironment(eid) ?: return null
     val dbPerson = convertUtils.byPerson(person.person) ?: return null
     val appFeature = QDbApplicationFeature()

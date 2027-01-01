@@ -45,13 +45,62 @@ import java.nio.charset.StandardCharsets
 import java.util.*
 
 /**
+ * Baggage that is only known once a request is being handled, such as who is calling. It is added to the context
+ * the request's telemetry listener made current, so it reaches the logs (MDC) and anything sent on (HTTP calls,
+ * cloud events) for the rest of the request, and goes when that context does.
+ *
+ * Making a context current here instead would open a second scope on the request thread, closed out of order with
+ * the listener's own: that leaves a stale context on the thread for its next request.
+ */
+object RequestBaggage {
+  private const val PROPERTY = "io.featurehub.lifecycle.request-baggage"
+
+  internal interface Sink {
+    fun add(key: String, value: String)
+  }
+
+  /**
+   * Adds the baggage to the request's context. Called before the telemetry listener has seen the request (listeners
+   * run in no set order), it is held until the listener makes the request's context current. Without telemetry it is
+   * dropped.
+   */
+  @JvmStatic
+  fun add(request: ContainerRequestContext, key: String, value: String) {
+    when (val held = request.getProperty(PROPERTY)) {
+      is Sink -> held.add(key, value)
+      is PendingBaggage -> held.entries[key] = value
+      else -> request.setProperty(PROPERTY, PendingBaggage().also { it.entries[key] = value })
+    }
+  }
+
+  /** from now on baggage for this request goes to [sink]; gives back any that came before it */
+  internal fun attach(request: ContainerRequestContext, sink: Sink): Map<String, String> {
+    val pending = request.getProperty(PROPERTY) as? PendingBaggage
+    request.setProperty(PROPERTY, sink)
+    return pending?.entries ?: emptyMap()
+  }
+
+  private class PendingBaggage {
+    val entries = linkedMapOf<String, String>()
+  }
+}
+
+/**
  * use this if you wish to inject arbitrary stuff into the header.
  */
 interface WebBaggageSource {
   fun sourceBaggage(carrier: ContainerRequestContext): List<Pair<String,String>>
+
+  /**
+   * Baggage keys this source is the only authority for: a value a caller sends for one is dropped rather than
+   * trusted, even if the key is a valid baggage header.
+   */
+  fun ownedKeys(): Set<String> = setOf()
 }
 
 class JaxRsContainerRequestMap(private val validBaggageHeaders: List<String>, private val baggageSources: List<WebBaggageSource>) : TextMapGetter<ContainerRequestContext> {
+  private val acceptedBaggageHeaders = validBaggageHeaders - baggageSources.flatMap { it.ownedKeys() }.map { it.lowercase() }.toSet()
+
   override fun keys(carrier: ContainerRequestContext): MutableIterable<String> {
     return carrier.headers.keys
   }
@@ -67,7 +116,7 @@ class JaxRsContainerRequestMap(private val validBaggageHeaders: List<String>, pr
           .split(",")
           .filter {
             val parts = it.split("=")
-            parts.size == 2 && validBaggageHeaders.contains(parts[0].lowercase())
+            parts.size == 2 && acceptedBaggageHeaders.contains(parts[0].lowercase())
           })
 
         return baggage.joinToString(",")
@@ -178,11 +227,13 @@ class TelemetryApplicationEventListener @Inject constructor(
     private val openTelemetry: OpenTelemetry,
     private val tracer: Tracer,
     private val extractor: JaxRsContainerRequestMap
-  ) : RequestEventListener {
+  ) : RequestEventListener, RequestBaggage.Sink {
     private val log: Logger = LoggerFactory.getLogger(TelemetryRequestEventListener::class.java)
 
     var span: Span? = null
     var scope: Scope? = null
+    // the context [scope] made current
+    private var context: Context? = null
 
     /*
      * The context is made current (and the baggage put in the MDC) on the request thread when the request is matched.
@@ -209,6 +260,30 @@ class TelemetryApplicationEventListener @Inject constructor(
     private fun closeScope() {
       scope?.close()
       scope = null
+      context = null
+    }
+
+    /**
+     * Replaces the request's context with one that has this baggage as well. Only while that context is the current
+     * one, so the scope swapped is always the innermost and nothing is closed out of order.
+     */
+    override fun add(key: String, value: String) {
+      val current = context
+      val currentScope = scope
+      // an identity check: the SDK's ThreadLocalContextStorage hands back the instance that was made current. The
+      // OpenTelemetry Java agent's bridged storage can return a new wrapper instead, and then every add is dropped
+      // here (logged at debug), so compare by contents if the agent is ever used
+      if (current == null || currentScope == null || Context.current() !== current) {
+        log.debug("baggage {} not added: the request's context is not current", key)
+        return
+      }
+
+      val name = key.lowercase()
+      val withBaggage = Baggage.fromContext(current).toBuilder().put(name, value).build().storeInContext(current)
+      currentScope.close()
+      scope = withBaggage.makeCurrent()
+      context = withBaggage
+      MDC.put(name, value)
     }
 
     private fun processRequest(request: ContainerRequest) {
@@ -219,6 +294,7 @@ class TelemetryApplicationEventListener @Inject constructor(
       )
 
       scope = extractedContext.makeCurrent()
+      context = extractedContext
       val extendedUriInfo = request.uriInfo
       val name: Optional<String> = extendedUriInfo.matchedTemplates.stream()
         .map { uriTemplate -> normalizePath(uriTemplate.template) }
@@ -233,6 +309,8 @@ class TelemetryApplicationEventListener @Inject constructor(
       if (baggage.size() > 0) {
         baggage.forEach { k, v -> MDC.put(k, v.value) }
       }
+
+      RequestBaggage.attach(request, this).forEach { (k, v) -> add(k, v) }
 
       span!!.setAttribute("HTTP_METHOD", request.method)
       span!!.setAttribute("HTTP_SCHEME", request.requestUri.scheme)
@@ -274,7 +352,8 @@ interface BaggageChecker {
 
   /**
    * Returns the current context with this baggage added. Contexts can't be changed, so it takes effect only once
-   * the caller makes it current (and closes the scope that gives back).
+   * the caller makes it current (and closes the scope that gives back). While handling an incoming request, use
+   * RequestBaggage instead.
    */
   fun addBaggageToCurrentContext(key: String, value: String): Context
 

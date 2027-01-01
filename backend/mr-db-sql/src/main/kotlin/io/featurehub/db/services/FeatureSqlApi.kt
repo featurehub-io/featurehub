@@ -165,6 +165,13 @@ class FeatureSqlApi @Inject constructor(
     featureValues: List<FeatureValue>,
     requireRoleCheck: PersonFeaturePermission
   ): List<FeatureValue> {
+    // as for a single value: someone who can't change anything is refused outright, whatever they sent. What each
+    // change needs is checked as it is made
+    if (!requireRoleCheck.hasWriteRole()) {
+      log.warn("roles {} are not enough to update the features of environment {}", requireRoleCheck, eid)
+      throw FeatureApi.NoAppropriateRole()
+    }
+
     require(
       featureValues.size == featureValues.map { obj: FeatureValue -> obj.key }.toSet().size
     ) { "Invalid update dataset" }
@@ -283,11 +290,11 @@ class FeatureSqlApi @Inject constructor(
         }
       }
     }
-    val appRoles = QDbAcl().application.isNotNull
+    // only the roles held in this application: a group can hold roles in others in the portfolio
+    val appRoles = QDbAcl().application.id.eq(appId)
       .select(QDbAcl.Alias.roles)
       .roles.isNotNull
       .group.whenArchived.isNull
-      .group.owningPortfolio.applications.id.eq(appId)
       .group.groupMembers.person.id.eq(person.id!!.id).findList()
       .map { appAcl: DbAcl -> convertUtils.splitApplicationRoles(appAcl.roles) }
       .flatten().toSet()

@@ -117,7 +117,11 @@ class EnvironmentSqlApi @Inject constructor(
       dupeEnvironmentNameCheck(env.name!!, environment)
     }
 
-    circularPriorEnvironmentCheck(env.priorEnvironmentId, environment)
+    // as with the other fields, leaving it out keeps the environment where it is in the order: the ordering
+    // endpoint moves environments
+    if (env.priorEnvironmentId != null) {
+      circularPriorEnvironmentCheck(env.priorEnvironmentId, environment)
+    }
 
     if (env.description != null) {
       environment.description = env.description
@@ -180,7 +184,11 @@ class EnvironmentSqlApi @Inject constructor(
       dupeEnvironmentNameCheck(env.name!!, environment)
     }
 
-    circularPriorEnvironmentCheck(env.priorEnvironmentId, environment)
+    // as with the other fields, leaving it out keeps the environment where it is in the order: the ordering
+    // endpoint moves environments
+    if (env.priorEnvironmentId != null) {
+      circularPriorEnvironmentCheck(env.priorEnvironmentId, environment)
+    }
 
     if (env.description != null) {
       environment.description = env.description
@@ -294,6 +302,17 @@ class EnvironmentSqlApi @Inject constructor(
     val newPriorEnvironment = if (priorEnvironmentId == null) null else convertUtils.byEnvironment(
       priorEnvironmentId
     )
+
+    // a named prior environment must be another live environment of the same application, as when creating one. The
+    // one it already has is accepted as it is: a full update sends it back unchanged, and an edit of something else
+    // (such as the description) must not be refused because of old data
+    if (priorEnvironmentId != null && priorEnvironmentId != environment.priorEnvironment?.id &&
+      (newPriorEnvironment == null || newPriorEnvironment.id == environment.id ||
+        newPriorEnvironment.whenArchived != null ||
+        newPriorEnvironment.parentApplication.id != environment.parentApplication.id)) {
+      throw EnvironmentApi.InvalidEnvironmentChangeException()
+    }
+
     if (newPriorEnvironment == null) {
       environment.priorEnvironment = null
     } else {

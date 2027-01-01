@@ -9,6 +9,7 @@ import io.featurehub.db.api.ServiceAccountApi
 import io.featurehub.db.model.DbApplication
 import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbOrganization
+import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.DbPortfolio
 import io.featurehub.db.model.DbServiceAccount
 import io.featurehub.db.model.query.QDbPerson
@@ -20,6 +21,7 @@ import io.featurehub.mr.model.CreateEnvironment
 import io.featurehub.mr.model.CreateGroup
 import io.featurehub.mr.model.CreateServiceAccount
 import io.featurehub.mr.model.EnvironmentGroupRole
+import io.featurehub.mr.model.Person
 import io.featurehub.mr.model.PersonType
 import io.featurehub.mr.model.RoleType
 import io.featurehub.mr.model.ServiceAccount
@@ -455,5 +457,60 @@ class ServiceAccount2Spec extends Base2Spec {
       foundSdkaccounts.findAll { it == PersonType.PERSON }.size() == 5
       newFoundAccounts.findAll { it == PersonType.PERSON}.size() == 0
       newFoundAccounts.findAll { it == PersonType.SDKSERVICEACCOUNT }.size() == 5
+  }
+
+  /** a person in a new group of the portfolio, which has READ in the environments given */
+  private Person memberWithReadIn(List<UUID> environmentIds, boolean admin = false) {
+    def dbPerson = new DbPerson.Builder().email("${ranName()}-kornaphat@featurehub.io").name("Kornaphat").build()
+    db.save(dbPerson)
+    def person = convertUtils.toPerson(dbPerson, Opts.empty())
+    def group = admin ? groupSqlApi.findPortfolioAdminGroup(portfolio1Id, Opts.empty()) :
+      groupSqlApi.createGroup(portfolio1Id, new CreateGroup().name(ranName()), superPerson)
+    groupSqlApi.addPersonsToGroup(group.id, [dbPerson.id], Opts.empty())
+    if (environmentIds) {
+      groupSqlApi.updateGroup(group.id, new UpdateGroup().version(group.version).environmentRoles(
+        environmentIds.collect { new EnvironmentGroupRole().roles([RoleType.READ]).environmentId(it) }
+      ), null, false, true, Opts.empty())
+    }
+    return person
+  }
+
+  /** the environments whose SDK urls the person is given for a service account that has READ in e1 and e2 */
+  private Set<UUID> environmentsWithKeys(Person person, UUID applicationId) {
+    def name = "chago-${ranName()}".toString()
+    sapi.create(portfolio1Id, superPerson, new CreateServiceAccount().name(name).description("chago").permissions(
+      [environment1, environment2].collect {
+        new ServiceAccountPermission().permissions([RoleType.READ]).environmentId(it.id)
+      }), Opts.empty())
+    def found = sapi.search(portfolio1Id, name, applicationId, person,
+      Opts.opts(FillOpts.ServiceAccountPermissionFilter, FillOpts.Permissions, FillOpts.SdkURL))
+    assert found.size() == 1
+    assert found[0].permissions.every { (it.sdkUrlClientEval == null) == (it.sdkUrlServerEval == null) }
+    return found[0].permissions.findAll { it.sdkUrlClientEval != null }*.environmentId as Set
+  }
+
+  def "a member with no roles in any environment is given no API keys"() {
+    expect:
+      environmentsWithKeys(memberWithReadIn([]), byApplication ? application1.id : null).isEmpty()
+    where:
+      byApplication << [true, false]
+  }
+
+  def "a member is given only the API keys of the environments they can read"() {
+    expect:
+      environmentsWithKeys(memberWithReadIn([environment1.id]), byApplication ? application1.id : null) ==
+        [environment1.id] as Set
+    where:
+      byApplication << [true, false]
+  }
+
+  def "portfolio admins and superusers are given all the API keys"() {
+    expect:
+      environmentsWithKeys(superPerson, byApplication ? application1.id : null) ==
+        [environment1.id, environment2.id] as Set
+      environmentsWithKeys(memberWithReadIn([], true), byApplication ? application1.id : null) ==
+        [environment1.id, environment2.id] as Set
+    where:
+      byApplication << [true, false]
   }
 }
