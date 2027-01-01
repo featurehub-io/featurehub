@@ -145,6 +145,20 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
     outputStream.notifyCanWrite(NonBlockingBufferHandler(response, outputStream, html))
   }
 
+  /**
+   * True only if the canonical (symlink and ".." resolved) location of [file] is the root folder or beneath it.
+   * The trailing separator stops a sibling such as "/var/www/html-private" matching "/var/www/html".
+   */
+  private fun isWithin(root: File, file: File): Boolean {
+    return try {
+      val rootPath = root.canonicalPath
+      val filePath = file.canonicalPath
+      filePath == rootPath || filePath.startsWith(if (rootPath.endsWith(File.separator)) rootPath else rootPath + File.separator)
+    } catch (e: IOException) {
+      false
+    }
+  }
+
   // ------------------------------------------------------- Protected Methods
   @Throws(java.lang.Exception::class)
   fun internal_handle(uri: String, request: Request, response: Response): Boolean {
@@ -155,6 +169,15 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
       val webDir = fileFolders[i]
       // local file
       resource = File(webDir, uri)
+
+      // defence in depth: do not rely on the container having rejected ".." - anything that resolves
+      // (including through symlinks) outside the mounted folder is treated as not found
+      if (!isWithin(webDir, resource)) {
+        log.warn("Refusing to serve path outside the web asset folder: {}", uri)
+        found = false
+        continue
+      }
+
       val exists = resource.exists()
       val isDirectory = resource.isDirectory
       if (exists && isDirectory) {
@@ -164,7 +187,7 @@ class AdminAppStaticHttpHandler constructor(private val offsetBaseUrl: String) :
           return true
         }
         val f = File(resource, "/index.html")
-        if (f.exists()) {
+        if (f.exists() && isWithin(webDir, f)) {
           resource = f
           found = true
           break

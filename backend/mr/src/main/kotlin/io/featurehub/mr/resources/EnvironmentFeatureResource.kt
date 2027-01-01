@@ -87,6 +87,11 @@ class EnvironmentFeatureResource @Inject constructor(
     eid: UUID, featureValues: List<FeatureValue>,
     securityContext: SecurityContext
   ): List<FeatureValue> {
+    // if any of them have duplicate strategy instances
+    if (featureValues.any { featureApi.duplicateRolloutStrategyInstances(it) }) {
+      throw WebApplicationException(412)
+    }
+
     val updated: List<FeatureValue>?
     try {
       updated = featureApi.updateAllFeatureValuesForEnvironment(
@@ -95,6 +100,8 @@ class EnvironmentFeatureResource @Inject constructor(
       )
     } catch (e: OptimisticLockingException) {
       throw WebApplicationException(409)
+    } catch (l: FeatureApi.LockedException) {
+      throw WebApplicationException("Feature Value is locked", 409)
     } catch (noAppropriateRole: FeatureApi.NoAppropriateRole) {
       throw ForbiddenException(noAppropriateRole)
     } catch (bad: RolloutStrategyValidator.InvalidStrategyCombination) {

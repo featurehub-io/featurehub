@@ -7,8 +7,8 @@ import jakarta.ws.rs.client.WebTarget
 import jakarta.ws.rs.core.Response
 import spock.lang.Specification
 
-class EnvironmentalSamlSourcesSpec extends Specification {
 
+class EnvironmentalSamlSourcesSpec extends Specification {
   def cleanup() {
     ThreadLocalConfigurationSource.clearContext()
   }
@@ -141,7 +141,9 @@ vPAw98CTIIgwcWti8n9Xch0v
     then:
       source.providers.size() == 1
       source.getSourceFromRegistrationId("sample").idpEntityId == "http://entityid"
-      source.requestRedirectUrl("sample") != null
+    and: "the login button goes to our own start of the login, which records the request only when a browser goes there"
+      source.requestRedirectUrl("sample") == "http://baseurl/saml/sample/auth"
+      source.requestRedirectUrl("orm") == null
   }
 
   def "we have metadata as a file source"() {

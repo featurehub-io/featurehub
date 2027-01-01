@@ -102,6 +102,9 @@ paths:
           description: "forbidden to create"
         409:
           description: "duplicate name"
+        422:
+          description: "A rule has a regular expression that could take too long to match (as the strategy validation's
+            attr_val_unsafe_regex). Patterns the strategy already had are left alone."
 
   /mr-api/portfolio/{portfolioId}/rollout-strategy-validation:
     parameters:
@@ -216,6 +219,9 @@ paths:
           description: "not found"
         409:
           description: "duplicate strategy name"
+        422:
+          description: "A rule has a regular expression that could take too long to match (as the strategy validation's
+            attr_val_unsafe_regex). Patterns the strategy already had are left alone."
     delete:
       security:
         - bearerAuth: [ ]

@@ -32,6 +32,12 @@ class SamlEnvironmentalFeature : Feature {
           .to(SamlImplementationProvider::class.java)
           .`in`(Singleton::class.java)
 
+        // for a single server only: a server that keeps them in a database binds its own with a higher rank
+        bind(InMemorySamlRequestStore::class.java)
+          .to(SamlRequestStore::class.java)
+          .`in`(Singleton::class.java)
+          .ranked(0)
+
         bind(EnvironmentSamlSourceProviderImpl::class.java)
           .to(EnvironmentSamlSourceProvider::class.java)
           .`in`(Singleton::class.java)
@@ -78,7 +84,9 @@ class EnvironmentSamlSourceProviderImpl : EnvironmentSamlSourceProvider {
 
 }
 
-class EnvironmentSamlSources @Inject constructor(provider: EnvironmentSamlSourceProvider) : SamlConfigSources, SSOProviderCollection {
+class EnvironmentSamlSources @Inject constructor(
+  provider: EnvironmentSamlSourceProvider,
+) : SamlConfigSources, SSOProviderCollection {
   private val log: Logger = LoggerFactory.getLogger(EnvironmentSamlSources::class.java)
   private val idpProviders: Map<String, SamlServiceProviderConfig>
   private val idpProvidersAsAuthProviders: List<AuthProviderInfo>
@@ -111,10 +119,12 @@ class EnvironmentSamlSources @Inject constructor(provider: EnvironmentSamlSource
   override val providers: Collection<AuthProviderInfo>
     get() = idpProvidersAsAuthProviders
 
-  override fun requestRedirectUrl(provider: String): String? {
-    val found = idpProviders[provider]
-    return if (found != null) SamlRequestGenerator(found).createRequest() else null
-  }
+  /**
+   * Our own /saml/{id}/auth, which records the request when the browser actually starts the login: building the
+   * provider's URL here would record one for every anonymous look at the login page.
+   */
+  override fun requestRedirectUrl(provider: String): String? =
+    idpProviders[provider]?.let { SamlServiceProviderConfig.authUrl(it) }
 }
 
 class EnvironmentalSamlServiceProviderConfig(private val samlProvider: String, client: Client) : SamlServiceProviderConfig {

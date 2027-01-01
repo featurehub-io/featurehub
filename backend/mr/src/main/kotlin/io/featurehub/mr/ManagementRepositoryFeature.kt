@@ -7,6 +7,7 @@ import io.featurehub.encryption.WebhookEncryptionFeature
 import io.featurehub.lifecycle.WebBaggageSource
 import io.featurehub.messaging.InternalDeliveryFeature
 import io.featurehub.mr.api.*
+import io.featurehub.web.security.saml.SamlRequestStore
 import io.featurehub.mr.resources.FeatureFilterResource
 import io.featurehub.mr.auth.*
 import io.featurehub.mr.events.EventingFeature
@@ -81,6 +82,9 @@ class ManagementRepositoryFeature : Feature {
       override fun configure() {
 
         if (oauth2ProvidersExist() || samlProvidersExist()) {
+          // above the in-memory store SAML binds, so every MR shares the SAML requests and used assertions
+          bind(DatabaseSamlRequestStore::class.java).to(SamlRequestStore::class.java).`in`(Singleton::class.java)
+            .ranked(10)
           bind(AuthProviders::class.java).to(AuthProviderCollection::class.java).`in`(Singleton::class.java)
         } else {
           bind(NoAuthProviders::class.java).to(AuthProviderCollection::class.java).`in`(Singleton::class.java)

@@ -334,4 +334,140 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
       ['2001:db8::1']  | ['2001:db8::1']                 || false
       ['2001:db8::1']  | ['2001:db8::1', '::1']          || true
   }
+
+  def "a regular expression that can take exponential time is refused: #pattern"() {
+    given:
+      def fv = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, [pattern])]
+    when:
+      def violations = validator.validateStrategies(FeatureValueType.BOOLEAN, fv, []).customStrategyViolations[fv[0]] ?: []
+    then:
+      violations.find { it.violation == RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX }?.id == "ling"
+    where:
+      pattern << ['^(a+)+$', '(\\w*)*kwong', '(x+x+)+y', '(ling|lingling)+$', '(a|aa)+$', '((ab)*)+c', '([a-z]+){2,}$',
+                  '(orm', 'ling' * 600, '(.|x)*y', '(|a)+b', '(?:uni|unicorn)+$',
+                  // alternatives that start with a group are looked into
+                  '^((ab)|(abab))+$', '^((?:ling)|(?:lingling))+$',
+                  // alternatives that start differently but can match the same character
+                  '^foo(a|[ab])+$', '^(\\d|[0-9a-f])+$', '^([a-c]|b)+$', '(?i)^(K|kwong)+$',
+                  // matching work the probes can't see, as it reads no characters
+                  '(?:){1000000000}', '(?:){1001}', 'a{0,5000}',
+                  // counts inside counts multiply, and a group that can match nothing is repeated without reading
+                  '^(?:(?:(?:){1000}){1000}){1000}$', '(?:(?:(?:(?:){1000}){1000}){1000}){1000}', '((?:a){100}){100}',
+                  '(?:){2}', '(a?|b?)*x',
+                  // with (?s) a dot matches a new line; and in Python it matches \r anyway
+                  '(?s)^(.|\\n)*x$', '^(?s:.|\\n)+x$', '^(?:.|\\r)*x$',
+                  // a back reference to a group that isn't there is an octal character in JavaScript and Python
+                  '^(?:a|\\141)+$', '\\1ling', '(a)\\10',
+                  // comments mode can hide what is repeated, so it is refused
+                  '(?x)^(\\x41+#\n)+$', '(?x)^(\\x41+#)\n)+$', '(?ix)^ling$', '(?x:orm)',
+                  // something repeated that nothing ends before the group starts again
+                  '((a|aa))+$', '(\\.?\\w+)*$', '(a+b?)+$', '(\\w+\\w)+$', '(\\w+(\\.|))+$', '(\\w+\\b)+$',
+                  // something repeated a varying number of times, however few, goes on too
+                  '^([a-z0-9]{1,10}-?)+$', '(a{1,10})+$', '(@{1,10})+$', '^(\\w{1,10}\\.?)+$', '^(\\d{1,3}\\.?)+$',
+                  '(a?a)+$', '^(,?,)+$',
+                  // JavaScript and Dart have no \\Q...\\E: they read a Q, then what is between them as a pattern
+                  '\\Q(a+)+\\E', '^\\Q(ling|lingling)+\\E$', '\\Q{1001}\\E',
+                  // and read other escapes that Java has and they don't as the letter itself
+                  '(\\h+h)+$', '(\\e+e)+$', '(\\R+R)+$', '\\x{1001}',
+                  // JavaScript and Dart end a character class at the first ] and have no classes inside classes, so what
+                  // Java reads as one class can have a repeated group after it
+                  '[^](a+)+]', '[](a+)+]', '[[](a+)+]]', '[^[](a+)+]]', '[a[b](a+)+]]', '[\\\\[](a+)+]]',
+                  // or a class that matches more: they have no && either
+                  '([\\w&&-]+a)+$',
+                  // and \\c is only a control character before a letter
+                  '[\\c](a+)+]',
+                  // small counts of a group that can match the same text in two ways, that multiply or follow one
+                  // another to a large one
+                  '^(?:(?:ab|ab){10}){3}$', '^(?:(?:ab|ab){10}){10}$', '^(?:ab|ab){10}(?:ab|ab){10}(?:ab|ab){10}$',
+                  '^(?:(?:ab|ab){6}){2}$', '^(?:x|(?:(?:ab|ab){4}y?){3})$', '^(?=(?:(?:ab|ab){10}){3}$)',
+                  '^(?>(?:(?:ab|ab){10}){3}$)', '^(?:(?:ab|ab){10}){3}+$',
+                  // or are written out, also where no quantifier follows the last one
+                  '^' + '(?:ab|ab)' * 30 + '$', '(?:ab|ab){10}((?:ab|ab){10})', '(?:ab|ab){10}((?:ab|ab){10})?x',
+                  // a group that is repeated without limit, or more than 10 times, and can match one repetition in two
+                  // ways, though what must be there ends each
+                  '^(?:(?:ab|ab)c)+$', '^(?:-(?:ab|ab))+$', '^(?:(?:ab|ab){10}c)+$', '^(?:a?a?c)+$',
+                  '^(?:a?a?c){30}$', '^(?:(?:a?a?c){10}){3}$', '^(?:[a-z]+\\d?[a-z0-9]*,)+$', '^(?:(?:ab)?(?:ab)?c)*$',
+                  '^(?:(?:ling|lingling)(?:ling)?,)+$', '^(?:(?:a?|b?)c)+$', '^(?=(?:a?a?c)+$)', '^(?:x|(?:-(?:a|ab)b?)+)$',
+                  '^(?>(?:a?a?c)+$)',
+                  // or is repeated a few times, and follows others that are, or is written out
+                  '^(?:a?a?c){10}(?:a?a?c){10}(?:a?a?c){10}$', '^(?:a?a?c){10}-(?:x|(?:a?a?c){2})$', '^(?:(?:a?a?c){4}-){3}$',
+                  '^' + 'a?a?c' * 30 + '$', '^' + '\\w+\\d*-' * 30 + '$', '^(?=(?:a?a?c){10}(?:a?a?c){10})',
+                  // the same fixed length twice, also when it is put together from two
+                  '^(?:(?:[0-9a-f]{24}|[0-9a-f]{24}),)+$', '^(?:(?:[0-9a-f]{20}[0-9a-f]{12}|[0-9a-f]{32}),)+$']
+  }
+
+  def "an ordinary regular expression is accepted: #pattern"() {
+    given:
+      def fv = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, [pattern])]
+    expect:
+      !(validator.validateStrategies(FeatureValueType.BOOLEAN, fv, []).customStrategyViolations[fv[0]] ?: [])
+        .any { it.violation == RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX }
+    where:
+      pattern << ['^ling.*kwong$', '^[a-z0-9._%+-]+@omuandco\\.example$', '(chago|fiona|uni)', '^\\d{3}-\\d{4}$',
+                  '[+*]+', '\\(a+\\)+', 'khon (kaen)?', '^(isaan)+$', 'a{2}b{1,3}', '(?i)^orm(korn)?\\b',
+                  '^(cat|dog)+$', '((chago)|(fiona))+', '(?:juad|tofu)*', '(?<name>ling)+',
+                  '^(\\d|[a-z])+$', '^([a-c]|[x-z])+$', '^((?:orm)|(?:kornaphat))+$', 'a{1000}', '^\\d{1,1000}$',
+                  // quoted text is fine when what is in it is safe as a pattern too, and this isn't a quote at all
+                  '^\\Qomu&co\\E$', '\\\\Q(ling)+', '(?-x)^ling$', '^\\p{L}+$', '^\\h+h$', '\\Aorm\\z', '^\\x{1F600}ling$',
+                  // brackets and & that Java and JavaScript read alike in a character class
+                  '^[\\[\\]]ling$', '^[^\\]]+$', '^\\[ling]$', '^[(a+)+]$', '^omu[&]co$', '^\\cJling$',
+                  // what must be there between the repetitions ends what is repeated inside
+                  '^\\w+(\\.\\w+)*@omuandco\\.example$', '^[a-z]+(-[a-z]+)*$', '([a-z0-9-]+\\.)+[a-z]{2,}',
+                  '^(ling\\d+,)+$', '^\\x6b+(\\x2e\\x6b+)*$',
+                  // what can't be backtracked into
+                  '(?>a+)+$', '(a++)+$', '^[a-z]++(-[a-z]++)*$', '^(?:a?+b?+c)+$', '^(?:(?>ab|ab)c)+$',
+                  // counts that can vary are fine when what must follow ends them
+                  '^([a-z]{2,3}-)+$', '^(\\d{1,3}\\.){3}\\d{1,3}$', '(ab?)+$', '(?:GET|POST)(?:,(?:GET|POST))*',
+                  // counts inside counts that multiply to no more than the limit, and a back reference to a group
+                  '((?:ab){10}){10}', '^(ling)-\\1$',
+                  // a few repetitions of words that start alike, also one after another or in different alternatives
+                  '^(?:GET|POST|PUT){10}$', '^(?:(?:ling|lingling){2}){5}$', '^(?:orm|ormkorn){3} (?:uni|unicorn){3}$',
+                  '^(?:(?:tofu|tom){10}|(?:juad|just){10})$', '^(?:(?:cat|dog){10}){3}$',
+                  // lists whose items start alike, or are followed by something that could start the next part of an
+                  // item, but can only be matched in one way
+                  '^(?:(?:GET|POST|PUT|PATCH),)+$', '^(?:(?:ling|lingling),)+$', '^(?:(?:[a-z]+\\.)*[a-z]+\\.[a-z]+,)+$',
+                  '^(?:[\\w.-]+@[\\w.-]+\\.[a-z]+;)+$', '^(?:(?:\\d{1,3}\\.){3}\\d{1,3},)+$', '^(?:a?b?c)+$',
+                  '^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12} )+$', '^(?:[a-z]+(?:-[a-z]+)*, ?)+$',
+                  '^(?:\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}(?::\\d{2})?)?,)+$',
+                  // a few groups that can match the same text in two ways
+                  '^(?:a?a?c){10}$', '^(?:a?a?c){5}-(?:a?a?c){5}$', '^(?:(?:a?a?c){10}|(?:b?b?c){10})$',
+                  // items of two fixed lengths
+                  '^(?:(?:[0-9a-f]{24}|[0-9a-f]{32}),)+$', '^(?:(?:[0-9a-f]{40}|[0-9a-f]{64}),)+$', '^(?:\\d*\\d{1000},)+$']
+  }
+
+  def "dates and date-times are checked too, as they match regular expressions as strings"() {
+    given:
+      def fv = [kwongStrategy(type, RolloutStrategyAttributeConditional.REGEX, ['^(\\d+-?)+$'])]
+    expect:
+      (validator.validateStrategies(FeatureValueType.BOOLEAN, fv, []).customStrategyViolations[fv[0]] ?: [])
+        .any { it.violation == RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX }
+    where:
+      type << [RolloutStrategyFieldType.DATE, RolloutStrategyFieldType.DATETIME]
+  }
+
+  def "an unsafe regular expression already saved in the rule is left alone, but a new one is refused"() {
+    given:
+      def saved = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, savedValues)]
+      def incoming = [kwongStrategy(RolloutStrategyFieldType.STRING, RolloutStrategyAttributeConditional.REGEX, values)]
+    when:
+      def violations = validator.validateStrategies(FeatureValueType.BOOLEAN, incoming, [], null, saved)
+        .customStrategyViolations[incoming[0]] ?: []
+    then:
+      violations.any { it.violation == RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX } == rejected
+    where:
+      savedValues      | values                        || rejected
+      ['^(a+)+$']      | ['^(a+)+$']                   || false
+      ['^(a+)+$']      | ['^(a+)+$', '(x+x+)+y']       || true
+      []               | ['^(a+)+$']                   || true
+  }
+
+  def "a regular expression on a type that never matches one is only reported as never matching"() {
+    given:
+      def fv = [kwongStrategy(RolloutStrategyFieldType.NUMBER, RolloutStrategyAttributeConditional.REGEX, ['^(a+)+$'])]
+    when:
+      def violations = validator.validateStrategies(FeatureValueType.BOOLEAN, fv, []).customStrategyViolations[fv[0]]
+    then:
+      violations*.violation.contains(RolloutStrategyViolationType.ATTR_CONDITIONAL_NEVER_MATCHES)
+      !violations*.violation.contains(RolloutStrategyViolationType.ATTR_VAL_UNSAFE_REGEX)
+  }
 }

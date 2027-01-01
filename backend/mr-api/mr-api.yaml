@@ -2488,6 +2488,7 @@ components:
         - attr_val_not_cidr
         - attr_unknown_failure
         - attr_conditional_never_matches
+        - attr_val_unsafe_regex
     RolloutStrategyCollectionViolationType:
       type: string
       enum:

@@ -964,7 +964,7 @@ class UpdateFeatureApiImpl@Inject constructor(
    * or only the lock, and sends nothing else: so the value changes only when [changingDefaultValue], the lock only
    * when [updatingLock], and strategies only when they are sent. Retired is sent as it is stored, unless it is being
    * changed: as with a value that has history, changing it on a locked value (one not unlocked in the same update)
-   * is refused.
+   * is refused. So is changing its value or strategies, or changing any of them without the role for it.
    */
   @Throws(FeatureApi.NoAppropriateRole::class, FeatureApi.LockedException::class)
   private fun updateFeatureValue(
@@ -982,13 +982,19 @@ class UpdateFeatureApiImpl@Inject constructor(
       (!dbFeatureValue.isLocked || unlocking)
 
     val retired = convertUtils.safeConvert(featureValue.retired)
-    if (retired != dbFeatureValue.retired) {
+    if (retired != dbFeatureValue.retired ||
+      (changingDefaultValue && valueOrStrategiesDiffer(featureValue, dbFeatureValue, valueType))) {
+      // trying to unlock it without the role for that is refused as such, as it is for a value that has history
+      if (dbFeatureValue.isLocked && updatingLock && java.lang.Boolean.FALSE == featureValue.locked && !unlocking) {
+        log.debug("trying to unlock a feature value and no permission")
+        throw FeatureApi.NoAppropriateRole()
+      }
       if (dbFeatureValue.isLocked && !unlocking) {
-        log.debug("feature value is locked, its retired flag cannot be changed")
+        log.debug("feature value is locked, its value, strategies and retired flag cannot be changed")
         throw FeatureApi.LockedException()
       }
       if (!person.hasChangeValueRole()) {
-        log.debug("trying to change retired and no permission")
+        log.debug("trying to change value, strategies or retired and no permission")
         throw FeatureApi.NoAppropriateRole()
       }
     }
@@ -1002,6 +1008,10 @@ class UpdateFeatureApiImpl@Inject constructor(
         // this should only hit on the 1st try around.
         dbFeatureValue.sharedRolloutStrategies =
           updateSharedRolloutStrategies(featureValue, dbFeatureValue, dbFeatureValue.feature.parentApplication.id)
+      }
+      if (featureValue.portfolioStrategyInstances != null) {
+        dbFeatureValue.sharedPortfolioRolloutStrategies =
+          updateSharedPortfolioStrategies(featureValue, dbFeatureValue, dbFeatureValue.feature.parentApplication.portfolio.id)
       }
     }
 
@@ -1023,6 +1033,72 @@ class UpdateFeatureApiImpl@Inject constructor(
     dbFeatureValue.retired = retired
   }
 
+  /**
+   * Is the value, or are any strategies that were sent, different from what is stored?
+   */
+  private fun valueOrStrategiesDiffer(
+    featureValue: FeatureValue, existing: DbFeatureValue, valueType: FeatureValueType
+  ): Boolean {
+    return comparable(convertFeatureValueToDefaultValue(featureValue, valueType), valueType) !=
+        comparable(existing.defaultValue, valueType) ||
+      featureValue.rolloutStrategies?.let { sent ->
+        sent.map { comparable(it, valueType) } != existing.rolloutStrategies.map { comparable(it, valueType) }
+      } ?: false ||
+      featureValue.rolloutStrategyInstances?.let { sent ->
+        sent.map { comparable(it, valueType) } != existing.sharedRolloutStrategies.map {
+          Triple(it.rolloutStrategy.id, comparable(it.value, valueType), it.percentageOverride)
+        }
+      } ?: false ||
+      featureValue.portfolioStrategyInstances?.let { sent ->
+        sent.map { comparable(it, valueType) } != existing.sharedPortfolioRolloutStrategies.map {
+          Triple(it.rolloutStrategy.id, comparable(it.value, valueType), it.percentageOverride)
+        }
+      } ?: false
+  }
+
+  /**
+   * A value in a form that is equal whenever it is the same value to the person who reads it and sends it back: 5, 5.0
+   * and 5.00 are one number, and a boolean that was never set is read as false.
+   */
+  private fun comparable(value: Any?, valueType: FeatureValueType): Any? {
+    val text = value?.toString()
+    return when (valueType) {
+      FeatureValueType.BOOLEAN -> text ?: "false"
+      FeatureValueType.NUMBER -> text?.toBigDecimalOrNull()?.stripTrailingZeros() ?: text
+      FeatureValueType.STRING, FeatureValueType.JSON -> text
+    }
+  }
+
+  private fun comparable(strategy: RolloutStrategyInstance, valueType: FeatureValueType) =
+    Triple(strategy.strategyId, comparable(strategy.value, valueType), strategy.percentageOverride)
+
+  // everything else about the strategy has to be equal as it is
+  private fun comparable(strategy: RolloutStrategy, valueType: FeatureValueType): RolloutStrategy =
+    strategy.copy().value(comparable(strategy.value, valueType))
+
+  private fun updateSharedPortfolioStrategies(
+    featureValue: FeatureValue,
+    dbFeatureValue: DbFeatureValue,
+    portfolioId: UUID
+  ): MutableList<DbPortfolioStrategyForFeatureValue> {
+    val existing = dbFeatureValue.sharedPortfolioRolloutStrategies.associateBy { it.rolloutStrategy.id }
+
+    val sent = featureValue.portfolioStrategyInstances ?: listOf()
+    // only strategies being newly attached have to be in this portfolio and not archived
+    val added = convertPortfolioStrategiesToSharedStrategies(
+      dbFeatureValue, sent.filter { existing[it.strategyId] == null }, portfolioId
+    ).associateBy { it.rolloutStrategy.id }
+
+    // in the order they were sent, keeping the rows of the ones already attached
+    return sent.mapIndexedNotNull { pos, s ->
+      existing[s.strategyId]?.also {
+        it.value = s.value?.toString()
+        it.percentageOverride = s.percentageOverride
+        it.sortOrder = pos
+      } ?: added[s.strategyId]?.also { it.sortOrder = pos }
+    }.toMutableList()
+  }
+
   private fun updateSharedRolloutStrategies(
     featureValue: FeatureValue,
     dbFeatureValue: DbFeatureValue,
@@ -1037,6 +1113,7 @@ class UpdateFeatureApiImpl@Inject constructor(
       val match = existing.find { strategy -> strategy.rolloutStrategy.id == s.strategyId }
       if (match != null) { // already in the list
         match.value = s.value?.toString()
+        match.percentageOverride = s.percentageOverride
         match.sortOrder = pos
         newList.add(match)
       } else { // new shared strategy reference
@@ -1044,7 +1121,8 @@ class UpdateFeatureApiImpl@Inject constructor(
           ?.let { foundAppStrategy ->
             newList.add(
               DbStrategyForFeatureValue.Builder().featureValue(dbFeatureValue)
-                .rolloutStrategy(foundAppStrategy).value(s.value?.toString()).enabled(true).sortOrder(pos).build()
+                .rolloutStrategy(foundAppStrategy).value(s.value?.toString())
+                .percentageOverride(s.percentageOverride).enabled(true).sortOrder(pos).build()
             )
           }
       }
@@ -1053,11 +1131,28 @@ class UpdateFeatureApiImpl@Inject constructor(
     return newList
   }
 
+  /**
+   * Every way of creating a value comes through here, so this is where the roles for it are checked.
+   */
   @Throws(FeatureApi.NoAppropriateRole::class)
   override fun onlyCreateFeatureValueForEnvironment(
     eid: UUID, key: String, featureValue: FeatureValue,
     person: PersonFeaturePermission
   ): FeatureValue? {
+    if (!person.hasChangeValueRole() && !person.hasLockRole() && !person.hasUnlockRole()) {
+      log.debug("roles {} are not enough to create a value for {} in environment {}", person, key, eid)
+      throw FeatureApi.NoAppropriateRole()
+    }
+
+    // the same parts of a value that need this role to change once it exists
+    if (!person.hasChangeValueRole() && (featureValue.retired == true ||
+        !featureValue.rolloutStrategies.isNullOrEmpty() ||
+        !featureValue.rolloutStrategyInstances.isNullOrEmpty() ||
+        !featureValue.portfolioStrategyInstances.isNullOrEmpty())) {
+      log.debug("trying to create a value with strategies or retired and no permission")
+      throw FeatureApi.NoAppropriateRole()
+    }
+
     val environ = convertUtils.byEnvironment(eid) ?: return null
     val dbPerson = convertUtils.byPerson(person.person) ?: return null
     val appFeature = QDbApplicationFeature()

@@ -15,4 +15,7 @@ class BaggageSourceAuth: WebBaggageSource {
 
     return listOf()
   }
+
+  // only an authenticated request says who the caller is: one sent by the caller could name anyone
+  override fun ownedKeys(): Set<String> = setOf("x-fh-uid")
 }

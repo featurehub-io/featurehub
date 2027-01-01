@@ -95,6 +95,8 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
       }
   }
 
+  /** an admin gives this person a temporary password, which also ends their login sessions, in one transaction */
+  @Transactional
   override fun resetPassword(id: UUID, password: String, changedBy: UUID, reactivate: Boolean): Person? {
     val whoChanged = convertUtils.byPerson(changedBy) ?: return null
     val person = convertUtils.byPerson(id) ?: return null
@@ -111,6 +113,13 @@ class AuthenticationSqlApi @Inject constructor(private val convertUtils: Convers
             person.whenArchived = null
           }
           updateUser(person)
+
+          // as archiving a person does: a stolen session must not come back once the new password is set
+          val sessions = QDbLogin().person.id.eq(person.id).delete()
+          if (sessions > 0) {
+            log.info("{} login sessions of {} ended by {} resetting their password", sessions, id, whoChanged.id)
+          }
+
           log.debug("reset user {} password", id)
           convertUtils.toPerson(person)
         }

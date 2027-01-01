@@ -3554,6 +3554,12 @@ abstract class AppLocalizations {
   /// **'This condition never matches this type of value, so the rule switches nothing on. Choose another condition.'**
   String get strategyAttrConditionalNeverMatches;
 
+  /// Validation: a regular expression in a rule is invalid, too long, or could take exponential time
+  ///
+  /// In en, this message translates to:
+  /// **'This regular expression isn\'t valid in the (Java) dialect FeatureHub checks it with, or could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.'**
+  String get strategyAttrValUnsafeRegex;
+
   /// Banner in the strategy editor when a saved strategy no longer passes validation
   ///
   /// In en, this message translates to:

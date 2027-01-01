@@ -33,6 +33,13 @@ interface RolloutStrategyValidator {
 
   class InvalidStrategyCombination(val failure: ValidationFailure) : Exception()
 
+  /**
+   * An application or portfolio strategy has a rule with a regular expression that could take exponential time
+   * (ATTR_VAL_UNSAFE_REGEX), other than one it already had. [attributeIds] are those rules.
+   */
+  class UnsafeRegexException(val attributeIds: List<String>) :
+    RuntimeException("a rule's regular expression could take too long to match: $attributeIds")
+
   fun validateStrategies(
     featureValueType: FeatureValueType?, customStrategies: List<RolloutStrategy>,
     sharedStrategies: List<RolloutStrategyInstance>

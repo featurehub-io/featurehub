@@ -3,6 +3,7 @@ package io.featurehub.db.services
 import groovy.transform.CompileStatic
 import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.Opts
+import io.featurehub.db.api.RolloutStrategyValidator
 import io.featurehub.db.messaging.FeatureMessagingPublisher
 import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbFeatureValue
@@ -13,6 +14,7 @@ import io.featurehub.db.publish.CacheSourceFeatureGroupSqlApi
 import io.featurehub.mr.events.common.CacheSource
 import io.featurehub.mr.model.Application
 import io.featurehub.mr.model.ApplicationPermissions
+import io.featurehub.mr.model.CreateEnvironment
 import io.featurehub.mr.model.CreateFeature
 import io.featurehub.mr.model.EnvironmentPermission
 import io.featurehub.mr.model.Feature
@@ -60,6 +62,51 @@ class FeatureGroupSpec extends Base3Spec {
     return applicationSqlApi.createApplicationFeature(app1.id,
       new CreateFeature().name(key).description(key).key(key).valueType(type),
       superPerson, Opts.empty()).find { it.key == key }
+  }
+
+  static GroupRolloutStrategy regexStrategy(String name, String pattern) {
+    return new GroupRolloutStrategy().name(name).attributes([
+      new RolloutStrategyAttribute().conditional(RolloutStrategyAttributeConditional.REGEX)
+        .fieldName("city").values([pattern]).type(RolloutStrategyFieldType.STRING)
+    ])
+  }
+
+  /** gives the group's strategies without the checks, as ones saved before they existed */
+  @CompileStatic
+  static void saveStrategiesDirectly(UUID id, List<GroupRolloutStrategy> strategies) {
+    def group = new QDbFeatureGroup().id.eq(id).findOne()
+    group.strategies = strategies
+    group.save()
+  }
+
+  def "a feature group's strategy with an unsafe regular expression is refused, unless the rule was saved with it"() {
+    given: "an environment of its own, as other tests count the groups in env1"
+      def env = environmentSqlApi.create(new CreateEnvironment().description("isaan")
+        .name(RandomStringUtils.secure().nextAlphabetic(10)), app1.id, superPerson)
+    when: "a group is created with one"
+      fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate().name(RandomStringUtils.secure().nextAlphabetic(10))
+        .environmentId(env.id).strategies([regexStrategy("kwong", '^(ling|lingling)+$')]))
+    then:
+      thrown(RolloutStrategyValidator.UnsafeRegexException)
+    when: "one was saved before the check"
+      def created = fgApi.createGroup(app1.id, superPerson, new FeatureGroupCreate()
+        .name(RandomStringUtils.secure().nextAlphabetic(10)).environmentId(env.id)
+        .strategies([regexStrategy("kwong", '^khon kaen$')]))
+      def strategies = fgApi.getGroup(app1.id, created.id).strategies
+      strategies[0].attributes[0].values = ['^(ling|lingling)+$']
+      saveStrategiesDirectly(created.id, strategies)
+    and: "it is updated with that pattern kept and a percentage added"
+      strategies[0].percentage = 20
+      def updated = fgApi.updateGroup(app1.id, superPerson, new FeatureGroupUpdate().id(created.id)
+        .version(fgApi.getGroup(app1.id, created.id).version).strategies(strategies))
+    then:
+      updated.strategies[0].percentage == 20
+      updated.strategies[0].attributes[0].values == ['^(ling|lingling)+$']
+    when: "the pattern is copied into a new strategy"
+      fgApi.updateGroup(app1.id, superPerson, new FeatureGroupUpdate().id(created.id).version(updated.version)
+        .strategies(updated.strategies + [regexStrategy("orm", '^(ling|lingling)+$')]))
+    then:
+      thrown(RolloutStrategyValidator.UnsafeRegexException)
   }
 
   def "i expect that the archive strategy got a listener attached"() {

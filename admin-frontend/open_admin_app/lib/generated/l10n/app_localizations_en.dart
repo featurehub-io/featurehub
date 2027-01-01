@@ -1990,6 +1990,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This condition never matches this type of value, so the rule switches nothing on. Choose another condition.';
 
   @override
+  String get strategyAttrValUnsafeRegex =>
+      'This regular expression isn\'t valid in the (Java) dialect FeatureHub checks it with, or could take too long to check, which would slow down every application using the feature (for example a repeated group like (a+)+, or alternatives like (a|aa)+). Simplify it, and keep it under 1000 characters.';
+
+  @override
   String get strategySavedInvalid =>
       'This strategy was saved with rules that are no longer valid (shown below). It can\'t be updated until they are fixed.';
 
