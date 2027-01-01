@@ -56,6 +56,7 @@ class TokenRequests {
       method,
       headers: { Authorization: `Bearer ${this.token}`, ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: data === undefined ? undefined : JSON.stringify(data),
+      signal: AbortSignal.timeout(20_000), // dispose has to finish within the minute an afterAll is given
     }).catch((e: Error) => {
       // what Node says went wrong, such as ECONNREFUSED: it has nothing of the request in it
       throw new Error(`${method} ${url} got no response: ${(e.cause as { code?: string })?.code ?? e.message}`);
@@ -469,8 +470,8 @@ export class MrApi {
   async dispose() {
     try {
       if (usingToken()) {
-        // each one on its own, so one that fails, even with no response at all, leaves the rest to be deleted
-        for (const id of [...this.portfolioIds]) {
+        // each on its own and all at once, so one that fails, or gets no response at all, leaves the rest to be deleted
+        await Promise.all([...this.portfolioIds].map(async id => {
           try {
             const response = await this.send('DELETE', `/portfolio/${id}`);
             if (response.ok()) {
@@ -481,7 +482,7 @@ export class MrApi {
           } catch (e) {
             console.warn(`could not delete portfolio ${id}: ${e}`);
           }
-        }
+        }));
       }
     } finally {
       await this.api.dispose();
