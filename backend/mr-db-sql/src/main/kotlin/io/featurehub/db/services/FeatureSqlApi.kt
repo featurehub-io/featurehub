@@ -11,9 +11,11 @@ import io.featurehub.db.api.Opts
 import io.featurehub.db.api.PersonFeaturePermission
 import io.featurehub.db.api.RolloutStrategyValidator
 import io.featurehub.db.model.DbAcl
+import io.featurehub.db.model.DbApplication
 import io.featurehub.db.model.DbApplicationFeature
 import io.featurehub.db.model.DbEnvironment
 import io.featurehub.db.model.DbFeatureValue
+import io.featurehub.db.model.DbPerson
 import io.featurehub.db.model.query.QDbAcl
 import io.featurehub.db.model.query.QDbApplication
 import io.featurehub.db.model.query.QDbApplicationFeature
@@ -625,7 +627,8 @@ class FeatureSqlApi @Inject constructor(
         }
       }
 
-      if (permEnvs.isEmpty() && !personAdmin) {
+      // a role in the application itself lets them read its features, though there are no values they can see
+      if (permEnvs.isEmpty() && !personAdmin && !hasApplicationRole(app, dbPerson)) {
         return null
       }
 
@@ -658,6 +661,13 @@ class FeatureSqlApi @Inject constructor(
     }
     return null
   }
+
+  private fun hasApplicationRole(app: DbApplication, person: DbPerson): Boolean =
+    QDbAcl()
+      .application.eq(app)
+      .group.whenArchived.isNull
+      .group.groupMembers.person.eq(person)
+      .exists()
 
   private fun deduplicateEnvironmentFeatureValues(
     permEnvs: List<EnvironmentFeatureValues>,
