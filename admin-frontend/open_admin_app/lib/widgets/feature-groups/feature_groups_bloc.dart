@@ -106,8 +106,10 @@ class FeatureGroupsBloc implements Bloc, ManagementRepositoryAwareBloc {
         mrClient.streamValley.getCurrentApplicationEnvironments();
         triggerEnvironmentListener = false;
       }
-      await getPermissions(appId);
     }
+    // with no application, this clears the roles, and an earlier application's answer that is still on its way is
+    // then ignored when it arrives
+    await getPermissions(appId);
   }
 
   /// The roles in the current environment, or with [envId] those in that one, which are then kept whatever becomes the

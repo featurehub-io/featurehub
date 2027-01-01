@@ -132,6 +132,22 @@ void main() {
     expect(bloc.envRoleTypeStream.value, contains(RoleType.CHANGE_VALUE));
   });
 
+  test('the permissions of an application left for none are ignored when they arrive late',
+      () async {
+    final left = client.apiClient.slow[_pastry] = Completer();
+    client.streamValley.envId.add(_khonKaen);
+    client.streamValley.appId.add(_pastry);
+    await pumpEventQueue();
+    client.streamValley.appId.add(null);
+    await pumpEventQueue();
+
+    left.complete();
+    await pumpEventQueue();
+
+    expect(bloc.userRoles, isNull);
+    expect(bloc.envRoleTypeStream.value, isEmpty);
+  });
+
   group('the settings page of a group, which asks for its environment\'s roles',
       () {
     test('keeps them when another environment is current, or becomes so',
