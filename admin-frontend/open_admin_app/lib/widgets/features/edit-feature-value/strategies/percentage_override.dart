@@ -29,18 +29,18 @@ class _PercentageOverrideWidgetState extends State<PercentageOverrideWidget> {
   final TextEditingController _strategyPercentage = TextEditingController();
   final debouncer = Debouncer(milliseconds: 300);
 
-  @override
-  void initState() {
-    super.initState();
-
-    _strategyPercentage.text = percentageText(widget.strategyInstance.percentageOverride);
-  }
+  // where what is in the field came from
+  String? _shown;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
 
-    _strategyPercentage.text = percentageText(widget.strategyInstance.percentageOverride);
+    // this is also called as the row is moved, when what is being typed may not have been passed on yet
+    final percentage = percentageText(widget.strategyInstance.percentageOverride);
+    if (percentage != _shown) {
+      _strategyPercentage.text = _shown = percentage;
+    }
   }
 
   @override
@@ -51,8 +51,10 @@ class _PercentageOverrideWidgetState extends State<PercentageOverrideWidget> {
       mainAxisAlignment: MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(l10n.percentageOverrideRolloutAt,
-            style: Theme.of(context).textTheme.bodySmall),
+        Flexible(
+          child: Text(l10n.percentageOverrideRolloutAt,
+              style: Theme.of(context).textTheme.bodySmall),
+        ),
         const SizedBox(width: 6.0),
         SizedBox(
           width: 48.0,

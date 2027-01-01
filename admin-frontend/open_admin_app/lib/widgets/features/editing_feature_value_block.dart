@@ -4,6 +4,7 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/fhos_logger.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.dart';
 import 'package:rxdart/rxdart.dart';
@@ -14,7 +15,6 @@ class EditingFeatureValueBloc implements Bloc {
   final String portfolioId;
 
   late FeatureServiceApi _featureServiceApi;
-  late FeatureHistoryServiceApi _featureHistoryServiceApi;
   late ApplicationRolloutStrategyServiceApi _applicationStrategyServiceApi;
   late PortfolioRolloutStrategyServiceApi _portfolioRolloutStrategyServiceApi;
 
@@ -29,30 +29,19 @@ class EditingFeatureValueBloc implements Bloc {
   late StreamSubscription<FeatureValue> _featureValueStreamSubscription;
 
   late final BehaviorSubject<List<RolloutStrategy>> _strategySource;
-  Stream<List<RolloutStrategy>> get strategies => _strategySource.stream;
+
+  /// This value's own strategies as they are now, in the order they are checked. [currentFv] says when they change, as it
+  /// does for those of the other kinds.
+  List<RolloutStrategy> get ownStrategies => _strategySource.value;
 
   late final BehaviorSubject<List<RolloutStrategyInstance>>
       _applicationStrategySource;
-  Stream<List<RolloutStrategyInstance>> get applicationStrategies =>
-      _applicationStrategySource
-          .stream; // should it be ApplicationRolloutStrategy type?
+  List<RolloutStrategyInstance> get applicationInstances =>
+      _applicationStrategySource.value;
   late final BehaviorSubject<List<RolloutStrategyInstance>>
     _portfolioStrategySource;
-
-  Stream<List<RolloutStrategyInstance>> get portfolioStrategies =>
-    _portfolioStrategySource.stream;
-
-  late final BehaviorSubject<List<ListApplicationRolloutStrategyItem>>
-      _availableApplicationStrategiesSource;
-  Stream<List<ListApplicationRolloutStrategyItem>>
-      get availableApplicationStrategies =>
-          _availableApplicationStrategiesSource.stream;
-
-  late final BehaviorSubject<List<ListPortfolioRolloutStrategyItem>>
-    _availablePortfolioStrategiesSource;
-  Stream<List<ListPortfolioRolloutStrategyItem>>
-  get availablePortfolioStrategies =>
-      _availablePortfolioStrategiesSource.stream;
+  List<RolloutStrategyInstance> get portfolioInstances =>
+      _portfolioStrategySource.value;
 
   final _isFeatureValueUpdatedSource = BehaviorSubject<bool>.seeded(false);
   BehaviorSubject<bool> get isFeatureValueUpdatedStream =>
@@ -60,9 +49,6 @@ class EditingFeatureValueBloc implements Bloc {
 
   final _currentFv = BehaviorSubject<FeatureValue>();
   ValueStream<FeatureValue> get currentFv => _currentFv.stream;
-
-  final _featureHistoryListSource = BehaviorSubject<FeatureHistoryItem?>();
-  ValueStream<FeatureHistoryItem?> get featureHistoryListSource => _featureHistoryListSource.stream;
 
   EditingFeatureValueBloc(
       this.mrClient,
@@ -73,8 +59,6 @@ class EditingFeatureValueBloc implements Bloc {
       this.environmentFeatureValue) {
     _featureServiceApi =
         FeatureServiceApi(mrClient.apiClient);
-    _featureHistoryServiceApi =
-        FeatureHistoryServiceApi(mrClient.apiClient);
     _applicationStrategyServiceApi = ApplicationRolloutStrategyServiceApi(
         mrClient.apiClient);
     _portfolioRolloutStrategyServiceApi = PortfolioRolloutStrategyServiceApi(mrClient.apiClient);
@@ -85,23 +69,13 @@ class EditingFeatureValueBloc implements Bloc {
     _applicationStrategySource =
         BehaviorSubject<List<RolloutStrategyInstance>>.seeded(
             [...currentFeatureValue.rolloutStrategyInstances ?? []]);
-    _availableApplicationStrategiesSource =
-        BehaviorSubject<List<ListApplicationRolloutStrategyItem>>.seeded([]);
     _portfolioStrategySource =
       BehaviorSubject<List<RolloutStrategyInstance>>.seeded(
         [...currentFeatureValue.portfolioStrategyInstances ?? []]);
-    _availablePortfolioStrategiesSource =
-      BehaviorSubject<List<ListPortfolioRolloutStrategyItem>>.seeded([]);
-
     environmentId = environmentFeatureValue.environmentId;
     addFeatureValueToStream(featureValue);
     _featureValueStreamSubscription = _currentFv.listen(featureValueHasChanged);
-  }
-
-  String? _selectedStrategyIdToAdd;
-
-  set selectedStrategyToAdd(String? selectedStrategyToAdd) {
-    _selectedStrategyIdToAdd = selectedStrategyToAdd;
+    loadRules();
   }
 
   /*
@@ -115,7 +89,7 @@ class EditingFeatureValueBloc implements Bloc {
       dynamic value;
 
       if (feature.valueType == FeatureValueType.BOOLEAN) {
-        value = !(featureValue.valueBoolean ?? false);
+        value = !(currentFeatureValue.valueBoolean ?? false);
       }
 
       strategies.add(rs.toRolloutStrategy(value)!);
@@ -262,7 +236,8 @@ class EditingFeatureValueBloc implements Bloc {
     _currentFv.close();
     _isFeatureValueUpdatedSource.close();
     _strategySource.close();
-    _featureHistoryListSource.close();
+    _sharedStrategies.close();
+    _groupRules.close();
   }
 
   /// What saving would take away from scheduled rollouts, by removing strategies they change.
@@ -288,67 +263,183 @@ class EditingFeatureValueBloc implements Bloc {
         applicationId, feature.key, [currentFeatureValue]);
   }
 
-  Future<void> getHistory() async {
-    var featureHistory = await _featureHistoryServiceApi.listFeatureHistory(
-        applicationId,
-        order: FeatureHistoryOrder.desc,
-        environmentIds: [environmentId],
-        featureIds: [feature.id!],
-        max: 20); //showing last 20
-    if (!_featureHistoryListSource.isClosed) {
-      _featureHistoryListSource.add(featureHistory.items.firstOrNull);
+  /// the application and portfolio strategies there are to choose from, with their rules
+  final _sharedStrategies =
+      BehaviorSubject<SharedStrategies>.seeded(const SharedStrategies());
+  ValueStream<SharedStrategies> get sharedStrategies =>
+      _sharedStrategies.stream;
+  bool _readingShared = false;
+
+  /// Reads the application and portfolio strategies that haven't been yet. One of the two can fail on its own, which
+  /// the result says, as what a strategy is for can be left out, but not that there are some to choose from.
+  ///
+  /// With [again] those that have been are too, for what was added since. They stay as they are until then.
+  Future<void> loadSharedStrategies({bool again = false}) async {
+    final had = _sharedStrategies.value;
+    if (_readingShared || (had.loaded && !again)) return;
+    _readingShared = true;
+    if (!had.loaded) {
+      _sharedStrategies.add(SharedStrategies(
+          application: had.application,
+          portfolio: had.portfolio,
+          loading: true));
     }
+
+    Future<List<SharedStrategy>?> read(
+        Future<List<SharedStrategy>> Function() strategies) async {
+      try {
+        return await strategies();
+      } catch (e, s) {
+        fhosLogger.fine('unable to load shared strategies', e, s);
+        return null;
+      }
+    }
+
+    final (application, portfolio) = await (
+      had.application != null && !again
+          ? Future.value(had.application)
+          : read(() async => [
+                for (final item in (await _applicationStrategyServiceApi
+                        .listApplicationStrategies(applicationId, max: 1000))
+                    .items)
+                  SharedStrategy(
+                      kind: StrategyTooltipKind.application,
+                      id: item.strategy.id,
+                      name: item.strategy.name,
+                      percentage: item.strategy.percentage,
+                      attributes: item.strategy.attributes)
+              ]),
+      had.portfolio != null && !again
+          ? Future.value(had.portfolio)
+          : read(() async => [
+                for (final item in (await _portfolioRolloutStrategyServiceApi
+                        .listPortfolioStrategies(portfolioId, max: 1000))
+                    .items)
+                  SharedStrategy(
+                      kind: StrategyTooltipKind.portfolio,
+                      id: item.strategy.id,
+                      name: item.strategy.name,
+                      percentage: item.strategy.percentage,
+                      attributes: item.strategy.attributes)
+              ]),
+    ).wait;
+    _readingShared = false;
+    if (_sharedStrategies.isClosed) return;
+    _sharedStrategies.add(SharedStrategies(
+        application: application ?? had.application,
+        portfolio: portfolio ?? had.portfolio));
   }
 
-  Future<void> getApplicationStrategies() async {
-    var appStrategiesList = await _applicationStrategyServiceApi
-        .listApplicationStrategies(applicationId, max: 1000);
-    _availableApplicationStrategiesSource.add(appStrategiesList.items);
+  /// the strategy of each feature group this value has one from, by the group's id. One that can't be read is left out
+  final _groupRules =
+      BehaviorSubject<Map<String, GroupRolloutStrategy>>.seeded(const {});
+  ValueStream<Map<String, GroupRolloutStrategy>> get groupRules =>
+      _groupRules.stream;
+
+  /// Reads who the strategies already on this value are for, as the value only has what they serve.
+  Future<void> loadRules() async {
+    if (_applicationStrategySource.value.isNotEmpty ||
+        _portfolioStrategySource.value.isNotEmpty) {
+      unawaited(loadSharedStrategies());
+    }
+    final groups = {
+      for (final s
+          in featureValue.featureGroupStrategies ?? <ThinGroupRolloutStrategy>[])
+        ?s.featureGroupId
+    };
+    if (groups.isEmpty) return;
+    final api = FeatureGroupServiceApi(mrClient.apiClient);
+    final rules = <String, GroupRolloutStrategy>{};
+    await Future.wait([
+      for (final id in groups)
+        () async {
+          try {
+            final group = await api.getFeatureGroup(applicationId, id);
+            final strategy = group.strategies?.firstOrNull;
+            if (strategy != null) rules[id] = strategy;
+          } catch (e, s) {
+            fhosLogger.fine('unable to load feature group $id', e, s);
+          }
+        }()
+    ]);
+    if (!_groupRules.isClosed) _groupRules.add(rules);
   }
 
-  void clearHistory() {
-    _featureHistoryListSource.add(null);
+  /// whether this value has [strategy] already
+  bool uses(SharedStrategy strategy) =>
+      _instances(strategy.kind).value.any((s) => s.strategyId == strategy.id);
+
+  BehaviorSubject<List<RolloutStrategyInstance>> _instances(
+          StrategyTooltipKind kind) =>
+      kind == StrategyTooltipKind.application
+          ? _applicationStrategySource
+          : _portfolioStrategySource;
+
+  /// Adds a shared strategy after the others of its kind. As with a new one, it turns a flag to what it isn't by default.
+  void addSharedStrategy(SharedStrategy strategy) {
+    if (uses(strategy)) return;
+    _instances(strategy.kind).value.add(RolloutStrategyInstance(
+        value: feature.valueType == FeatureValueType.BOOLEAN
+            ? !(currentFeatureValue.valueBoolean ?? false)
+            : null,
+        name: strategy.name,
+        strategyId: strategy.id));
+    _updated(strategy.kind);
   }
 
-  void addApplicationStrategy() {
-    if (_selectedStrategyIdToAdd != null) {
-      final strategyList = _availableApplicationStrategiesSource.value;
-
-      ListApplicationRolloutStrategyItem ars = strategyList.firstWhere(
-          (strategy) => strategy.strategy.id == _selectedStrategyIdToAdd!);
-      var currentApplicationStrategies = _applicationStrategySource.value;
-      if (!currentApplicationStrategies.any(
-          (strategy) => strategy.strategyId == _selectedStrategyIdToAdd!)) {
-        var rolloutStrategy = RolloutStrategyInstance(
-            value: feature.valueType == FeatureValueType.BOOLEAN ? false : null,
-            name: ars.strategy.name,
-            strategyId: ars.strategy.id);
-        currentApplicationStrategies.add(rolloutStrategy);
-        _applicationStrategySource.add(currentApplicationStrategies);
+  void _updated(StrategyTooltipKind kind) {
+    switch (kind) {
+      case StrategyTooltipKind.custom:
+        updateStrategyValue();
+      case StrategyTooltipKind.application:
         updateApplicationStrategyValue();
-      }
-    }
-  }
-
-  Future<void> getPortfolioStrategies() async {
-    final pStrategiesList = await _portfolioRolloutStrategyServiceApi.listPortfolioStrategies(portfolioId, max: 1000);
-    _availablePortfolioStrategiesSource.add(pStrategiesList.items);
-  }
-
-  void addPortfolioStrategy() {
-    if (_selectedStrategyIdToAdd != null) {
-      final currentPortfolioStrategies = _portfolioStrategySource.value;
-      if (!currentPortfolioStrategies.any((strategy) => strategy.strategyId == _selectedStrategyIdToAdd)) {
-        final strategyList = _availablePortfolioStrategiesSource.value;
-        final ars = strategyList.firstWhere((strategy) => strategy.strategy.id == _selectedStrategyIdToAdd);
-        final rs = RolloutStrategyInstance(
-            strategyId: ars.strategy.id,
-            value: feature.valueType == FeatureValueType.BOOLEAN ? false : null,
-            name: ars.strategy.name);
-        currentPortfolioStrategies.add(rs);
-        _portfolioStrategySource.add(currentPortfolioStrategies);
+      case StrategyTooltipKind.portfolio:
         updatePortfolioStrategyValue();
-      }
+      case StrategyTooltipKind.group:
+        break; // set in the feature group
     }
   }
+
+  /// Moves a strategy among those of its kind. [to] is its place once it has been taken out of the list.
+  void moveStrategy(StrategyTooltipKind kind, int from, int to) {
+    if (kind == StrategyTooltipKind.group) return; // set by the feature groups
+    final List<Object> strategies = kind == StrategyTooltipKind.custom
+        ? _strategySource.value
+        : _instances(kind).value;
+    strategies.insert(to, strategies.removeAt(from));
+    _updated(kind);
+  }
+}
+
+/// An application or portfolio strategy, which any feature there can use.
+class SharedStrategy {
+  final StrategyTooltipKind kind;
+  final String id;
+  final String name;
+  final int? percentage;
+  final List<RolloutStrategyAttribute>? attributes;
+
+  const SharedStrategy(
+      {required this.kind,
+      required this.id,
+      required this.name,
+      this.percentage,
+      this.attributes});
+}
+
+/// What has been read of the shared strategies. A list is null until it has been, and if it could not be.
+class SharedStrategies {
+  final List<SharedStrategy>? application;
+  final List<SharedStrategy>? portfolio;
+  final bool loading;
+
+  const SharedStrategies(
+      {this.application, this.portfolio, this.loading = false});
+
+  bool get loaded => application != null && portfolio != null;
+
+  List<SharedStrategy> get all => [...?application, ...?portfolio];
+
+  SharedStrategy? find(StrategyTooltipKind kind, String id) =>
+      all.where((s) => s.kind == kind && s.id == id).firstOrNull;
 }

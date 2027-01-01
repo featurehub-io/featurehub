@@ -335,7 +335,6 @@
   "matchingFeatures": "Applications using filter",
   "@matchingFeatures": { "description": "Label for matching applications list" },
 
-
   "createNewPortfolio": "Create new portfolio",
   "@createNewPortfolio": { "description": "Button to create a new portfolio" },
 
@@ -1148,7 +1147,6 @@
   "add": "Add",
   "@add": { "description": "Button label to add/save a new strategy" },
 
-
   "searchFeatures": "Search by name or key",
   "@searchFeatures": { "description": "Hint text in the features search field in the features dashboard" },
 
@@ -1306,8 +1304,6 @@
   "envOrderUpdated": "Environment order updated!",
   "@envOrderUpdated": { "description": "Snackbar after drag-reorder of environments" },
 
-
-
   "envDeleted": "Environment '{name}' deleted!",
   "@envDeleted": {
     "description": "Snackbar after deleting an environment",
@@ -1320,8 +1316,6 @@
     "placeholders": { "name": { "type": "String" } }
   },
 
-
-
   "environmentName": "Environment name",
   "@environmentName": { "description": "Label for the environment name field" },
 
@@ -1330,7 +1324,6 @@
 
   "envNameTooShort": "Environment name needs to be at least 2 characters long",
   "@envNameTooShort": { "description": "Validation message when environment name is too short" },
-
 
   "envUpdated": "Environment {name} updated!",
   "@envUpdated": {
@@ -1349,7 +1342,6 @@
     "description": "Error when environment name is already taken",
     "placeholders": { "name": { "type": "String" } }
   },
-
 
   "environmentsDocumentation": "Environments Documentation",
   "@environmentsDocumentation": { "description": "External link label for environments documentation" },
@@ -1683,7 +1675,6 @@
   "valueColumnLabel": "Value",
   "@valueColumnLabel": { "description": "Column header label for the value column in the delivery headers table" },
 
-
   "appThingLabel": "application '{name}'",
   "@appThingLabel": { "description": "The 'thing' label for the delete dialog for an application", "placeholders": { "name": { "type": "String" } } },
 
@@ -1999,15 +1990,6 @@
   "strategyDefault": "default",
   "@strategyDefault": { "description": "Label for the default (no-name) strategy card" },
 
-  "strategyServe": "serve",
-  "@strategyServe": { "description": "Label preceding the served value in a strategy card" },
-
-  "editStrategySettings": "Edit Strategy Settings",
-  "@editStrategySettings": { "description": "Tooltip on the navigate-to-strategy-settings button in a strategy card" },
-
-  "selectStrategyToAdd": "Select strategy to add",
-  "@selectStrategyToAdd": { "description": "Hint text for the application strategies dropdown" },
-
   "wellKnownCountry": "Country",
   "@wellKnownCountry": { "description": "Display label for the Country well-known attribute in strategy editor" },
 
@@ -2071,66 +2053,11 @@
   "defaultValue": "Default value",
   "@defaultValue": { "description": "Section label above the default strategy card in the feature value editor" },
 
-  "strategyVariations": "Strategy variations",
-  "@strategyVariations": { "description": "Section heading for custom rollout strategy variations in the feature value editor" },
-
-  "strategyVariationsInfo": "Add a strategy variation to serve a value other than default. You can change strategies evaluation order by dragging and dropping the cards below. Strategies are evaluated in order from top to bottom. Evaluation stops when it hits a matching strategy. 'Group Strategy' evaluation comes last. If no strategies match, then 'default' feature value is served.",
-  "@strategyVariationsInfo": { "description": "Info tooltip describing how strategy variations work" },
-
-  "noStrategiesSet": "No strategies set",
-  "@noStrategiesSet": { "description": "Placeholder when no rollout strategy variations have been added" },
-
-  "groupStrategyVariations": "Group strategy variations",
-  "@groupStrategyVariations": { "description": "Section heading for feature group strategy variations" },
-
-  "groupStrategyVariationsInfo": "Feature groups are recommended when you want to set the same strategy for multiple features in the same environment. Feature group strategy can be created and edited from the Feature Groups page.",
-  "@groupStrategyVariationsInfo": { "description": "Info tooltip describing group strategy variations" },
-
-  "noGroupStrategiesSet": "No group strategies set",
-  "@noGroupStrategiesSet": { "description": "Placeholder when no group strategies have been assigned" },
-
-  "applicationStrategyVariations": "Application strategy variations",
-  "@applicationStrategyVariations": { "description": "Section heading for application-level strategy variations" },
-
-  "applicationStrategyVariationsInfo": "Application strategies are created at application level and can be assigned to multiple features in any environment. Application strategy can be created and edited from the Application Strategies page.",
-  "@applicationStrategyVariationsInfo": { "description": "Info tooltip describing application strategy variations" },
-
-  "applicationStrategyOverrideInfo": "Setting this rollout value overrides the application strategy value configured globally",
-  "@applicationStrategyOverrideInfo": { "description": "Info note explaining that the per-feature-value percentage overrides the shared application strategy's configured percentage" },
-
-  "portfolioStrategyOverrideInfo": "Setting this rollout value overrides the portfolio strategy value configured globally",
-  "@portfolioStrategyOverrideInfo": { "description": "Info note explaining that the per-feature-value percentage overrides the shared portfolio strategy's configured percentage" },
-
   "percentageOverrideRolloutAt": "rollout at",
   "@percentageOverrideRolloutAt": { "description": "Label preceding the inline percentage-override input field on a shared-strategy card, e.g. 'rollout at [ 50 ] %'" },
 
   "percentageOverridePercentSign": "%",
   "@percentageOverridePercentSign": { "description": "Percent sign shown after the inline percentage-override input field on a shared-strategy card" },
-
-  "noApplicationStrategiesSet": "No application strategies set",
-  "@noApplicationStrategiesSet": { "description": "Placeholder when no application strategies have been assigned" },
-
-  "showAvailableAppStrategies": "Show available app strategies",
-  "@showAvailableAppStrategies": { "description": "Button to reveal the list of available application strategies to add" },
-
-  "addApplicationStrategy": "Add Strategy",
-  "@addApplicationStrategy": { "description": "Button label to add an application strategy to a feature value" },
-
-    "portfolioStrategyVariations": "Portfolio strategy variations",
-    "@portfolioStrategyVariations": { "description": "Section heading for portfolio-level strategy variations" },
-
-    "portfolioStrategyVariationsInfo": "Portfolio strategies are created at portfolio level and can be used in any application under the portfolio and assigned to any feature in any environment. Portfolio strategy can be created and edited from the Portfolio Strategies page.",
-    "@portfolioStrategyVariationsInfo": { "description": "Info tooltip describing portfolio strategy variations" },
-
-    "noPortfolioStrategiesSet": "No portfolio strategies set",
-    "@noPortfolioStrategiesSet": { "description": "Placeholder when no portfolio strategies have been assigned" },
-
-    "showAvailablePortfolioStrategies": "Show available portfolio strategies",
-    "@showAvailablePortfolioStrategies": { "description": "Button to reveal the list of available portfolio strategies to add" },
-
-    "addPortfolioStrategy": "Add Strategy",
-    "@addPortfolioStrategy": { "description": "Button label to add an portfolio strategy to a feature value" },
-
 
   "retiredStatus": "Retired status",
   "@retiredStatus": { "description": "Section label for the retire feature value checkbox" },
@@ -2138,53 +2065,11 @@
   "retiredStatusInfo": "When feature flag is not needed any longer in your application, and ready to be removed, you can first 'retire' this feature in a given environment to test how your application behaves. This means that the feature won't be visible by the SDKs, imitating the 'deleted' state. You can uncheck the box to 'un-retire' a feature if you change your mind as this operation is reversible. Both need the 'Retire' permission in the environment. Once you retire feature values across all the environments and test that your application behaves as expected, you can delete your entire feature.",
   "@retiredStatusInfo": { "description": "Info tooltip explaining the retired feature status" },
 
-  "hideHistory": "Hide history",
-  "@hideHistory": { "description": "Button to collapse the feature value change history" },
-
   "showHistory": "Show history",
   "@showHistory": { "description": "Button to expand the feature value change history" },
 
-  "showingLast20": "Showing last 20",
-  "@showingLast20": { "description": "Caption above the history table indicating only the last 20 entries are shown" },
-
-  "historyColumnTimestamp": "Timestamp (UTC)",
-  "@historyColumnTimestamp": { "description": "Column header for the timestamp column in the feature value history table" },
-
-  "historyColumnName": "Name",
-  "@historyColumnName": { "description": "Column header for the name column in the feature value history table" },
-
-  "historyColumnEmail": "Email",
-  "@historyColumnEmail": { "description": "Column header for the email column in the feature value history table" },
-
-  "historyColumnType": "Type",
-  "@historyColumnType": { "description": "Column header for the type column in the feature value history table" },
-
-  "historyColumnDefaultValue": "Default Value",
-  "@historyColumnDefaultValue": { "description": "Column header for the default value column in the feature value history table" },
-
   "historyColumnLocked": "Locked",
   "@historyColumnLocked": { "description": "Column header for the locked column in the feature value history table" },
-
-  "historyColumnRetired": "Retired",
-  "@historyColumnRetired": { "description": "Column header for the retired column in the feature value history table" },
-
-  "historyColumnRolloutStrategies": "Rollout Strategies",
-  "@historyColumnRolloutStrategies": { "description": "Column header for the rollout strategies column in the feature value history table" },
-
-  "historyTypeUser": "User",
-  "@historyTypeUser": { "description": "History entry type label for a human user" },
-
-  "historyTypeServiceAccount": "Service Account",
-  "@historyTypeServiceAccount": { "description": "History entry type label for a service account" },
-
-  "strategyRules": "Strategy Rules",
-  "@strategyRules": { "description": "Title of the dialog showing rollout strategy rules in the history view" },
-
-  "percentageRollout": "Percentage Rollout",
-  "@percentageRollout": { "description": "Label for the percentage rollout section in the strategy rules dialog" },
-
-  "moreDetails": "more",
-  "@moreDetails": { "description": "Button to show more details about a rollout strategy in the history table" },
 
   "groupStrategyTooltip": "Group Strategy",
   "@groupStrategyTooltip": { "description": "Tooltip label on group strategy cells in the feature value table" },
@@ -2714,6 +2599,8 @@
   "@leavePage": {"description": "Button that leaves the page and loses the unsaved changes"},
   "featureValueNotFound": "This feature value could not be found. The feature, application or environment may have been removed or renamed, or you may not have access to it.",
   "@featureValueNotFound": {"description": "Shown when the link to a feature value leads nowhere"},
+  "savedButNotRead": "Your changes were saved, but the page could not be loaded again.",
+  "@savedButNotRead": {"description": "Shown in place of a feature value when it could not be read after it was saved, with a button to try again"},
   "backToFeatures": "Back to features",
   "@backToFeatures": {"description": "Link from the feature value page to the features page"},
   "chooseEnvironment": "Environment",
@@ -2728,16 +2615,14 @@
   "@featureLocked": {"description": "Tooltip of the lock on a locked feature value in the features table"},
   "strategyCount": "{count, plural, =1{1 strategy} other{{count} strategies}}",
   "@strategyCount": {"description": "Button in the features table that shows or hides the strategies of a value", "placeholders": {"count": {"type": "int"}}},
-  "strategiesLegend": "Strategies",
-  "@strategiesLegend": {"description": "Label of the legend explaining the letters that mark each kind of strategy"},
   "strategyKindCustom": "Inline",
-  "@strategyKindCustom": {"description": "Legend: a strategy of the feature value itself"},
+  "@strategyKindCustom": {"description": "A kind of strategy: a strategy of the feature value itself"},
   "strategyKindGroup": "Feature group",
-  "@strategyKindGroup": {"description": "Legend: a feature group strategy"},
+  "@strategyKindGroup": {"description": "A kind of strategy: a feature group strategy"},
   "strategyKindApplication": "Application",
-  "@strategyKindApplication": {"description": "Legend: an application strategy"},
+  "@strategyKindApplication": {"description": "A kind of strategy: an application strategy"},
   "strategyKindPortfolio": "Portfolio",
-  "@strategyKindPortfolio": {"description": "Legend: a portfolio strategy"},
+  "@strategyKindPortfolio": {"description": "A kind of strategy: a portfolio strategy"},
   "showingFeatures": "Showing {from}–{to} of {total, plural, =1{1 feature} other{{total} features}}",
   "@showingFeatures": {"description": "Which of the features the table is showing", "placeholders": {"from": {"type": "int"}, "to": {"type": "int"}, "total": {"type": "int"}}},
   "densityLabel": "Row density",
@@ -2768,8 +2653,6 @@
   "@tableNameRepeated": {"description": "Error on a name in a table that is the same as another"},
   "featureValueNotSet": "This feature has no value in this environment.",
   "@featureValueNotSet": {"description": "Shown when the link to a feature value is for an environment the feature has no value in"},
-  "defaultValuePerEnvironment": "Default value in each environment",
-  "@defaultValuePerEnvironment": {"description": "Above the environments of a feature value, each of which shows its default value"},
   "tooltipValue": "Value",
   "@tooltipValue": {"description": "Label of the value a strategy serves, in its hover card"},
   "noFeatureFiltersYet": "No feature filters are available in this portfolio yet.",
@@ -4579,5 +4462,167 @@
   "addPeopleDone": "{count, plural, =0{No one was added} =1{1 person added} other{{count} people added}}",
   "@addPeopleDone": {"description": "Heading once people have been added", "placeholders": {"count": {"type": "int"}}},
   "addPeopleRetry": "{count, plural, =1{Try the one that failed again} other{Try the {count} that failed again}}",
-  "@addPeopleRetry": {"description": "Button: try to add those who couldn't be", "placeholders": {"count": {"type": "int"}}}
+  "@addPeopleRetry": {"description": "Button: try to add those who couldn't be", "placeholders": {"count": {"type": "int"}}},
+  "valuesTab": "Values",
+  "@valuesTab": {"description": "Tab of the feature value page where the values and strategies are edited"},
+  "historyTab": "History",
+  "@historyTab": {"description": "Tab of the feature value page that lists what was changed"},
+  "whoGetsWhat": "Who gets what in {environment}",
+  "@whoGetsWhat": {"description": "Title above the strategies and default value of a feature in an environment", "placeholders": {"environment": {"type": "String"}}},
+  "whoGetsWhatOrder": "Evaluated from the top. The first match decides.",
+  "@whoGetsWhatOrder": {"description": "Under the title above the strategies of a feature value"},
+  "updatedByWhen": "Updated by {name}, {when}",
+  "@updatedByWhen": {"description": "Who last changed a feature value, and how long ago", "placeholders": {"name": {"type": "String"}, "when": {"type": "String"}}},
+  "ownStrategies": "Inline strategies",
+  "@ownStrategies": {"description": "Heading above the strategies that belong to this feature value alone"},
+  "applicationStrategiesUsed": "Application strategies",
+  "@applicationStrategiesUsed": {"description": "Heading above the application strategies a feature value uses, or can use"},
+  "portfolioStrategiesUsed": "Portfolio strategies",
+  "@portfolioStrategiesUsed": {"description": "Heading above the portfolio strategies a feature value uses, or can use"},
+  "featureGroupStrategiesUsed": "Feature group strategies",
+  "@featureGroupStrategiesUsed": {"description": "Heading above the strategies a feature value gets from its feature groups"},
+  "everyoneElse": "Everyone else",
+  "@everyoneElse": {"description": "Who gets the default value, below the strategies"},
+  "everyone": "Everyone",
+  "@everyone": {"description": "Who gets the default value when there are no strategies"},
+  "theDefaultValue": "The default value",
+  "@theDefaultValue": {"description": "Under who gets the default value"},
+  "goToGroupSettings": "Go to group settings",
+  "@goToGroupSettings": {"description": "Opens the feature group a strategy is from"},
+  "dragToReorder": "Drag to change the order",
+  "@dragToReorder": {"description": "Tooltip of the handle that moves a strategy among those of its type"},
+  "addStrategy": "Add strategy",
+  "@addStrategy": {"description": "Button that shows the strategies that can be added to a feature value"},
+  "createStrategyHere": "Create a new strategy",
+  "@createStrategyHere": {"description": "Opens the dialog that makes a strategy for this feature value alone"},
+  "thisFeatureOnly": "Only this feature, in this environment",
+  "@thisFeatureOnly": {"description": "Under the choice to create a new strategy"},
+  "searchSharedStrategies": "Search shared strategies",
+  "@searchSharedStrategies": {"description": "Field that narrows the application and portfolio strategies that can be added"},
+  "strategyAlreadyUsed": "Already used",
+  "@strategyAlreadyUsed": {"description": "Beside a shared strategy that the feature value has already"},
+  "noSharedStrategyMatches": "No shared strategy matches “{search}”",
+  "@noSharedStrategyMatches": {"description": "When searching the shared strategies finds none", "placeholders": {"search": {"type": "String"}}},
+  "noSharedStrategies": "There are no application or portfolio strategies yet.",
+  "@noSharedStrategies": {"description": "When there is no shared strategy to add"},
+  "sharedStrategiesNotLoaded": "Some shared strategies could not be loaded.",
+  "@sharedStrategiesNotLoaded": {"description": "When the application or portfolio strategies could not be read"},
+  "groupStrategiesSetElsewhere": "Feature group strategies are set in Feature Groups",
+  "@groupStrategiesSetElsewhere": {"description": "Link to the Feature Groups page, under the strategies that can be added"},
+  "rulePercentage": "{percentage}% of people",
+  "@rulePercentage": {"description": "The part of a strategy's rule that is its percentage", "placeholders": {"percentage": {"type": "String"}}},
+  "ruleCondition": "{field} {condition} {values}",
+  "@ruleCondition": {"description": "One targeting rule in plain words, such as: Country is Thailand", "placeholders": {"field": {"type": "String"}, "condition": {"type": "String"}, "values": {"type": "String"}}},
+  "ruleAnd": "{first} and {second}",
+  "@ruleAnd": {"description": "Joins two targeting rules, both of which have to match", "placeholders": {"first": {"type": "String"}, "second": {"type": "String"}}},
+  "ruleWithPercentage": "{rules}, {percentage}",
+  "@ruleWithPercentage": {"description": "A strategy's targeting rules, then its percentage", "placeholders": {"rules": {"type": "String"}, "percentage": {"type": "String"}}},
+  "ruleOr": "{first} or {second}",
+  "@ruleOr": {"description": "Joins the last two values of a targeting rule, one of which has to match", "placeholders": {"first": {"type": "String"}, "second": {"type": "String"}}},
+  "ruleMoreValues": "{count} more",
+  "@ruleMoreValues": {"description": "The values of a targeting rule that aren't listed", "placeholders": {"count": {"type": "int"}}},
+  "ruleIs": "is",
+  "@ruleIs": {"description": "Condition of a targeting rule"},
+  "ruleIsNot": "is not",
+  "@ruleIsNot": {"description": "Condition of a targeting rule"},
+  "ruleEndsWith": "ends with",
+  "@ruleEndsWith": {"description": "Condition of a targeting rule"},
+  "ruleStartsWith": "starts with",
+  "@ruleStartsWith": {"description": "Condition of a targeting rule"},
+  "ruleMoreThan": "is more than",
+  "@ruleMoreThan": {"description": "Condition of a targeting rule"},
+  "ruleAtLeast": "is at least",
+  "@ruleAtLeast": {"description": "Condition of a targeting rule"},
+  "ruleLessThan": "is less than",
+  "@ruleLessThan": {"description": "Condition of a targeting rule"},
+  "ruleAtMost": "is at most",
+  "@ruleAtMost": {"description": "Condition of a targeting rule"},
+  "ruleContains": "contains",
+  "@ruleContains": {"description": "Condition of a targeting rule"},
+  "ruleDoesNotContain": "does not contain",
+  "@ruleDoesNotContain": {"description": "Condition of a targeting rule"},
+  "ruleMatches": "matches",
+  "@ruleMatches": {"description": "Condition of a targeting rule that is a regular expression"},
+  "historyChangesIn": "Changes in {environment}",
+  "@historyChangesIn": {"description": "Title of a feature value's history", "placeholders": {"environment": {"type": "String"}}},
+  "historyChangesInAll": "Changes in all environments",
+  "@historyChangesInAll": {"description": "Title of a feature's history in every environment"},
+  "historyChangesInAllSeen": "Changes in all environments you can see",
+  "@historyChangesInAllSeen": {"description": "The same when there are environments they have no access to"},
+  "historyChangeCount": "{count, plural, =1{1 change} other{{count} changes}}",
+  "@historyChangeCount": {"description": "How many entries a feature value's history has", "placeholders": {"count": {"type": "int"}}},
+  "historyShowFrom": "Show changes from",
+  "@historyShowFrom": {"description": "Accessible name of the choice between one environment and all of them"},
+  "historyAllEnvironments": "All environments",
+  "@historyAllEnvironments": {"description": "Choice to show the history of every environment"},
+  "historyWhatChanged": "What changed",
+  "@historyWhatChanged": {"description": "Column of a feature value's history"},
+  "historyWho": "Who",
+  "@historyWho": {"description": "Column of a feature value's history"},
+  "historyEnvironment": "Environment",
+  "@historyEnvironment": {"description": "Column of a feature value's history"},
+  "historyToday": "Today, {date}",
+  "@historyToday": {"description": "Above the changes made today", "placeholders": {"date": {"type": "String"}}},
+  "historyYesterday": "Yesterday, {date}",
+  "@historyYesterday": {"description": "Above the changes made yesterday", "placeholders": {"date": {"type": "String"}}},
+  "historyShowDetails": "Show details",
+  "@historyShowDetails": {"description": "Button that shows a feature value as it was after a change"},
+  "historyHideDetails": "Hide details",
+  "@historyHideDetails": {"description": "Button that hides a feature value as it was after a change"},
+  "historyShowOlder": "Show older changes",
+  "@historyShowOlder": {"description": "Button that loads more of a feature value's history"},
+  "historyEmpty": "Nothing has been recorded yet.",
+  "@historyEmpty": {"description": "A feature value with no history"},
+  "historyByRollout": "Scheduled rollout: {name}",
+  "@historyByRollout": {"description": "The scheduled rollout that made a change", "placeholders": {"name": {"type": "String"}}},
+  "historyByRolloutStepBack": "Scheduled rollout stepped back: {name}",
+  "@historyByRolloutStepBack": {"description": "The scheduled rollout whose change was undone", "placeholders": {"name": {"type": "String"}}},
+  "historyYes": "Yes",
+  "@historyYes": {"description": "Whether a value was locked or retired"},
+  "historyNo": "No",
+  "@historyNo": {"description": "Whether a value was locked or retired"},
+  "historyNoStrategies": "No strategies",
+  "@historyNoStrategies": {"description": "A feature value that had no strategies"},
+  "changeCreated": "Created: {value}",
+  "@changeCreated": {"description": "First entry of a feature value's history, with its default value", "placeholders": {"value": {"type": "String"}}},
+  "changeFirstRecorded": "First recorded: {value}",
+  "@changeFirstRecorded": {"description": "Oldest entry of a feature value that is older than its history, with its default value", "placeholders": {"value": {"type": "String"}}},
+  "changeLocked": "Locked",
+  "@changeLocked": {"description": "An entry of a feature value's history"},
+  "changeUnlocked": "Unlocked",
+  "@changeUnlocked": {"description": "An entry of a feature value's history"},
+  "changeRetired": "Retired",
+  "@changeRetired": {"description": "An entry of a feature value's history"},
+  "changeNotRetired": "No longer retired",
+  "@changeNotRetired": {"description": "An entry of a feature value's history"},
+  "changeDefault": "Default value: {before} → {after}",
+  "@changeDefault": {"description": "An entry of a feature value's history", "placeholders": {"before": {"type": "String"}, "after": {"type": "String"}}},
+  "changeDefaultLong": "Default value changed",
+  "@changeDefaultLong": {"description": "An entry of a feature value's history, when the value is too long to show"},
+  "changeType": "Type: {before} → {after}",
+  "@changeType": {"description": "An entry of a feature value's history: the feature's type was changed", "placeholders": {"before": {"type": "String"}, "after": {"type": "String"}}},
+  "changeKey": "Key: {before} → {after}",
+  "@changeKey": {"description": "An entry of a feature value's history: the feature's key was changed", "placeholders": {"before": {"type": "String"}, "after": {"type": "String"}}},
+  "changeAdded": "Added {name}, serving {value}",
+  "@changeAdded": {"description": "An entry of a feature value's history: a strategy was added", "placeholders": {"name": {"type": "String"}, "value": {"type": "String"}}},
+  "changeAddedAt": "Added {name} at {percentage}, serving {value}",
+  "@changeAddedAt": {"description": "An entry of a feature value's history: a strategy with a percentage was added", "placeholders": {"name": {"type": "String"}, "percentage": {"type": "String"}, "value": {"type": "String"}}},
+  "changeRemoved": "Removed {name}",
+  "@changeRemoved": {"description": "An entry of a feature value's history: a strategy was removed", "placeholders": {"name": {"type": "String"}}},
+  "changeRenamed": "Renamed {before} to {after}",
+  "@changeRenamed": {"description": "An entry of a feature value's history: a strategy was renamed", "placeholders": {"before": {"type": "String"}, "after": {"type": "String"}}},
+  "changeStrategy": "{name}: {before} → {after}",
+  "@changeStrategy": {"description": "An entry of a feature value's history: a strategy's percentage or value was changed", "placeholders": {"name": {"type": "String"}, "before": {"type": "String"}, "after": {"type": "String"}}},
+  "changeStrategyValueLong": "{name}: value changed",
+  "@changeStrategyValueLong": {"description": "An entry of a feature value's history, when a strategy's value is too long to show", "placeholders": {"name": {"type": "String"}}},
+  "changeStrategyRules": "{name}: rules changed",
+  "@changeStrategyRules": {"description": "An entry of a feature value's history: who a strategy is for was changed", "placeholders": {"name": {"type": "String"}}},
+  "changeNoPercentage": "no percentage",
+  "@changeNoPercentage": {"description": "In an entry of a feature value's history, in place of a strategy's percentage"},
+  "changeOrder": "Changed the order of the strategies",
+  "@changeOrder": {"description": "An entry of a feature value's history"},
+  "changeNone": "Saved without changes",
+  "@changeNone": {"description": "An entry of a feature value's history that is the same as the one before"},
+  "changeMaybeShared": "No change on this feature. A shared strategy it uses may have been edited.",
+  "@changeMaybeShared": {"description": "An entry of a feature value's history that is the same as the one before, where an application or portfolio strategy is used"}
 }

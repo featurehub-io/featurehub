@@ -121,6 +121,20 @@ class _ValueContainerState extends State<_ValueContainer> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // in the order they are checked, as on the page that edits the value: the default is for whoever is left
+          if (fv.featureGroupStrategies?.isNotEmpty == true)
+            // group details load after the table is shown, so only this part of the cell rebuilds when they arrive
+            StreamBuilder<GroupStrategyDetails>(
+              stream: bloc.groupStrategiesStream,
+              initialData: bloc.groupStrategies,
+              builder: (context, snapshot) => _strategies(
+                bloc,
+                snapshot.data ?? const GroupStrategyDetails(),
+                open,
+              ),
+            )
+          else
+            _strategies(bloc, const GroupStrategyDetails(), open),
           FHTestId(
             'feature-value-${feature.key}-${widget.efv.environmentName}',
             child: _DefaultValue(feature: feature, fv: fv, onTap: open),
@@ -143,19 +157,6 @@ class _ValueContainerState extends State<_ValueContainer> {
                       );
               },
             ),
-          if (fv.featureGroupStrategies?.isNotEmpty == true)
-            // group details load after the table is shown, so only this part of the cell rebuilds when they arrive
-            StreamBuilder<GroupStrategyDetails>(
-              stream: bloc.groupStrategiesStream,
-              initialData: bloc.groupStrategies,
-              builder: (context, snapshot) => _strategies(
-                bloc,
-                snapshot.data ?? const GroupStrategyDetails(),
-                open,
-              ),
-            )
-          else
-            _strategies(bloc, const GroupStrategyDetails(), open),
         ],
       ),
     );
@@ -169,7 +170,7 @@ class _ValueContainerState extends State<_ValueContainer> {
     final strategies = _strategiesShown(bloc, groupDetails, widget.fv);
     if (strategies.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+      padding: const EdgeInsets.fromLTRB(6, 5, 6, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -181,7 +182,7 @@ class _ValueContainerState extends State<_ValueContainer> {
             ),
           if (!widget.comfortable && _expanded) const SizedBox(height: 6),
           if (widget.comfortable || _expanded)
-            // opens the value as well, though only for the mouse: the value above it is the button
+            // opens the value as well, though only for the mouse: the value below it is the button
             InkWell(
               excludeFromSemantics: true,
               canRequestFocus: false,
@@ -233,6 +234,8 @@ class _DefaultValue extends StatelessWidget {
               Expanded(
                 child: Row(
                   children: [
+                    const DefaultValueLabel(),
+                    const SizedBox(width: 8),
                     Flexible(
                       child: Tooltip(
                         message: feature.valueType == FeatureValueType.BOOLEAN
@@ -247,8 +250,6 @@ class _DefaultValue extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    const DefaultValueLabel(),
                   ],
                 ),
               ),

@@ -1,6 +1,8 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { idle, menuOption, openFeatures, pickFromMenu, selectApplication, selectPortfolio, signIn, typeInto } from './support/admin';
+import {
+  idle, menuOption, openFeatures, pickFromMenu, saveValueAndClose, selectApplication, selectPortfolio, signIn, typeInto,
+} from './support/admin';
 
 /**
  * People who can change feature values make a shared strategy and use it in two feature values: an application
@@ -40,24 +42,22 @@ async function valueChanger(who: string, more: Parameters<MrApi['setGroupRoles']
 
 /**
  * In the value editor of [key] in the seeded environment, adds the application or portfolio strategy called [name],
- * has it serve On, and saves.
+ * which serves On, and saves.
  */
 async function serveOnWithStrategy(page: Page, key: string, kind: 'app' | 'portfolio', name: string) {
   await page.getByTestId(`feature-value-${key}-${seeded.environment.name}`).click();
   await expect(page.getByTestId('feature-value-editor')).toBeVisible();
 
-  await page.getByRole('button', { name: `Show available ${kind} strategies` }).click();
-  await pickFromMenu(page, page.getByRole('button', { name: 'Select strategy to add' }), name);
-  await page.getByRole('button', { name: 'Add Strategy' }).click();
+  await page.getByTestId('feature-value-add-strategy').click();
+  await typeInto(page, page.getByRole('textbox', { name: 'Search shared strategies' }), name);
+  await page.getByRole('button', { name }).click();
 
-  // the strategy's row in the editor: its value dropdown is the one next to its Remove button
+  // the strategy's row in the editor: its value dropdown is the one next to its Remove button. The flag is off for
+  // everyone else, so what is added starts as On.
   const row = page.getByRole('group').filter({ has: page.getByRole('button', { name: `Remove ${name}` }) }).last();
-  await pickFromMenu(page, row.getByRole('button', { name: 'Off' }), 'On');
   await expect(row.getByRole('button', { name: 'On' }).first()).toBeVisible();
 
-  await page.getByTestId('feature-value-save').click();
-  await expect(page.getByTestId('feature-value-editor')).toHaveCount(0);
-  await idle(page);
+  await saveValueAndClose(page);
 }
 
 /** The strategies used by [key]'s value in the seeded environment, as {name: value} for app or portfolio ones. */

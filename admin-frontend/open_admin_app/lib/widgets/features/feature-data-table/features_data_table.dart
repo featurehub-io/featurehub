@@ -13,8 +13,6 @@ import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/utils/utils.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
-import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
-import 'package:open_admin_app/widgets/features/cell-view/strategy_tooltip.dart';
 import 'package:open_admin_app/widgets/features/cell-view/value_cell.dart';
 import 'package:open_admin_app/widgets/features/edit-feature/feature_cell_holder.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/features_table_pager.dart';
@@ -163,7 +161,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [_grid(l10n, table), _footer(l10n, table)],
+                  children: [_grid(l10n, table), _footer(table)],
                 ),
         ),
         const SizedBox(height: 16),
@@ -651,60 +649,20 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
     ),
   );
 
-  Widget _footer(AppLocalizations l10n, CollectedFeatureTableData table) {
-    final palette = FeaturesPalette.of(context);
-    final style = Theme.of(context).textTheme.bodySmall!.copyWith(
-      color: palette.muted,
-    );
-    Widget legend(Widget mark, String text) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        mark,
-        const SizedBox(width: 6),
-        Text(text, style: style),
-      ],
-    );
-
-    return Container(
-      color: palette.header,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 24,
-        runSpacing: 10,
-        children: [
-          Wrap(
-            spacing: 14,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                l10n.strategiesLegend,
-                style: style.copyWith(fontWeight: FontWeight.bold),
-              ),
-              for (final (kind, name) in [
-                (StrategyTooltipKind.custom, l10n.strategyKindCustom),
-                (StrategyTooltipKind.application, l10n.strategyKindApplication),
-                (StrategyTooltipKind.portfolio, l10n.strategyKindPortfolio),
-                (StrategyTooltipKind.group, l10n.strategyKindGroup),
-              ])
-                legend(StrategyKindBar(kind), name),
-            ],
-          ),
-          FeaturesTablePager(
-            page: _askedPage ?? table.page,
-            pageCount:
-                (table.applicationFeatureValues.maxFeatures / table.rowsPerPage)
-                    .ceil(),
-            rowsPerPage: table.rowsPerPage,
-            onPage: _showPage,
-            onRowsPerPage: _bloc.showRowsPerPage,
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _footer(CollectedFeatureTableData table) => Container(
+    color: FeaturesPalette.of(context).header,
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+    alignment: Alignment.centerRight,
+    child: FeaturesTablePager(
+      page: _askedPage ?? table.page,
+      pageCount:
+          (table.applicationFeatureValues.maxFeatures / table.rowsPerPage)
+              .ceil(),
+      rowsPerPage: table.rowsPerPage,
+      onPage: _showPage,
+      onRowsPerPage: _bloc.showRowsPerPage,
+    ),
+  );
 
   Widget _refreshButton(AppLocalizations l10n) => FHTestId(
     'features-refresh',

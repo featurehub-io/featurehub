@@ -19,7 +19,7 @@ extension StrategyKindColour on StrategyTooltipKind {
   }
 }
 
-/// A short bar in the colour of a kind of strategy, for the key under the table.
+/// A short bar in the colour of a kind of strategy.
 class StrategyKindBar extends StatelessWidget {
   final StrategyTooltipKind kind;
 

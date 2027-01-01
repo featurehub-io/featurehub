@@ -18,14 +18,13 @@ class JsonViewerField extends StatelessWidget {
       return Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: <Widget>[
-          Flexible(
-            flex: 4,
+          Expanded(
             child: Text(
               text.replaceAll('\n', '').replaceAll(' ',''),
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          const Flexible(flex: 1, child: Icon(Icons.more_horiz))
+          const Icon(Icons.more_horiz)
         ],
       );
     } else if (canEdit && unlocked) {

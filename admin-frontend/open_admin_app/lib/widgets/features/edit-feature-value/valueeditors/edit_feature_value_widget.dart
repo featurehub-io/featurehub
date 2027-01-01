@@ -9,7 +9,6 @@ abstract class EditFeatureValueWidget extends StatefulWidget {
     required this.unlocked,
     required this.canEdit,
     this.rolloutStrategy,
-    this.groupRolloutStrategy,
     this.applicationRolloutStrategy,
     this.portfolioRolloutStrategy,
     required this.strBloc,
@@ -18,7 +17,6 @@ abstract class EditFeatureValueWidget extends StatefulWidget {
   final bool unlocked;
   final bool canEdit;
   final RolloutStrategy? rolloutStrategy;
-  final ThinGroupRolloutStrategy? groupRolloutStrategy;
   final RolloutStrategyInstance? applicationRolloutStrategy;
   final RolloutStrategyInstance? portfolioRolloutStrategy;
   final EditingFeatureValueBloc strBloc;
@@ -32,7 +30,6 @@ abstract class EditFeatureValueState<W extends EditFeatureValueWidget>
   /// a strategy whose value is not yet set should display as empty.
   bool get isStrategyRow =>
       widget.rolloutStrategy != null ||
-      widget.groupRolloutStrategy != null ||
       widget.applicationRolloutStrategy != null ||
       widget.portfolioRolloutStrategy != null;
 
@@ -46,9 +43,6 @@ abstract class EditFeatureValueState<W extends EditFeatureValueWidget>
   /// up "strategy value not set" with "this is the default row".
   dynamic _resolveStrategyValue() {
     if (widget.rolloutStrategy != null) return widget.rolloutStrategy!.value;
-    if (widget.groupRolloutStrategy != null) {
-      return widget.groupRolloutStrategy!.value;
-    }
     if (widget.applicationRolloutStrategy != null) {
       return widget.applicationRolloutStrategy!.value;
     }
@@ -59,7 +53,7 @@ abstract class EditFeatureValueState<W extends EditFeatureValueWidget>
   }
 
   /// Writes [value] to whichever strategy owns the current row and notifies
-  /// the bloc. Group strategies are read-only and are never written here.
+  /// the bloc.
   void updateValue(dynamic value) {
     if (widget.rolloutStrategy != null) {
       widget.rolloutStrategy!.value = value;

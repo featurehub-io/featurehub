@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { idle, selectPortfolio, signIn, typeInto, useClipboard } from './support/admin';
+import { idle, saveValue, saveValueAndClose, selectPortfolio, signIn, typeInto, useClipboard } from './support/admin';
 import { MrApi, Seeded, uniqueSuffix } from './support/mr';
 
 /**
@@ -125,6 +125,13 @@ test('another environment is a click and a link away', async ({ page }) => {
   await expectText(page, 'peanut');
   await expect(page).toHaveURL(new RegExp(`envid=${staging.id}`));
 
+  // saving stays there
+  await typeInto(page, page.getByTestId('feature-value-string'), 'cucumber');
+  await saveValue(page);
+  await expect(page).toHaveURL(new RegExp(`envid=${staging.id}`));
+  await expectText(page, 'cucumber');
+  expect((await mr.featureValue(staging.id, key)).valueString).toBe('cucumber');
+
   await page.goBack();
   await expectText(page, 'kajang');
 });
@@ -142,8 +149,7 @@ test('the search is in the address, and is kept when coming back from a value', 
 
   await cell(page, key).click();
   await typeInto(page, page.getByTestId('feature-value-string'), 'petis');
-  await page.getByTestId('feature-value-save').click();
-  await expect(editor(page)).toHaveCount(0);
+  await saveValueAndClose(page);
   await expect(cell(page, key)).toHaveAccessibleName(/petis/);
   await expect(cell(page, other)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/dashboard\\?appid=${seeded.application.id}&search=${key}`));
@@ -170,4 +176,48 @@ test('going back to a search of another application leaves the one showing as it
   await page.goBack();
   await expect(page.getByTestId(`feature-value-${theirs}-${other.environment.name}`)).toBeVisible();
   await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test('its history is a tab with a link of its own, and keeps what is unsaved', async ({ page }) => {
+  const key = await newFeature('apam_balik', 'muar');
+  await mr.setFeatureValue(seeded.environment.id, key, { locked: false, value: 'johor', valueString: 'johor' });
+  await openFromTable(page, key);
+  await typeInto(page, page.getByTestId('feature-value-string'), 'penang');
+
+  await page.getByRole('tab', { name: 'History' }).click();
+  await expect(page.getByText('Default value: muar → johor')).toBeVisible();
+  await expect(page).toHaveURL(/&tab=history/);
+  await expect(page.getByTestId('feature-value-string')).toHaveCount(0);
+  await expect(page.getByTestId('feature-value-save')).toBeVisible();
+
+  await page.getByTestId('feature-history-details').first().click();
+  await expect(page.getByTestId('feature-history-value')).toContainText('johor');
+
+  await page.getByRole('tab', { name: 'Values' }).click();
+  await expectText(page, 'penang');
+  await page.getByTestId('feature-value-cancel').click();
+
+  await page.goto(`/feature-values?appid=${seeded.application.id}&key=${key}&envid=${seeded.environment.id}&tab=history&accessibility=on`);
+  await expect(page.getByText('Default value: muar → johor')).toBeVisible();
+});
+
+test('strategies are moved among those of their kind by dragging', async ({ page }) => {
+  const key = await newFeature('bubur', 'lapis');
+  const strategy = (id: string, name: string) => ({ id, name, percentage: 100000, value: name, attributes: [] });
+  await mr.setFeatureValue(seeded.environment.id, key, {
+    locked: false, value: 'lapis', valueString: 'lapis',
+    rolloutStrategies: [strategy('aaaa', 'seri muka'), strategy('bbbb', 'onde onde')],
+  });
+  await openFromTable(page, key);
+  const row = (name: string) => page.getByRole('group').filter({ has: page.getByRole('button', { name: `Delete ${name}` }) }).last();
+  const [from, to] = [await row('seri muka').boundingBox(), await row('onde onde').boundingBox()];
+  await page.mouse.move(from!.x + 20, from!.y + from!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to!.x + 20, to!.y + to!.height / 2, { steps: 10 });
+  await page.mouse.move(to!.x + 20, to!.y + to!.height, { steps: 5 });
+  await page.waitForTimeout(400);
+  await page.mouse.up();
+  await saveValue(page);
+  const saved = await mr.featureValue(seeded.environment.id, key);
+  expect(saved.rolloutStrategies!.map((s: any) => s.name)).toEqual(['onde onde', 'seri muka']);
 });

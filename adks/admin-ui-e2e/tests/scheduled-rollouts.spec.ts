@@ -1020,7 +1020,8 @@ test("the feature's page keeps up as its points run, and pauses it", async ({ pa
   test.skip(ticked.status() === 404, 'the server does not let tests run a point early');
   expect(ticked.ok()).toBeTruthy();
   await expect(page.getByTestId('feature-rollout-next')).toContainText('chago', { timeout: 75_000 });
-  const field = page.getByTestId('feature-value-string').first();
+  // the default value, which is after the strategies
+  const field = page.getByTestId('feature-value-string').last();
   await field.click();
   await expect(field.locator('input')).toHaveValue('juad');
 

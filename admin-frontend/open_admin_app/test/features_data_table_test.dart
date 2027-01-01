@@ -23,6 +23,7 @@ import 'package:open_admin_app/widgets/features/cell-view/value_cell.dart';
 import 'package:open_admin_app/widgets/features/edit-feature/feature_cell_holder.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/features_data_table.dart';
 import 'package:open_admin_app/widgets/features/feature-data-table/pinned_table.dart';
+import 'package:open_admin_app/widgets/features/feature_value_pill.dart';
 import 'package:open_admin_app/widgets/features/features_table_view.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
 import 'package:open_admin_app/widgets/portfolio/feature_filter_bloc.dart';
@@ -667,9 +668,7 @@ void main() {
 
     /// that prod's value and its strategies are in the order they are checked, each with its kind and beside what it serves
     void expectStrategies(WidgetTester tester) {
-      var above = tester
-          .getCenter(_inCell('busy', 'prod', find.text('default-value')))
-          .dy;
+      var above = tester.getTopLeft(_cell('busy', 'prod')).dy;
       for (final (name, kind, value) in [
         ('custom-1', l10n.tooltipFeatureStrategy, 'v-custom-1'),
         ('custom-2', l10n.tooltipFeatureStrategy, 'v-custom-2'),
@@ -704,6 +703,9 @@ void main() {
         expect(label.dy, greaterThan(above), reason: name);
         above = label.dy;
       }
+      // whoever is left
+      final byDefault = _inCell('busy', 'prod', find.text('default-value'));
+      expect(tester.getCenter(byDefault).dy, greaterThan(above));
     }
 
     /// that nothing is cut off, and that the row after the high one lines up in every column
@@ -737,6 +739,15 @@ void main() {
       final before = tester.getSize(_cell('busy', 'prod')).height;
 
       final summary = _inCell('busy', 'prod', find.text(l10n.strategyCount(5)));
+      // the default value is after them, as it is checked last
+      expect(
+        tester.getBottomLeft(summary).dy,
+        lessThan(
+          tester
+              .getTopLeft(_inCell('busy', 'prod', find.byType(DefaultValueLabel)))
+              .dy,
+        ),
+      );
       expect(summary, findsOneWidget);
       expect(find.byType(StrategySummary), findsOneWidget);
       expect(find.text('custom-1'), findsNothing);
@@ -1484,15 +1495,20 @@ void main() {
     expect(down().offset, 0);
   });
 
-  testWidgets('says which value is the default, and explains the colours', (
-    tester,
-  ) async {
+  testWidgets('says which value is the default', (tester) async {
     manyFeatures(2);
     await open(tester);
-    expect(_inCell('flag-0', 'prod', find.byType(DefaultValueLabel)), findsOneWidget);
-    for (final text in ['Inline', 'Application', 'Portfolio', 'Feature group']) {
-      expect(find.text(text), findsOneWidget);
-    }
+    final label = _inCell('flag-0', 'prod', find.byType(DefaultValueLabel));
+    expect(label, findsOneWidget);
+    // in front of the value
+    expect(
+      tester.getTopRight(label).dx,
+      lessThan(
+        tester
+            .getTopLeft(_inCell('flag-0', 'prod', find.byType(FeatureValuePill)))
+            .dx,
+      ),
+    );
     expect(find.text(l10n.featureLocked), findsNothing);
   });
 

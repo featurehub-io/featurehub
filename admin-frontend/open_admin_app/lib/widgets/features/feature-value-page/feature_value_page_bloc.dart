@@ -14,6 +14,9 @@ import 'package:rxdart/rxdart.dart';
 
 final _log = Logger('feature-value-page');
 
+/// Who changed a value last, and when.
+typedef FeatureValueUpdate = ({String who, DateTime at});
+
 /// A feature with its value in each of the application's environments, in their order.
 class FeatureValuePage {
   final Application application;
@@ -23,8 +26,11 @@ class FeatureValuePage {
   /// the policy of each environment that has one, by the environment's id
   final Map<String, EnvironmentPolicy> policies;
 
+  /// who changed each value last, and when, by the environment's id
+  final Map<String, FeatureValueUpdate> updates;
+
   FeatureValuePage(this.application, this.feature, this.environments,
-      this.policies);
+      this.policies, this.updates);
 
   EnvironmentFeatureValues? environment(String id) =>
       environments.firstWhereOrNull((e) => e.environmentId == id);
@@ -60,10 +66,11 @@ class FeatureValuePageBloc implements Bloc {
   /// What is saved now, or null when there is no such feature, or none they may see.
   Future<FeatureValuePage?> read() async {
     final api = mrClient.apiClient;
-    final (application, (feature, values), environments) = await (
+    final (application, (feature, values), environments, updates) = await (
       ApplicationServiceApi(api).getApplication(applicationId),
       _findFeature(FeatureServiceApi(api)),
       EnvironmentServiceApi(api).findEnvironments(applicationId),
+      _updates(FeatureServiceApi(api)),
     ).wait;
     return feature == null
         ? null
@@ -73,7 +80,26 @@ class FeatureValuePageBloc implements Bloc {
             values.environments,
             {
               for (final e in environments) e.id: ?e.policy
-            });
+            },
+            updates);
+  }
+
+  /// The values as the table shows them don't say who changed them, so this is asked for on its own. The page does
+  /// without it if it can't be read.
+  Future<Map<String, FeatureValueUpdate>> _updates(FeatureServiceApi api) async {
+    try {
+      final values = await api.getAllFeatureValuesByApplicationForKey(
+          applicationId, featureKey);
+      return {
+        for (final v in values)
+          if ((v.featureValue?.whoUpdated?.name, v.featureValue?.whenUpdated)
+              case (final who?, final at?))
+            v.environment.id: (who: who, at: at)
+      };
+    } catch (e, s) {
+      _log.fine('could not read who changed $featureKey', e, s);
+      return {};
+    }
   }
 
   Future<void> load() async {
@@ -88,16 +114,34 @@ class FeatureValuePageBloc implements Bloc {
     } catch (e, s) {
       if (_disposed) return;
       _page.add(null);
-      final cause =
-          e is ParallelWaitError ? _firstError(e.errors) ?? e : e;
+      final cause = _cause(e);
       // the page itself says that it could not be found
-      if (cause is ApiException && const [403, 404].contains(cause.code)) {
+      if (_isGone(cause)) {
         _log.fine('no feature value $featureKey in $applicationId', e, s);
       } else {
         await mrClient.dialogError(cause, s);
       }
     }
   }
+
+  /// Reads what is shown already again. That it can't be read is thrown, rather than shown as if it isn't there.
+  Future<void> reload() async {
+    FeatureValuePage? page;
+    try {
+      page = await read();
+    } catch (e) {
+      final cause = _cause(e);
+      if (!_isGone(cause)) throw cause;
+    }
+    if (!_disposed) _page.add(page);
+  }
+
+  static Object _cause(Object e) =>
+      e is ParallelWaitError ? _firstError(e.errors) ?? e : e;
+
+  /// it isn't there, or they may not see it
+  static bool _isGone(Object cause) =>
+      cause is ApiException && const [403, 404].contains(cause.code);
 
   /// The feature and its values, as the table shows them, so with every kind of strategy. The filter also finds
   /// features whose key or name only contains this one, which can take more than one page.
@@ -123,8 +167,8 @@ class FeatureValuePageBloc implements Bloc {
   }
 
   static Object? _firstError(Object? errors) {
-    if (errors is (AsyncError?, AsyncError?, AsyncError?)) {
-      return (errors.$1 ?? errors.$2 ?? errors.$3)?.error;
+    if (errors is (AsyncError?, AsyncError?, AsyncError?, AsyncError?)) {
+      return (errors.$1 ?? errors.$2 ?? errors.$3 ?? errors.$4)?.error;
     }
     return null;
   }

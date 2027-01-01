@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { EnvironmentRole, MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
-import { idle, openFeatures, signIn } from './support/admin';
+import { idle, openFeatures, saveValueAndClose, signIn } from './support/admin';
 
 /**
  * Locking and unlocking a value are permissions of their own (LOCK and UNLOCK), apart from changing it
@@ -50,12 +50,6 @@ function lockStatus(page: Page) {
   return page.getByRole('group', { name: /Locked status/ });
 }
 
-async function save(page: Page) {
-  await page.getByTestId('feature-value-save').click();
-  await expect(page.getByTestId('feature-value-editor')).toHaveCount(0);
-  await idle(page);
-}
-
 test('someone who can unlock values unlocks a new flag', async ({ page }) => {
   const key = await newFlag('khanom');
   const person = await personWith('unlocker', ['READ', 'UNLOCK']);
@@ -65,7 +59,7 @@ test('someone who can unlock values unlocks a new flag', async ({ page }) => {
   await expect(lockStatus(page)).toHaveAccessibleName(/Feature is unlocked and can be changed/);
   // they cannot lock it again
   await expect(lockStatus(page).getByRole('button')).toBeDisabled();
-  await save(page);
+  await saveValueAndClose(page);
 
   const cell = page.getByTestId(`feature-value-${key}-${seeded.environment.name}`);
   await expect(cell).not.toHaveAccessibleName(/Locked/);
@@ -79,7 +73,7 @@ test('someone who can lock values locks an unlocked flag, and cannot unlock it a
 
   await openValueAs(page, person, key);
   await page.getByRole('button', { name: 'Click to lock' }).click();
-  await save(page);
+  await saveValueAndClose(page);
 
   const cell = page.getByTestId(`feature-value-${key}-${seeded.environment.name}`);
   await expect(cell).toHaveAccessibleName(/Locked/);
@@ -117,7 +111,7 @@ test('someone who can only retire values retires a flag, but cannot change its v
   await page.getByTestId('feature-value-boolean').click();
   await expect(page.getByRole('menuitem', { name: 'On', exact: true })).toHaveCount(0);
   await page.getByTestId('feature-value-retired').click();
-  await save(page);
+  await saveValueAndClose(page);
 
   await expect.poll(async () => (await mr.featureValue(seeded.environment.id, key)).retired).toBe(true);
   expect((await mr.featureValue(seeded.environment.id, key)).valueBoolean).toBe(false);
