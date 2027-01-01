@@ -390,7 +390,12 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   '^(?:(?:ab|ab){10}){3}$', '^(?:(?:ab|ab){10}){10}$', '^(?:ab|ab){10}(?:ab|ab){10}(?:ab|ab){10}$',
                   '^(?:(?:ab|ab){6}){2}$', '^(?:x|(?:(?:ab|ab){4}y?){3})$', '^(?=(?:(?:ab|ab){10}){3}$)',
                   // or are written out, also where no quantifier follows the last one
-                  '^' + '(?:ab|ab)' * 30 + '$', '(?:ab|ab){10}((?:ab|ab){10})', '(?:ab|ab){10}((?:ab|ab){10})?x']
+                  '^' + '(?:ab|ab)' * 30 + '$', '(?:ab|ab){10}((?:ab|ab){10})', '(?:ab|ab){10}((?:ab|ab){10})?x',
+                  // a group that is repeated without limit, or more than 10 times, and can match one repetition in two
+                  // ways, though what must be there ends each
+                  '^(?:(?:ab|ab)c)+$', '^(?:-(?:ab|ab))+$', '^(?:(?:ab|ab){10}c)+$', '^(?:a?a?c)+$',
+                  '^(?:a?a?c){30}$', '^(?:(?:a?a?c){10}){3}$', '^(?:[a-z]+\\d?[a-z0-9]*,)+$', '^(?:(?:ab)?(?:ab)?c)*$',
+                  '^(?:(?:ling|lingling)(?:ling)?,)+$', '^(?:(?:a?|b?)c)+$', '^(?=(?:a?a?c)+$)', '^(?:x|(?:-(?:a|ab)b?)+)$']
   }
 
   def "an ordinary regular expression is accepted: #pattern"() {
@@ -418,7 +423,13 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   '(?<=(\\w))-\\1',
                   // a few repetitions of words that start alike, also one after another or in different alternatives
                   '^(?:GET|POST|PUT){10}$', '^(?:(?:ling|lingling){2}){5}$', '^(?:orm|ormkorn){3} (?:uni|unicorn){3}$',
-                  '^(?:(?:tofu|tom){10}|(?:juad|just){10})$', '^(?:(?:cat|dog){10}){3}$']
+                  '^(?:(?:tofu|tom){10}|(?:juad|just){10})$', '^(?:(?:cat|dog){10}){3}$',
+                  // lists whose items start alike, or are followed by something that could start the next part of an
+                  // item, but can only be matched in one way
+                  '^(?:(?:GET|POST|PUT|PATCH),)+$', '^(?:(?:ling|lingling),)+$', '^(?:(?:[a-z]+\\.)*[a-z]+\\.[a-z]+,)+$',
+                  '^(?:[\\w.-]+@[\\w.-]+\\.[a-z]+;)+$', '^(?:(?:\\d{1,3}\\.){3}\\d{1,3},)+$', '^(?:a?b?c)+$',
+                  '^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12} )+$', '^(?:[a-z]+(?:-[a-z]+)*, ?)+$',
+                  '^(?:\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}(?::\\d{2})?)?,)+$']
   }
 
   def "dates and date-times are checked too, as they match regular expressions as strings"() {
