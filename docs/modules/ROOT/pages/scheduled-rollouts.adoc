@@ -80,8 +80,12 @@ image::notifications-light.png[Notifications about scheduled rollouts, 700]
 === Archiving
 
 A scheduled rollout is archived 7 days after it has finished or been cancelled, and a draft after nobody has changed it for
-90 days. You can also archive one yourself once it has finished or been cancelled. Turn on *Show archived* to see them, and
-choose *Unarchive* to use one again, which makes you its owner.
+90 days. One that is left paused is archived as well, 7 days after its last point has passed or it was paused, whichever is
+later. Any feature it was set to lock again is locked then. Whoever runs your FeatureHub can
+xref:configuration.adoc#_scheduled_rollouts[change these times, or turn archiving off].
+
+You can also archive one yourself once it has finished or been cancelled. Turn on *Show archived* to see them, and choose
+*Unarchive* to use one again, which makes you its owner.
 
 == Stepping back
 
@@ -94,8 +98,8 @@ image::fh_rollout_step_back-light.png[Stepping a scheduled rollout back, 1500]
 A value that someone has changed since is kept, unless you choose to overwrite it. A locked feature is only
 changed if you choose to unlock it.
 
-The rollout stays paused after it has been stepped back. Before you resume it, edit it to move the points that
-have passed.
+The rollout stays paused after it has been stepped back, or cancelled if it already was. Before you resume it, edit it to
+move the points that have passed.
 
 == Copying to another environment
 
@@ -145,7 +149,8 @@ if that person lacks a permission it needs.
 
 To enable a scheduled rollout, or to change what it does once it is enabled, you also need the `SET_VALUE` and `UNLOCK`
 permissions in that environment, and `LOCK` as well if it locks a feature again when it ends. See
-xref:users.adoc#_group_permissions[Group permissions].
+xref:users.adoc#_group_permissions[Group permissions]. You need the same permissions to resume one, or to use *Finish now* or
+*Retry now*.
 
 Stepping one back needs `SET_VALUE`, and `UNLOCK` or `LOCK` only if it unlocks a feature or locks one again. What it puts back is
 changed in the name of the person stepping it back.

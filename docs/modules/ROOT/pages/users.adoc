@@ -133,7 +133,7 @@ safety net when deploying incomplete code into production.
 * `RETIRE` Can "retire" a feature, or bring it back, but not change its value or strategies.
 * `CHANGE_VALUE` Both `SET_VALUE` and `RETIRE`. The Admin UI shows it as those two, and saves it when both are chosen. It is what
 groups had before the two were split, and they keep it.
-* `Read Extended Feature Data` Makes no difference to a group. It is for xref:service-accounts.adoc[service accounts], whose
+* `EXTENDED_DATA` (shown as *Read Extended Feature Data*) Makes no difference to a group. It is for xref:service-accounts.adoc[service accounts], whose
 SDKs then get the extra properties your FeatureHub is set up to send with each feature.
 
 `READ` comes with every other permission. While a value is locked, it can't be changed or retired: it has to be
