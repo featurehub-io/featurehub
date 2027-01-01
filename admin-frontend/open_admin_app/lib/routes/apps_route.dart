@@ -120,7 +120,6 @@ class AppsRouteState extends State<AppsRoute> {
       return FHAlertDialog(
         title: Text(
           AppLocalizations.of(context)!.republishPortfolioCacheWarningTitle,
-          
         ),
         content: Text(AppLocalizations.of(context)!
             .republishPortfolioCacheWarningContent),
