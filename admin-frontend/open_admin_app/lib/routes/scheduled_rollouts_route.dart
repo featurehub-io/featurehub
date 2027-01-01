@@ -114,7 +114,6 @@ class _RolloutList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final valley = bloc.mrClient.streamValley;
     return StreamBuilder<List<ScheduledRollout>?>(
       stream: bloc.rollouts,
       builder: (context, snapshot) {
@@ -129,7 +128,7 @@ class _RolloutList extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 StreamBuilder<List<Environment>>(
-                  stream: valley.currentApplicationEnvironmentsStream,
+                  stream: bloc.environmentsStream,
                   builder: (context, environments) =>
                       _environments(l10n, environments.data ?? []),
                 ),
@@ -148,7 +147,7 @@ class _RolloutList extends StatelessWidget {
                 // the list isn't loaded again when an environment is added or goes
                 if (bloc.environmentId != null)
                   StreamBuilder<List<Environment>>(
-                    stream: valley.currentApplicationEnvironmentsStream,
+                    stream: bloc.environmentsStream,
                     builder: (context, environments) =>
                         (environments.data ?? bloc.environments).length < 2
                         ? const SizedBox()
