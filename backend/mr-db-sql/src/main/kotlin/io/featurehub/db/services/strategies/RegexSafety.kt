@@ -27,6 +27,8 @@ import java.util.regex.PatternSyntaxException
  *   [asJavaScript]): `\Q(a+)+\E` is the text `(a+)+` to Java, but a `Q`, then `(a+)+`, then an `E` to them;
  * - Java and JavaScript don't agree where a character class ends or what it holds (see [classesDiffer]), such as
  *   `[^](a+)+]`: one class to Java, but any character, then `(a+)+`, then a `]` to them;
+ * - a group repeated without limit, or more than 10 times, can match one repetition in more than one way, though
+ *   something that must be there ends each (see [RegexAmbiguity]), such as `(?:(?:ab|ab)c)+` or `(?:a?a?c)+`;
  * - a match attempt against a few probe strings built from the pattern's own characters takes more than
  *   [STEP_BUDGET] steps, which catches the rest of the common forms.
  *
@@ -164,6 +166,9 @@ object RegexSafety {
     val unbounded: Boolean, val optional: Boolean, val possessive: Boolean, val variable: Boolean = unbounded || optional,
     /** the most times it repeats what it follows, as far as counting goes: 1 for `?`, `*` and `+` */
     val count: Long = 1,
+    /** the fewest and the most times it repeats it; null for no limit */
+    val least: Long = if (optional) 0 else 1,
+    val most: Long? = if (unbounded) null else 1,
   ) {
     /** whether it can repeat what it follows more than once */
     val repeats: Boolean get() = unbounded || count > 1
@@ -179,7 +184,7 @@ object RegexSafety {
    * has to choose between ways to match the same text
    */
   private class Atom(
-    val starts: Set<String>, val tokens: Set<String>, val group: Group?, val product: Long = 1,
+    val starts: Set<String>, val tokens: Set<String>, val group: Group?, val part: RegexPart, val product: Long = 1,
     val canBeEmpty: Boolean = false, val choices: Long = 0,
   )
 
@@ -202,10 +207,12 @@ object RegexSafety {
   private fun scanFor(pattern: String, groupCount: Int): Problem? {
     val overlap = TokenOverlap(pattern)
     val groups = ArrayDeque<Group>()
+    // what is inside lookarounds: nothing outside one can make it match in another way
+    val matchedAlone = mutableListOf<RegexPart>()
     groups.addLast(Group(overlap, GroupKind.PLAIN))
     var i = 0
 
-    fun token(t: String) = groups.last().atom(Atom(setOf(t), setOf(t), null))
+    fun token(t: String) = groups.last().atom(Atom(setOf(t), setOf(t), null, RegexPart.Token(t)))
 
     while (i < pattern.length) {
       when (pattern[i]) {
@@ -243,8 +250,11 @@ object RegexSafety {
         ')' -> {
           val group = if (groups.size > 1) groups.removeLast() else Group(overlap, GroupKind.PLAIN)
           group.close()
-          if (group.kind == GroupKind.LOOKAROUND) groups.last().zeroWidth()
-          else groups.last().atom(Atom(group.starts(), group.tokens, group, group.product, group.canBeEmpty(), group.choices))
+          val part = if (group.kind == GroupKind.ATOMIC) oneWay(group.part(), group.tokens, group.canBeEmpty()) else group.part()
+          if (group.kind == GroupKind.LOOKAROUND) {
+            groups.last().zeroWidth()
+            matchedAlone.add(part)
+          } else groups.last().atom(Atom(group.starts(), group.tokens, group, part, group.product, group.canBeEmpty(), group.choices))
         }
         '*', '+' -> {
           val possessive = i + 1 < pattern.length && pattern[i + 1] == '+'
@@ -270,7 +280,8 @@ object RegexSafety {
             val parts = bounds.split(",")
             val optional = parts[0].toLongOrNull() == 0L
             val variable = parts.size == 2 && (parts[1].isEmpty() || parts[0].toLongOrNull() != parts[1].toLongOrNull())
-            val quantifier = Quantifier(large, optional, possessive, large || optional || variable, largestCount(bounds))
+            val quantifier = Quantifier(large, optional, possessive, large || optional || variable, largestCount(bounds),
+              parts[0].toLong(), if (parts.size == 2 && parts[1].isEmpty()) null else largestCount(bounds))
             if (!groups.last().quantified(quantifier)) {
               return Problem.NESTED_REPETITION
             }
@@ -286,7 +297,8 @@ object RegexSafety {
     // what the pattern ends with hasn't been looked at yet if no quantifier follows it
     groups.last().close()
 
-    return null
+    val ambiguity = RegexAmbiguity(overlap::overlap)
+    return if ((matchedAlone + groups.last().part()).any { ambiguity.isAmbiguous(it) }) Problem.NESTED_REPETITION else null
   }
 
   /** the largest number in a quantifier's `n`, `n,` or `n,m` */
@@ -325,6 +337,10 @@ object RegexSafety {
     }
   }
 
+  /** [part], when it can't be backtracked into */
+  private fun oneWay(part: RegexPart, tokens: Set<String>, canBeEmpty: Boolean): RegexPart =
+    RegexPart.OneWay(part, tokens.joinToString("|", "(?:", ")")).let { if (canBeEmpty) RegexPart.Repeat(it, 0, 1) else it }
+
   private enum class GroupKind { PLAIN, ATOMIC, LOOKAROUND }
 
   /**
@@ -352,6 +368,10 @@ object RegexSafety {
       private set
     /** for each alternative, whether it has something it must match, so it can't match nothing */
     private val required = mutableListOf(false)
+    /** for each alternative, what it is made of */
+    private val parts = mutableListOf(mutableListOf<RegexPart>())
+
+    fun part(): RegexPart = parts.map { RegexPart.Sequence(it) }.let { it.singleOrNull() ?: RegexPart.Alternatives(it) }
 
     fun atom(atom: Atom) {
       commit(Quantifier.ONCE)
@@ -368,6 +388,7 @@ object RegexSafety {
       endAlternative()
       firsts.add(null)
       required.add(false)
+      parts.add(mutableListOf())
     }
 
     /** whether an alternative can match nothing */
@@ -387,6 +408,12 @@ object RegexSafety {
       val atom = last ?: return true
       last = null
       val group = atom.group
+      parts.last().add(when {
+        quantifier == Quantifier.ONCE -> atom.part
+        quantifier.possessive -> oneWay(
+          RegexPart.Repeat(atom.part, quantifier.least, quantifier.most), atom.tokens, quantifier.optional || atom.canBeEmpty)
+        else -> RegexPart.Repeat(atom.part, quantifier.least, quantifier.most)
+      })
       val repeated = quantifier.unbounded && !quantifier.possessive
 
       if (repeated && group != null && group.ambiguousIfRepeated()) return false
