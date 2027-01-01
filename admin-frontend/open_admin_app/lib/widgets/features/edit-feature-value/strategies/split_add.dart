@@ -8,33 +8,20 @@ import 'package:open_admin_app/widgets/strategyeditor/editing_rollout_strategy.d
 import 'package:open_admin_app/widgets/strategyeditor/individual_strategy_bloc.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_editing_widget.dart';
 
-class AddStrategyButton extends StatelessWidget {
-  final EditingFeatureValueBloc bloc;
-
-  const AddStrategyButton({super.key, required this.bloc});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    return TextButton.icon(
-        label: Text(l10n.addRolloutStrategy),
-        icon: const Icon(Icons.call_split_outlined),
-        onPressed: () => showDialog(
-            context: context,
-            builder: (_) {
-              return AlertDialog(
-                title: Text(l10n.addRolloutStrategyTargetingRules),
-                content: BlocProvider.builder(
-                  creator: (c, b) => StrategyEditorBloc(
-                      EditingRolloutStrategy.newStrategy(
-                          id: makeStrategyId(
-                              existing: bloc.featureValue.rolloutStrategies!)),
-                      FeatureValueStrategyProvider(bloc)),
-                  builder: (ctx, bloc) {
-                    return StrategyEditingWidget(bloc: bloc, editable: true);
-                  },
-                ),
-              );
-            }));
-  }
-}
+/// Opens the dialog that adds a new strategy to a feature value.
+Future<void> showAddStrategyDialog(
+        BuildContext context, EditingFeatureValueBloc bloc) =>
+    showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: Text(AppLocalizations.of(context)!
+                  .addRolloutStrategyTargetingRules),
+              content: BlocProvider.builder(
+                creator: (c, b) => StrategyEditorBloc(
+                    EditingRolloutStrategy.newStrategy(
+                        id: makeStrategyId(existing: bloc.ownStrategies)),
+                    FeatureValueStrategyProvider(bloc)),
+                builder: (ctx, bloc) =>
+                    StrategyEditingWidget(bloc: bloc, editable: true),
+              ),
+            ));

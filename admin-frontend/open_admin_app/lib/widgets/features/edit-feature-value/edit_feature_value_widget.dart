@@ -1,23 +1,17 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:intl/intl.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/api/admin_ui_level.dart';
 import 'package:open_admin_app/theme/fh_sizes.dart';
-import 'package:open_admin_app/widgets/common/fh_flat_button.dart';
 import 'package:open_admin_app/widgets/common/fh_info_card.dart';
-import 'package:open_admin_app/widgets/features/edit-feature-value/application_strategies_dropdown.dart';
-import 'package:open_admin_app/widgets/features/edit-feature-value/feature_value_updated_by.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/lock_unlock_switch.dart';
-import 'package:open_admin_app/widgets/features/edit-feature-value/portfolio_strategies_dropdown.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/retire_feature_value_checkbox_widget.dart';
-import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/split_add.dart';
-import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/strategy_card.dart';
+import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/strategies_card.dart';
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
+import 'package:open_admin_app/widgets/features/feature-value-page/feature_value_page_bloc.dart';
 import 'package:open_admin_app/widgets/features/features_palette.dart';
-import 'package:open_admin_app/widgets/common/fh_selectable_text.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/utils/environment_permissions.dart';
 import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
@@ -26,8 +20,17 @@ import 'package:open_admin_app/widgets/scheduled-rollouts/rollout_impact.dart';
 class EditFeatureValueWidget extends StatefulWidget {
   final EditingFeatureValueBloc bloc;
 
+  /// who changed it last, when that is known
+  final FeatureValueUpdate? updated;
+
   /// scrolls with the rest
   final Widget? header;
+
+  /// shown in place of the values, when it is what they are looking at
+  final Widget? history;
+
+  /// keeps how far it is scrolled when this is made again for what is saved
+  final PageStorageKey<Object>? scrollKey;
 
   /// puts back what is saved
   final VoidCallback onDiscard;
@@ -39,7 +42,10 @@ class EditFeatureValueWidget extends StatefulWidget {
   const EditFeatureValueWidget(
       {super.key,
       required this.bloc,
+      this.updated,
       this.header,
+      this.history,
+      this.scrollKey,
       required this.onDiscard,
       this.onSaving,
       required this.onSaved});
@@ -53,9 +59,6 @@ const _twoColumnWidth = 900.0;
 const _sideColumnWidth = 320.0;
 
 class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
-  bool sortToggle = true;
-  int sortColumnIndex = 0;
-  bool _isHistoryPresent = false;
   bool _saving = false;
 
   // these keep what is being typed when the page changes between one column and two
@@ -117,9 +120,10 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (locked) _lockedBanner(l10n),
-                      _defaultValueCard(l10n),
-                      _strategiesCard(
-                          l10n, canChangeValue, editable, featureValueLatest),
+                      StrategiesCard(
+                          bloc: widget.bloc,
+                          updated: widget.updated,
+                          editable: editable),
                     ],
                   );
                   final status = Column(
@@ -131,23 +135,35 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
                     ],
                   );
                   return SingleChildScrollView(
+                      key: widget.scrollKey,
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                         if (widget.header != null) widget.header!,
-                        if (constraints.maxWidth >= _twoColumnWidth)
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(child: values),
-                              SizedBox(width: _sideColumnWidth, child: status),
-                            ],
-                          )
-                        else ...[
-                          status,
-                          values,
-                        ],
-                        _historySection(l10n),
+                        ?widget.history,
+                        // kept as it is behind the history, with what is being typed
+                        Offstage(
+                          offstage: widget.history != null,
+                          child: ExcludeFocus(
+                            excluding: widget.history != null || _saving,
+                            // what is changed after it was sent would be lost
+                            child: AbsorbPointer(
+                              absorbing: _saving,
+                              child: constraints.maxWidth >= _twoColumnWidth
+                                ? Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: values),
+                                      SizedBox(
+                                          width: _sideColumnWidth,
+                                          child: status),
+                                    ],
+                                  )
+                                : Column(children: [status, values]),
+                            ),
+                          ),
+                        ),
                         const SizedBox(height: 24.0),
                       ]));
                 }),
@@ -260,584 +276,6 @@ class _EditFeatureValueWidgetState extends State<EditFeatureValueWidget> {
               fvBloc: widget.bloc,
               editable: editable,
               retired: widget.bloc.currentFeatureValue.retired == true),
-          const SizedBox(height: 8.0),
-          FeatureValueUpdatedByCell(strBloc: widget.bloc),
         ],
       ));
-
-  Widget _defaultValueCard(AppLocalizations l10n) => _card(Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _heading(l10n.defaultValue),
-          const SizedBox(height: 8.0),
-          StrategyCard(
-              strBloc: widget.bloc,
-              featureValueType: widget.bloc.feature.valueType),
-        ],
-      ));
-
-  /// the strategies, in the order they are checked
-  Widget _strategiesCard(AppLocalizations l10n, bool canChangeValue,
-      bool editable, AsyncSnapshot<FeatureValue> featureValueLatest) {
-    final groupStrategies =
-        featureValueLatest.data!.featureGroupStrategies ?? [];
-
-    return _card(Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 8.0,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            _heading(l10n.strategyVariations,
-                info: l10n.strategyVariationsInfo),
-            if (editable) AddStrategyButton(bloc: widget.bloc),
-          ],
-        ),
-        StreamBuilder<List<RolloutStrategy>>(
-            stream: widget.bloc.strategies,
-            builder: (context, strategiesLatest) {
-              final strategies = strategiesLatest.data ?? [];
-              if (strategies.isEmpty) return Text(l10n.noStrategiesSet);
-              return buildReorderableListView([
-                for (final strategy in strategies)
-                  StrategyCard(
-                      key: ValueKey(strategy.id ?? strategy.name),
-                      strBloc: widget.bloc,
-                      rolloutStrategy: strategy,
-                      featureValueType: widget.bloc.feature.valueType),
-              ], featureValueLatest, canChangeValue, widget.bloc,
-                  strategiesLatest: strategiesLatest);
-            }),
-        const SizedBox(height: 24.0),
-        ...applicationStrategies(
-            l10n, canChangeValue, editable, featureValueLatest),
-        const SizedBox(height: 24.0),
-        ...portfolioStrategies(
-            l10n, canChangeValue, editable, featureValueLatest),
-        const SizedBox(height: 24.0),
-        _heading(l10n.groupStrategyVariations,
-            info: l10n.groupStrategyVariationsInfo),
-        if (groupStrategies.isEmpty) Text(l10n.noGroupStrategiesSet),
-        for (var groupStrategy in groupStrategies)
-          StrategyCard(
-              groupRolloutStrategy: groupStrategy,
-              strBloc: widget.bloc,
-              featureValueType: widget.bloc.feature.valueType),
-      ],
-    ));
-  }
-
-  Widget _historySection(AppLocalizations l10n) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TextButton(
-              onPressed: () {
-                if (_isHistoryPresent) {
-                  widget.bloc.clearHistory();
-                } else {
-                  widget.bloc.getHistory();
-                }
-                setState(() => _isHistoryPresent = !_isHistoryPresent);
-              },
-              child: Text(
-                  _isHistoryPresent ? l10n.hideHistory : l10n.showHistory)),
-          history(l10n),
-        ],
-      );
-
-  StreamBuilder<FeatureHistoryItem?> history(AppLocalizations l10n) {
-    return StreamBuilder<FeatureHistoryItem?>(
-        stream: widget.bloc.featureHistoryListSource,
-        builder: (context, snapshot) {
-          if (snapshot.hasData) {
-            FeatureHistoryItem item = snapshot.data!;
-            return Column(
-              crossAxisAlignment:
-              CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: Text(l10n.showingLast20,
-                      style:
-                      Theme.of(context).textTheme.bodySmall),
-                ),
-                Card(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: SelectionArea(
-                        child: DataTable(
-                          dataRowMinHeight: 36,
-                          dataRowMaxHeight: double.infinity,
-                          showCheckboxColumn: false,
-                          sortAscending: sortToggle,
-                          sortColumnIndex: sortColumnIndex,
-                          columns: [
-                            DataColumn(
-                                label: Text(l10n.historyColumnTimestamp),
-                                onSort:
-                                    (columnIndex, ascending) {
-                                  onSortColumn(
-                                      snapshot.data!.history,
-                                      columnIndex,
-                                      ascending);
-                                }),
-                            DataColumn(
-                                label: Text(l10n.historyColumnName),
-                                onSort:
-                                    (columnIndex, ascending) {
-                                  onSortColumn(
-                                      snapshot.data!.history,
-                                      columnIndex,
-                                      ascending);
-                                }),
-                            DataColumn(
-                                label: Text(l10n.historyColumnEmail),
-                                onSort:
-                                    (columnIndex, ascending) {
-                                  onSortColumn(
-                                      snapshot.data!.history,
-                                      columnIndex,
-                                      ascending);
-                                }),
-                            DataColumn(
-                              label: Text(l10n.historyColumnType),
-                              onSort:
-                                  (columnIndex, ascending) {
-                                onSortColumn(
-                                    snapshot.data!.history,
-                                    columnIndex,
-                                    ascending);
-                              },
-                            ),
-                            DataColumn(
-                              label: Text(l10n.historyColumnDefaultValue),
-                              onSort:
-                                  (columnIndex, ascending) {
-                                onSortColumn(
-                                    snapshot.data!.history,
-                                    columnIndex,
-                                    ascending);
-                              },
-                            ),
-                            DataColumn(
-                              label: Text(l10n.historyColumnLocked),
-                              onSort:
-                                  (columnIndex, ascending) {
-                                onSortColumn(
-                                    snapshot.data!.history,
-                                    columnIndex,
-                                    ascending);
-                              },
-                            ),
-                            DataColumn(
-                              label: Text(l10n.historyColumnRetired),
-                              onSort:
-                                  (columnIndex, ascending) {
-                                onSortColumn(
-                                    snapshot.data!.history,
-                                    columnIndex,
-                                    ascending);
-                              },
-                            ),
-                            DataColumn(
-                              label: Text(l10n.historyColumnRolloutStrategies),
-                            ),
-                          ],
-                          rows: [
-                            for (FeatureHistoryValue value
-                            in item.history)
-                              DataRow(cells: [
-                                DataCell(Text(DateFormat(
-                                    'yyyy-MM-dd HH:mm:ss')
-                                    .format(value.when_))),
-                                DataCell(
-                                  Text(value.who.name),
-                                ),
-                                DataCell(
-                                  Text(value.who.type ==
-                                      PersonType.person
-                                      ? value.who.email ?? ''
-                                      : ''),
-                                ),
-                                DataCell(Text(
-                                    value.who.type ==
-                                        PersonType.person
-                                        ? l10n.historyTypeUser
-                                        : l10n.historyTypeServiceAccount)),
-                                DataCell(ConstrainedBox(
-                                  constraints:
-                                  const BoxConstraints(
-                                      maxWidth: 300),
-                                  child: Text(
-                                      value.value.toString()),
-                                )),
-                                DataCell(Text(value.locked
-                                    ? "true"
-                                    : 'false')),
-                                DataCell(Text(value.retired
-                                    ? "true"
-                                    : 'false')),
-                                DataCell(Column(
-                                  mainAxisAlignment:
-                                  MainAxisAlignment.start,
-                                  crossAxisAlignment:
-                                  CrossAxisAlignment
-                                      .start,
-                                  children: [
-                                    for (var i in value
-                                        .rolloutStrategies)
-                                      ConstrainedBox(
-                                        constraints:
-                                        const BoxConstraints(
-                                            maxWidth:
-                                            500),
-                                        child: Wrap(
-                                          crossAxisAlignment:
-                                          WrapCrossAlignment
-                                              .center,
-                                          children: [
-                                            Text(
-                                                '${i.name} = ${i.value}'),
-                                            TextButton(
-                                                onPressed: () =>
-                                                    showDialog(
-                                                        context:
-                                                        context,
-                                                        builder:
-                                                            (_) {
-                                                          return AlertDialog(
-                                                              content: Column(
-                                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                                mainAxisSize: MainAxisSize.min,
-                                                                children: [
-                                                                  Text(
-                                                                    l10n.strategyRules,
-                                                                    style: Theme.of(context).textTheme.titleLarge,
-                                                                  ),
-                                                                  if (i.attributes != null) FHSelectableText('${i.attributes?.join("\n")}'),
-                                                                  const SizedBox(
-                                                                    height: 16.0,
-                                                                  ),
-                                                                  if (i.percentage != null)
-                                                                    Text(
-                                                                      l10n.percentageRollout,
-                                                                      style: Theme.of(context).textTheme.titleLarge,
-                                                                    ),
-                                                                  if (i.percentage != null) Text('${i.percentage! / 10000}'),
-                                                                ],
-                                                              ),
-                                                              actions: <Widget>[
-                                                                FHFlatButton(
-                                                                  title: l10n.ok,
-                                                                  onPressed: () {
-                                                                    Navigator.pop(context);
-                                                                  },
-                                                                )
-                                                              ]);
-                                                        }),
-                                                child:
-                                                Text(
-                                                    l10n.moreDetails))
-                                          ],
-                                        ),
-                                      )
-                                  ],
-                                )),
-                              ])
-                          ],
-                        ),
-                      ),
-                    ))
-              ],
-            );
-          } else {
-            return const SizedBox.shrink();
-          }
-        });
-  }
-
-  List<Widget> applicationStrategies(AppLocalizations l10n, bool canChangeValue, bool editable, AsyncSnapshot<FeatureValue> featureValueLatest) {
-    return [
-      _heading(l10n.applicationStrategyVariations,
-          info:
-                  '${l10n.applicationStrategyVariationsInfo}\n\n${l10n.applicationStrategyOverrideInfo}'),
-      StreamBuilder<
-          List<RolloutStrategyInstance>>(
-          stream:
-          widget.bloc.applicationStrategies,
-          builder: (context, snapshot) {
-            if (snapshot.hasData &&
-                snapshot.data != null &&
-                snapshot.data!.isNotEmpty) {
-              final strategyWidgets = snapshot.data!
-                  .map((strategy) => StrategyCard(
-                      key: ValueKey(strategy.strategyId),
-                      strBloc: widget.bloc,
-                      applicationRolloutStrategy: strategy,
-                      featureValueType: widget.bloc.feature.valueType))
-                  .toList();
-              return buildReorderableListView(
-                  strategyWidgets,
-                  featureValueLatest,
-                  canChangeValue,
-                  widget.bloc,
-                  appStrategiesLatest:
-                  snapshot);
-            }
-            return Text(
-                l10n.noApplicationStrategiesSet);
-          }),
-      if (editable)
-        TextButton(
-            onPressed: () => widget.bloc
-                .getApplicationStrategies(),
-            child: Text(
-                l10n.showAvailableAppStrategies)),
-      StreamBuilder<
-          List<
-              ListApplicationRolloutStrategyItem>>(
-          stream: widget.bloc
-              .availableApplicationStrategies,
-          builder: (context, snapshot) {
-            if (snapshot.hasData &&
-                snapshot.data != null &&
-                snapshot.data!.isNotEmpty) {
-              return Row(
-                mainAxisAlignment:
-                MainAxisAlignment.start,
-                children: [
-                  ApplicationStrategiesDropDown(
-                    strategies: snapshot.data!,
-                    bloc: widget.bloc,
-                  ),
-                  const SizedBox(
-                    width: 8.0,
-                  ),
-                  TextButton.icon(
-                      icon:
-                      const Icon(Icons.add),
-                      label: Text(
-                          l10n.addApplicationStrategy),
-                      onPressed: () => {
-                        widget.bloc
-                            .addApplicationStrategy()
-                      }),
-                ],
-              );
-            } else {
-              return const SizedBox.shrink();
-            }
-          })
-    ];
-  }
-
-  List<Widget> portfolioStrategies(AppLocalizations l10n, bool canChangeValue, bool editable, AsyncSnapshot<FeatureValue> featureValueLatest) {
-    return [
-      _heading(l10n.portfolioStrategyVariations,
-          info:
-                  '${l10n.portfolioStrategyVariationsInfo}\n\n${l10n.portfolioStrategyOverrideInfo}'),
-      StreamBuilder<
-          List<RolloutStrategyInstance>>(
-          stream:
-          widget.bloc.portfolioStrategies,
-          builder: (context, snapshot) {
-            if (snapshot.hasData &&
-                snapshot.data != null &&
-                snapshot.data!.isNotEmpty) {
-              final strategyWidgets = snapshot.data!
-                  .map((strategy) => StrategyCard(
-                      key: ValueKey(strategy.strategyId),
-                      strBloc: widget.bloc,
-                      portfolioRolloutStrategy: strategy,
-                      featureValueType: widget.bloc.feature.valueType))
-                  .toList();
-              return buildReorderableListView(
-                  strategyWidgets,
-                  featureValueLatest,
-                  canChangeValue,
-                  widget.bloc,
-                  portfolioStrategiesLatest:
-                  snapshot);
-            }
-            return Text(
-                l10n.noPortfolioStrategiesSet);
-          }),
-      if (editable)
-        TextButton(
-            onPressed: () => widget.bloc
-                .getPortfolioStrategies(),
-            child: Text(
-                l10n.showAvailablePortfolioStrategies)),
-      StreamBuilder<
-          List<
-              ListPortfolioRolloutStrategyItem>>(
-          stream: widget.bloc
-              .availablePortfolioStrategies,
-          builder: (context, snapshot) {
-            if (snapshot.hasData &&
-                snapshot.data != null &&
-                snapshot.data!.isNotEmpty) {
-              return Row(
-                mainAxisAlignment:
-                MainAxisAlignment.start,
-                children: [
-                  PortfolioStrategiesDropDown(
-                    strategies: snapshot.data!,
-                    bloc: widget.bloc,
-                  ),
-                  const SizedBox(
-                    width: 8.0,
-                  ),
-                  TextButton.icon(
-                      icon:
-                      const Icon(Icons.add),
-                      label: Text(
-                          l10n.addPortfolioStrategy),
-                      onPressed: () => {
-                        widget.bloc
-                            .addPortfolioStrategy()
-                      }),
-                ],
-              );
-            } else {
-              return const SizedBox.shrink();
-            }
-          })
-    ];
-  }
-
-  ReorderableListView buildReorderableListView(
-      List<Widget> widgets,
-      AsyncSnapshot<FeatureValue> featureValueLatest,
-      bool canChangeValue,
-      EditingFeatureValueBloc bloc,
-      {AsyncSnapshot<List<RolloutStrategy>>? strategiesLatest,
-      AsyncSnapshot<List<RolloutStrategyInstance>>? appStrategiesLatest,
-      AsyncSnapshot<List<RolloutStrategyInstance>>? portfolioStrategiesLatest
-      }) {
-    return ReorderableListView(
-      shrinkWrap: true,
-      buildDefaultDragHandles: false,
-      children: <Widget>[
-        for (Widget wid in widgets)
-          ReorderableDragStartListener(
-              key: wid.key!,
-              enabled: !featureValueLatest.data!.locked && canChangeValue,
-              index: widgets.indexOf(wid),
-              child: wid)
-      ],
-      // newIndex is the item's place once it has been taken out of the list
-      onReorderItem: (int oldIndex, int newIndex) {
-        if (strategiesLatest != null) {
-          final items = strategiesLatest.data![oldIndex];
-
-          strategiesLatest.data!
-            ..removeWhere((element) => element.id == items.id)
-            ..insert(newIndex, items);
-
-          widget.bloc.updateStrategyValue();
-        } else if (appStrategiesLatest != null) {
-          final items = appStrategiesLatest.data![oldIndex];
-
-          appStrategiesLatest.data!
-            ..removeWhere((element) => element.strategyId == items.strategyId)
-            ..insert(newIndex, items);
-
-          widget.bloc.updateApplicationStrategyValue();
-        } else if (portfolioStrategiesLatest != null) {
-          final items = portfolioStrategiesLatest.data![oldIndex];
-          portfolioStrategiesLatest.data!
-              ..removeWhere((el) => el.strategyId == items.strategyId)
-              ..insert(newIndex, items);
-          widget.bloc.updatePortfolioStrategyValue();
-        }
-      },
-    );
-  }
-
-  void onSortColumn(List<FeatureHistoryValue> featureHistoryValue,
-      int columnIndex, bool ascending) {
-    setState(() {
-      if (columnIndex == 0) {
-        if (ascending) {
-          featureHistoryValue.sort((a, b) {
-            return a.when_.compareTo(b.when_);
-          });
-        } else {
-          featureHistoryValue.sort((a, b) {
-            return b.when_.compareTo(a.when_);
-          });
-        }
-      }
-      if (columnIndex == 1) {
-        if (ascending) {
-          featureHistoryValue.sort((a, b) =>
-              a.who.name.toLowerCase().compareTo(b.who.name.toLowerCase()));
-        } else {
-          featureHistoryValue.sort((a, b) =>
-              b.who.name.toLowerCase().compareTo(a.who.name.toLowerCase()));
-        }
-      }
-      if (columnIndex == 2) {
-        if (ascending) {
-          featureHistoryValue.sort((a, b) =>
-              a.who.email!.toLowerCase().compareTo(b.who.email!.toLowerCase()));
-        } else {
-          featureHistoryValue.sort((a, b) =>
-              b.who.email!.toLowerCase().compareTo(a.who.email!.toLowerCase()));
-        }
-      }
-      if (columnIndex == 3) {
-        if (ascending) {
-          featureHistoryValue.sort((a, b) => a.who.type
-              .toString()
-              .toLowerCase()
-              .compareTo(b.who.type.toString().toLowerCase()));
-        } else {
-          featureHistoryValue.sort((a, b) => b.who.type
-              .toString()
-              .toLowerCase()
-              .compareTo(a.who.type.toString().toLowerCase()));
-        }
-      }
-      if (columnIndex == 4) {
-        if (ascending) {
-          featureHistoryValue.sort((a, b) => a.value
-              .toString()
-              .toLowerCase()
-              .compareTo(b.value.toString().toLowerCase()));
-        } else {
-          featureHistoryValue.sort((a, b) => b.value
-              .toString()
-              .toLowerCase()
-              .compareTo(a.value.toString().toLowerCase()));
-        }
-      }
-      if (columnIndex == 5) {
-        if (ascending) {
-          featureHistoryValue.sort((a, b) =>
-              a.locked.toString().compareTo(b.locked.toString().toLowerCase()));
-        } else {
-          featureHistoryValue.sort((a, b) =>
-              b.locked.toString().compareTo(a.locked.toString().toLowerCase()));
-        }
-      }
-      if (columnIndex == 6) {
-        if (ascending) {
-          featureHistoryValue.sort((a, b) => a.retired
-              .toString()
-              .compareTo(b.retired.toString().toLowerCase()));
-        } else {
-          featureHistoryValue.sort((a, b) => b.retired
-              .toString()
-              .compareTo(a.retired.toString().toLowerCase()));
-        }
-      }
-      if (sortColumnIndex == columnIndex) {
-        sortToggle = !sortToggle;
-      }
-      sortColumnIndex = columnIndex;
-    });
-  }
 }

@@ -21,6 +21,9 @@ class FHDropdownButton<T> extends StatelessWidget {
   /// false for one that is in a box already, or in a line of text
   final bool bordered;
 
+  /// behind it, when what is chosen has a colour
+  final Color? background;
+
   const FHDropdownButton({
     super.key,
     required this.items,
@@ -32,6 +35,7 @@ class FHDropdownButton<T> extends StatelessWidget {
     this.autofocus = false,
     this.focusNode,
     this.bordered = true,
+    this.background,
   });
 
   @override
@@ -66,6 +70,7 @@ class FHDropdownButton<T> extends StatelessWidget {
       container: true,
       child: DecoratedBox(
         decoration: BoxDecoration(
+          color: background,
           // as Material draws the border of a field that can't be used
           border: Border.all(
             color: enabled

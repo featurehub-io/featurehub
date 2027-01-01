@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { MrApi, Seeded } from './support/mr';
-import { choose, idle, selectApplication, selectPortfolio, signIn } from './support/admin';
+import { choose, idle, saveValueAndClose, selectApplication, selectPortfolio, signIn } from './support/admin';
 
 let mr: MrApi;
 let seeded: Seeded;
@@ -30,7 +30,7 @@ test('a new flag is unlocked and turned on', async ({ page }) => {
   await page.getByRole('button', { name: 'Click to unlock' }).click();
   await choose(page, 'feature-value-boolean', 'On');
   await expect(page.getByTestId('feature-value-retired')).not.toBeChecked();
-  await page.getByTestId('feature-value-save').click();
+  await saveValueAndClose(page);
 
   await expect(cell).toHaveAccessibleName(/ON/);
   await expect(cell).not.toHaveAccessibleName(/Locked/);

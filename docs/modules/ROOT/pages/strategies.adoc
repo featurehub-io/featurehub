@@ -155,7 +155,7 @@ If Preset rules do not satisfy your requirements you also have an ability to att
 
 `ip-address` - IPv4 addresses and address blocks (CIDR), e.g. `10.0.0.0/8`
 
-To create a custom rule, choose *Add rollout strategy* when you edit a feature value, and then *+ CUSTOM*. Enter "custom key", for example `languages`, set the type, e.g. `string`, a matching condition, e.g. `equals` and provide matching value or a list of values, e.g. `english, spanish, french`
+To create a custom rule, choose *Add strategy* when you edit a feature value, then *Create a new strategy*, and then *+ CUSTOM*. Enter "custom key", for example `languages`, set the type, e.g. `string`, a matching condition, e.g. `equals` and provide matching value or a list of values, e.g. `english, spanish, french`
 
 With most conditions, commas separate the values you type, so you can add several at once. With the `regex` condition
 what you type is one pattern, which can have commas of its own, such as `^[a-z]{2,5}$`. To give a rule several patterns,
@@ -510,6 +510,6 @@ NOTE: A strategy with targeting rules and a percentage of 0% has no limit: every
 page says so where it applies.
 
 == Rollout strategies evaluation order
-As you can assign multiple rollout strategies to a feature, the order of the strategies becomes important. Strategies evaluated in order from first to last (in the Admin UI, as they are displayed from top to bottom), and stops when it hits a matching one. If no strategies match, then "default" feature value is served. Strategies order can be set by dragging them in the Admin UI console - feature editing panel. 
+As you can assign multiple rollout strategies to a feature, the order of the strategies becomes important. Strategies evaluated in order from first to last (in the Admin UI, as they are displayed from top to bottom), and stops when it hits a matching one. If no strategies match, then "default" feature value is served. On the page that edits a feature value, strategies are listed in that order in blocks: the feature's inline strategies, then application, portfolio and feature group strategies, and the default value last. Where a block has more than one strategy, drag them to change their order within it. The order of feature group strategies is set by the feature groups.
 
 image::fh_reorder_strategies-light.png[Reordering strategies,1500]

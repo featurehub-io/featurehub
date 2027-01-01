@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
 import {
-  chooseIn, closeMenu, expectMenu, idle, menuOption, MenuOption, openFeatureMenu, openFeatures, signIn, typeInto,
+  chooseIn, closeMenu, expectMenu, idle, menuOption, MenuOption, openFeatureMenu, openFeatures, saveValueAndClose, signIn, typeInto,
 } from './support/admin';
 
 /**
@@ -167,7 +167,7 @@ test('someone who can change values turns a flag on, but cannot create or delete
   const cell = page.getByTestId(`feature-value-${changeKey}-${seeded.environment.name}`);
   await openValue(page, changeKey);
   await chooseIn(page, page.getByTestId('feature-value-boolean'), 'On');
-  await page.getByTestId('feature-value-save').click();
+  await saveValueAndClose(page);
 
   await expect(cell).toHaveAccessibleName(/ON/);
   await expect.poll(async () => (await mr.featureValue(seeded.environment.id, changeKey)).valueBoolean).toBe(true);

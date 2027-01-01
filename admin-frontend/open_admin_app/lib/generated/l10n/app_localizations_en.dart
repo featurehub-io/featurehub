@@ -2052,15 +2052,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get strategyDefault => 'default';
 
   @override
-  String get strategyServe => 'serve';
-
-  @override
-  String get editStrategySettings => 'Edit Strategy Settings';
-
-  @override
-  String get selectStrategyToAdd => 'Select strategy to add';
-
-  @override
   String get wellKnownCountry => 'Country';
 
   @override
@@ -2126,71 +2117,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get defaultValue => 'Default value';
 
   @override
-  String get strategyVariations => 'Strategy variations';
-
-  @override
-  String get strategyVariationsInfo =>
-      'Add a strategy variation to serve a value other than default. You can change strategies evaluation order by dragging and dropping the cards below. Strategies are evaluated in order from top to bottom. Evaluation stops when it hits a matching strategy. \'Group Strategy\' evaluation comes last. If no strategies match, then \'default\' feature value is served.';
-
-  @override
-  String get noStrategiesSet => 'No strategies set';
-
-  @override
-  String get groupStrategyVariations => 'Group strategy variations';
-
-  @override
-  String get groupStrategyVariationsInfo =>
-      'Feature groups are recommended when you want to set the same strategy for multiple features in the same environment. Feature group strategy can be created and edited from the Feature Groups page.';
-
-  @override
-  String get noGroupStrategiesSet => 'No group strategies set';
-
-  @override
-  String get applicationStrategyVariations => 'Application strategy variations';
-
-  @override
-  String get applicationStrategyVariationsInfo =>
-      'Application strategies are created at application level and can be assigned to multiple features in any environment. Application strategy can be created and edited from the Application Strategies page.';
-
-  @override
-  String get applicationStrategyOverrideInfo =>
-      'Setting this rollout value overrides the application strategy value configured globally';
-
-  @override
-  String get portfolioStrategyOverrideInfo =>
-      'Setting this rollout value overrides the portfolio strategy value configured globally';
-
-  @override
   String get percentageOverrideRolloutAt => 'rollout at';
 
   @override
   String get percentageOverridePercentSign => '%';
-
-  @override
-  String get noApplicationStrategiesSet => 'No application strategies set';
-
-  @override
-  String get showAvailableAppStrategies => 'Show available app strategies';
-
-  @override
-  String get addApplicationStrategy => 'Add Strategy';
-
-  @override
-  String get portfolioStrategyVariations => 'Portfolio strategy variations';
-
-  @override
-  String get portfolioStrategyVariationsInfo =>
-      'Portfolio strategies are created at portfolio level and can be used in any application under the portfolio and assigned to any feature in any environment. Portfolio strategy can be created and edited from the Portfolio Strategies page.';
-
-  @override
-  String get noPortfolioStrategiesSet => 'No portfolio strategies set';
-
-  @override
-  String get showAvailablePortfolioStrategies =>
-      'Show available portfolio strategies';
-
-  @override
-  String get addPortfolioStrategy => 'Add Strategy';
 
   @override
   String get retiredStatus => 'Retired status';
@@ -2200,52 +2130,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'When feature flag is not needed any longer in your application, and ready to be removed, you can first \'retire\' this feature in a given environment to test how your application behaves. This means that the feature won\'t be visible by the SDKs, imitating the \'deleted\' state. You can uncheck the box to \'un-retire\' a feature if you change your mind as this operation is reversible. Both need the \'Retire\' permission in the environment. Once you retire feature values across all the environments and test that your application behaves as expected, you can delete your entire feature.';
 
   @override
-  String get hideHistory => 'Hide history';
-
-  @override
   String get showHistory => 'Show history';
 
   @override
-  String get showingLast20 => 'Showing last 20';
-
-  @override
-  String get historyColumnTimestamp => 'Timestamp (UTC)';
-
-  @override
-  String get historyColumnName => 'Name';
-
-  @override
-  String get historyColumnEmail => 'Email';
-
-  @override
-  String get historyColumnType => 'Type';
-
-  @override
-  String get historyColumnDefaultValue => 'Default Value';
-
-  @override
   String get historyColumnLocked => 'Locked';
-
-  @override
-  String get historyColumnRetired => 'Retired';
-
-  @override
-  String get historyColumnRolloutStrategies => 'Rollout Strategies';
-
-  @override
-  String get historyTypeUser => 'User';
-
-  @override
-  String get historyTypeServiceAccount => 'Service Account';
-
-  @override
-  String get strategyRules => 'Strategy Rules';
-
-  @override
-  String get percentageRollout => 'Percentage Rollout';
-
-  @override
-  String get moreDetails => 'more';
 
   @override
   String get groupStrategyTooltip => 'Group Strategy';
@@ -3197,6 +3085,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This feature value could not be found. The feature, application or environment may have been removed or renamed, or you may not have access to it.';
 
   @override
+  String get savedButNotRead =>
+      'Your changes were saved, but the page could not be loaded again.';
+
+  @override
   String get backToFeatures => 'Back to features';
 
   @override
@@ -3225,9 +3117,6 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
-
-  @override
-  String get strategiesLegend => 'Strategies';
 
   @override
   String get strategyKindCustom => 'Inline';
@@ -3302,9 +3191,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get featureValueNotSet =>
       'This feature has no value in this environment.';
-
-  @override
-  String get defaultValuePerEnvironment => 'Default value in each environment';
 
   @override
   String get tooltipValue => 'Value';
@@ -7144,4 +7030,313 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get valuesTab => 'Values';
+
+  @override
+  String get historyTab => 'History';
+
+  @override
+  String whoGetsWhat(String environment) {
+    return 'Who gets what in $environment';
+  }
+
+  @override
+  String get whoGetsWhatOrder =>
+      'Evaluated from the top. The first match decides.';
+
+  @override
+  String updatedByWhen(String name, String when) {
+    return 'Updated by $name, $when';
+  }
+
+  @override
+  String get ownStrategies => 'Inline strategies';
+
+  @override
+  String get applicationStrategiesUsed => 'Application strategies';
+
+  @override
+  String get portfolioStrategiesUsed => 'Portfolio strategies';
+
+  @override
+  String get featureGroupStrategiesUsed => 'Feature group strategies';
+
+  @override
+  String get everyoneElse => 'Everyone else';
+
+  @override
+  String get everyone => 'Everyone';
+
+  @override
+  String get theDefaultValue => 'The default value';
+
+  @override
+  String get goToGroupSettings => 'Go to group settings';
+
+  @override
+  String get dragToReorder => 'Drag to change the order';
+
+  @override
+  String get addStrategy => 'Add strategy';
+
+  @override
+  String get createStrategyHere => 'Create a new strategy';
+
+  @override
+  String get thisFeatureOnly => 'Only this feature, in this environment';
+
+  @override
+  String get searchSharedStrategies => 'Search shared strategies';
+
+  @override
+  String get strategyAlreadyUsed => 'Already used';
+
+  @override
+  String noSharedStrategyMatches(String search) {
+    return 'No shared strategy matches “$search”';
+  }
+
+  @override
+  String get noSharedStrategies =>
+      'There are no application or portfolio strategies yet.';
+
+  @override
+  String get sharedStrategiesNotLoaded =>
+      'Some shared strategies could not be loaded.';
+
+  @override
+  String get groupStrategiesSetElsewhere =>
+      'Feature group strategies are set in Feature Groups';
+
+  @override
+  String rulePercentage(String percentage) {
+    return '$percentage% of people';
+  }
+
+  @override
+  String ruleCondition(String field, String condition, String values) {
+    return '$field $condition $values';
+  }
+
+  @override
+  String ruleAnd(String first, String second) {
+    return '$first and $second';
+  }
+
+  @override
+  String ruleWithPercentage(String rules, String percentage) {
+    return '$rules, $percentage';
+  }
+
+  @override
+  String ruleOr(String first, String second) {
+    return '$first or $second';
+  }
+
+  @override
+  String ruleMoreValues(int count) {
+    return '$count more';
+  }
+
+  @override
+  String get ruleIs => 'is';
+
+  @override
+  String get ruleIsNot => 'is not';
+
+  @override
+  String get ruleEndsWith => 'ends with';
+
+  @override
+  String get ruleStartsWith => 'starts with';
+
+  @override
+  String get ruleMoreThan => 'is more than';
+
+  @override
+  String get ruleAtLeast => 'is at least';
+
+  @override
+  String get ruleLessThan => 'is less than';
+
+  @override
+  String get ruleAtMost => 'is at most';
+
+  @override
+  String get ruleContains => 'contains';
+
+  @override
+  String get ruleDoesNotContain => 'does not contain';
+
+  @override
+  String get ruleMatches => 'matches';
+
+  @override
+  String historyChangesIn(String environment) {
+    return 'Changes in $environment';
+  }
+
+  @override
+  String get historyChangesInAll => 'Changes in all environments';
+
+  @override
+  String get historyChangesInAllSeen =>
+      'Changes in all environments you can see';
+
+  @override
+  String historyChangeCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes',
+      one: '1 change',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get historyShowFrom => 'Show changes from';
+
+  @override
+  String get historyAllEnvironments => 'All environments';
+
+  @override
+  String get historyWhatChanged => 'What changed';
+
+  @override
+  String get historyWho => 'Who';
+
+  @override
+  String get historyEnvironment => 'Environment';
+
+  @override
+  String historyToday(String date) {
+    return 'Today, $date';
+  }
+
+  @override
+  String historyYesterday(String date) {
+    return 'Yesterday, $date';
+  }
+
+  @override
+  String get historyShowDetails => 'Show details';
+
+  @override
+  String get historyHideDetails => 'Hide details';
+
+  @override
+  String get historyShowOlder => 'Show older changes';
+
+  @override
+  String get historyEmpty => 'Nothing has been recorded yet.';
+
+  @override
+  String historyByRollout(String name) {
+    return 'Scheduled rollout: $name';
+  }
+
+  @override
+  String historyByRolloutStepBack(String name) {
+    return 'Scheduled rollout stepped back: $name';
+  }
+
+  @override
+  String get historyYes => 'Yes';
+
+  @override
+  String get historyNo => 'No';
+
+  @override
+  String get historyNoStrategies => 'No strategies';
+
+  @override
+  String changeCreated(String value) {
+    return 'Created: $value';
+  }
+
+  @override
+  String changeFirstRecorded(String value) {
+    return 'First recorded: $value';
+  }
+
+  @override
+  String get changeLocked => 'Locked';
+
+  @override
+  String get changeUnlocked => 'Unlocked';
+
+  @override
+  String get changeRetired => 'Retired';
+
+  @override
+  String get changeNotRetired => 'No longer retired';
+
+  @override
+  String changeDefault(String before, String after) {
+    return 'Default value: $before → $after';
+  }
+
+  @override
+  String get changeDefaultLong => 'Default value changed';
+
+  @override
+  String changeType(String before, String after) {
+    return 'Type: $before → $after';
+  }
+
+  @override
+  String changeKey(String before, String after) {
+    return 'Key: $before → $after';
+  }
+
+  @override
+  String changeAdded(String name, String value) {
+    return 'Added $name, serving $value';
+  }
+
+  @override
+  String changeAddedAt(String name, String percentage, String value) {
+    return 'Added $name at $percentage, serving $value';
+  }
+
+  @override
+  String changeRemoved(String name) {
+    return 'Removed $name';
+  }
+
+  @override
+  String changeRenamed(String before, String after) {
+    return 'Renamed $before to $after';
+  }
+
+  @override
+  String changeStrategy(String name, String before, String after) {
+    return '$name: $before → $after';
+  }
+
+  @override
+  String changeStrategyValueLong(String name) {
+    return '$name: value changed';
+  }
+
+  @override
+  String changeStrategyRules(String name) {
+    return '$name: rules changed';
+  }
+
+  @override
+  String get changeNoPercentage => 'no percentage';
+
+  @override
+  String get changeOrder => 'Changed the order of the strategies';
+
+  @override
+  String get changeNone => 'Saved without changes';
+
+  @override
+  String get changeMaybeShared =>
+      'No change on this feature. A shared strategy it uses may have been edited.';
 }

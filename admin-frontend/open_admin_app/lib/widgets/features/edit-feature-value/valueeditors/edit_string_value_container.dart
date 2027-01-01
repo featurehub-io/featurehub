@@ -8,7 +8,6 @@ class EditStringValueContainer extends EditFeatureValueWidget {
     required super.unlocked,
     required super.canEdit,
     super.rolloutStrategy,
-    super.groupRolloutStrategy,
     super.applicationRolloutStrategy,
     super.portfolioRolloutStrategy,
     required super.strBloc,
@@ -41,11 +40,9 @@ class EditStringValueContainerState
           decoration: InputDecoration(
               contentPadding:
                   const EdgeInsets.only(left: 4.0, right: 4.0, bottom: 8.0),
-              hintText: widget.groupRolloutStrategy == null
-                  ? (widget.canEdit
+              hintText: widget.canEdit
                       ? (widget.unlocked ? 'Enter string value' : 'Unlock to edit')
-                      : 'No editing rights')
-                  : 'not set',
+                      : 'No editing rights',
               hintStyle: Theme.of(context).textTheme.bodySmall),
           onChanged: (value) {
             updateValue(value.isEmpty ? null : value.trim());

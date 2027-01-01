@@ -59,6 +59,7 @@ import 'package:open_admin_app/widgets/feature-groups/feature_group_bloc.dart';
 import 'package:open_admin_app/widgets/feature-groups/feature_groups_bloc.dart';
 import 'package:open_admin_app/widgets/features/feature-value-page/feature_value_page_bloc.dart';
 import 'package:open_admin_app/widgets/features/feature-value-page/feature_value_route.dart';
+import 'package:open_admin_app/widgets/features/feature_value_link.dart';
 import 'package:open_admin_app/widgets/features/features_table_view.dart';
 import 'package:open_admin_app/widgets/features/per_application_features_bloc.dart';
 import 'package:open_admin_app/widgets/group/group_bloc.dart';
@@ -501,7 +502,9 @@ class RouteCreator {
         creator: (c, b) =>
             FeatureValuePageBloc(mrBloc, applicationId, featureKey),
         builder: (context, bloc) => FeatureValueRoute(
-            bloc: bloc, environmentId: params['envid']?.firstOrNull));
+            bloc: bloc,
+            environmentId: params['envid']?.firstOrNull,
+            showHistory: _paramEquals(params, 'tab', featureValueHistoryTab)));
   }
 }
 

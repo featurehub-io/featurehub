@@ -12,11 +12,13 @@ import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/fh_navigator.dart';
 import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/utils/browser/browser.dart' as browser;
+import 'package:open_admin_app/widgets/common/fh_loading_error.dart';
 import 'package:open_admin_app/widgets/common/fh_loading_indicator.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
-import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
 import 'package:open_admin_app/widgets/features/edit-feature-value/edit_feature_value_widget.dart';
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
+import 'package:open_admin_app/widgets/features/cell-view/strategy_summary.dart';
+import 'package:open_admin_app/widgets/features/feature-history/feature_history_tab.dart';
 import 'package:open_admin_app/widgets/features/feature-value-page/feature_value_page_bloc.dart';
 import 'package:open_admin_app/widgets/features/feature_value_link.dart';
 import 'package:open_admin_app/widgets/features/feature_value_pill.dart';
@@ -31,7 +33,14 @@ class FeatureValueRoute extends StatefulWidget {
   /// null when the address names none, which shows the first one they have access to
   final String? environmentId;
 
-  const FeatureValueRoute({super.key, required this.bloc, this.environmentId});
+  /// whether the History tab is the one that is open
+  final bool showHistory;
+
+  const FeatureValueRoute(
+      {super.key,
+      required this.bloc,
+      this.environmentId,
+      this.showHistory = false});
 
   @override
   State<FeatureValueRoute> createState() => _FeatureValueRouteState();
@@ -51,10 +60,15 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
   FeatureRolloutBloc? _rollout;
   // it has changed the value, and the page still shows the old one as they have changes that aren't saved
   bool _changedByRollout = false;
+  // it changed the value while it was being read again, which may have been too early to have that
+  bool _rolloutMissed = false;
   int _reads = 0;
 
   bool _asking = false;
-  bool _leaving = false;
+  // it has been saved, and is being read again
+  bool _readingSaved = false;
+  // why it could not be read again
+  Object? _notRead;
 
   // whether it was saved, while that isn't known yet
   Future<bool>? _saving;
@@ -69,15 +83,32 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
     _router.leaveCheck = _mayLeave;
     _pages = widget.bloc.page.listen((page) => setState(() {
           _loaded = true;
+          _readingSaved = false;
+          _notRead = null;
           _page = page;
           _edit();
+          if (_rolloutMissed) {
+            _rolloutMissed = false;
+            unawaited(_rolloutChangedIt());
+          }
         }));
   }
 
   @override
   void didUpdateWidget(FeatureValueRoute oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.environmentId != widget.environmentId) _edit();
+    // the address can come to name the environment that is shown already, as the History tab's does
+    if (oldWidget.environmentId != widget.environmentId &&
+        (_environment == null ||
+            _environmentAt(widget.environmentId)?.environmentId !=
+                _environment!.environmentId)) {
+      if (_readingSaved) {
+        // the other environment is shown once that has been read
+        _loaded = false;
+      } else {
+        _edit();
+      }
+    }
   }
 
   @override
@@ -89,15 +120,20 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
     super.dispose();
   }
 
-  /// starts editing the environment in the address from what is saved
-  void _edit() {
+  /// the environment with this id in the address
+  EnvironmentFeatureValues? _environmentAt(String? id) {
     final page = _page;
-    final id = widget.environmentId;
-    final environment = page == null
+    return page == null
         ? null
         : id == null
             ? page.environments.where((e) => page.value(e) != null).firstOrNull
             : page.environment(id);
+  }
+
+  /// starts editing the environment in the address from what is saved
+  void _edit() {
+    final page = _page;
+    final environment = _environmentAt(widget.environmentId);
     final value = environment == null ? null : page!.value(environment);
 
     final previous = _editor;
@@ -131,6 +167,10 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
   /// Shows the value as the scheduled rollout left it, unless that would lose what they have changed: then the banner
   /// says so, and offers to reload it.
   Future<void> _rolloutChangedIt() async {
+    if (_readingSaved || _editor == null) {
+      _rolloutMissed = true;
+      return;
+    }
     final read = ++_reads;
     final editor = _editor;
     FeatureValuePage? page;
@@ -139,13 +179,13 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
     } catch (_) {
       // the banner says what is on the page is old
     }
-    // once it is saved they leave, but if it is refused they are still here
+    // once it is saved it is read again, but if it is refused what they changed is still here
     while (_saving != null) {
       if (await _saving!) return;
     }
     // it is another value being edited by now, or this one has been saved or read again
     if (!mounted ||
-        _leaving ||
+        _readingSaved ||
         read != _reads ||
         editor != _editor ||
         editor == null) {
@@ -179,15 +219,26 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
         _editor = null;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
-      unawaited(widget.bloc.load());
+      unawaited(_readAgain());
     } else {
       setState(_edit);
     }
   }
 
-  Future<bool> _mayLeave() async {
+  Future<bool> _mayLeave(
+      String route, Map<String, List<String?>> params) async {
+    // the other tab, which keeps what was changed
+    if (route == routeNameFeatureValues &&
+        params['appid']?.firstOrNull == widget.bloc.applicationId &&
+        params['key']?.firstOrNull == widget.bloc.featureKey &&
+        _environmentAt(params['envid']?.firstOrNull)?.environmentId ==
+            _environment?.environmentId) {
+      // it is where they last asked for, so it is not left for anywhere else once it is saved
+      if (_saving != null) _leavesAsked++;
+      return true;
+    }
     final editor = _editor;
-    if (_leaving || editor == null || !editor.hasUnsavedChanges) return true;
+    if (_readingSaved || editor == null || !editor.hasUnsavedChanges) return true;
     if (_asking || !mounted) return false;
 
     // it can't be left unsaved any more, so there is nothing to ask. If it is refused they stay, with what they changed
@@ -228,25 +279,42 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
     saved.whenComplete(() => _saving = null);
   }
 
+  /// They stay here, with what is saved now: what the page has is from before that, so it can't be saved again.
   void _saved() {
-    if (_leavesAsked > 0) {
-      // they are on their way somewhere else. That can be another environment on this page, whose values are then read
-      // again, as those it has are from before this was saved
-      final saved = _editor;
-      setState(() {
-        _loaded = false;
-        _editor = null;
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) => saved?.dispose());
-      unawaited(widget.bloc.load());
-      return;
+    _reads++;
+    _readingSaved = true;
+    unawaited(_readAgain());
+  }
+
+  /// If it can't be read the page says so in place of the values, as those are old by now.
+  Future<void> _readAgain() async {
+    try {
+      await widget.bloc.reload();
+    } catch (e) {
+      if (mounted) setState(() => _notRead = e);
     }
-    _leaving = true;
-    widget.bloc.backToFeatures();
+  }
+
+  void _retry() {
+    setState(() {
+      _notRead = null;
+      _loaded = false;
+    });
+    unawaited(_readAgain());
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_notRead != null) {
+      return Padding(
+          padding: const EdgeInsets.all(48),
+          child: FHLoadingError(
+              error: _notRead,
+              errorMessage: _readingSaved
+                  ? AppLocalizations.of(context)!.savedButNotRead
+                  : null,
+              onRetry: _retry));
+    }
     if (!_loaded) {
       return const Padding(
           padding: EdgeInsets.all(48), child: FHLoadingIndicator());
@@ -270,15 +338,24 @@ class _FeatureValueRouteState extends State<FeatureValueRoute> {
             explicitChildNodes: true,
             child: EditFeatureValueWidget(
               key: ValueKey(_editorCreated),
+              scrollKey: PageStorageKey(widget.bloc),
               bloc: editor,
+              updated: _page!.updates[_environment!.environmentId],
               header: _FeatureValueHeader(
                   bloc: widget.bloc,
                   page: _page!,
                   selected: _environment!,
+                  showHistory: widget.showHistory,
                   rollout: _rollout,
                   valueId: _page!.value(_environment!)?.id,
                   changedByRollout: _changedByRollout,
                   onReload: _discard),
+              history: widget.showHistory
+                  ? FeatureHistoryTab(
+                      bloc: widget.bloc,
+                      page: _page!,
+                      environment: _environment!)
+                  : null,
               onDiscard: _discard,
               onSaving: _savingStarted,
               onSaved: _saved,
@@ -320,6 +397,7 @@ class _FeatureValueHeader extends StatelessWidget {
   final FeatureValuePageBloc bloc;
   final FeatureValuePage page;
   final EnvironmentFeatureValues selected;
+  final bool showHistory;
   final FeatureRolloutBloc? rollout;
   final String? valueId;
   final bool changedByRollout;
@@ -329,6 +407,7 @@ class _FeatureValueHeader extends StatelessWidget {
       {required this.bloc,
       required this.page,
       required this.selected,
+      required this.showHistory,
       required this.rollout,
       required this.valueId,
       required this.changedByRollout,
@@ -360,7 +439,8 @@ class _FeatureValueHeader extends StatelessWidget {
           _CopyLinkButton(
               applicationId: page.application.id,
               featureKey: feature.key,
-              environmentId: selected.environmentId),
+              environmentId: selected.environmentId,
+              history: showHistory),
           IconButton(
               tooltip: l10n.close,
               icon: const Icon(Icons.close, size: 20),
@@ -385,12 +465,15 @@ class _FeatureValueHeader extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 8),
+        _Tabs(
+            history: showHistory,
+            onChanged: (history) => openFeatureValue(
+                applicationId: page.application.id,
+                key: feature.key,
+                environmentId: selected.environmentId,
+                history: history)),
         const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          child: Text(l10n.defaultValuePerEnvironment,
-              style: text.bodySmall?.copyWith(color: palette.muted)),
-        ),
         Semantics(
           container: true,
           explicitChildNodes: true,
@@ -400,11 +483,29 @@ class _FeatureValueHeader extends StatelessWidget {
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                // on a phone, on a line of its own
+                SizedBox(
+                  width: MediaQuery.sizeOf(context).width < FHWindow.medium
+                      ? double.infinity
+                      : null,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 8, right: 4),
+                    // read out as what the environments are in
+                    child: ExcludeSemantics(
+                      child: Text(l10n.chooseEnvironment,
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: palette.muted)),
+                    ),
+                  ),
+                ),
                 for (final environment in page.environments)
                   _EnvironmentTab(
                     page: page,
                     environment: environment,
+                    history: showHistory,
                     selected:
                         environment.environmentId == selected.environmentId,
                   )
@@ -413,7 +514,10 @@ class _FeatureValueHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        if (rollout != null && valueId != null)
+        // that it has changed the value is said on both tabs, as both have Save
+        if (rollout != null &&
+            valueId != null &&
+            (!showHistory || changedByRollout))
           FeatureRolloutBanner(
               key: ObjectKey(rollout),
               bloc: rollout!,
@@ -425,20 +529,68 @@ class _FeatureValueHeader extends StatelessWidget {
   }
 }
 
+class _Tabs extends StatefulWidget {
+  final bool history;
+  final ValueChanged<bool> onChanged;
+
+  const _Tabs({required this.history, required this.onChanged});
+
+  @override
+  State<_Tabs> createState() => _TabsState();
+}
+
+class _TabsState extends State<_Tabs> with SingleTickerProviderStateMixin {
+  late final TabController _controller = TabController(
+      length: 2, vsync: this, initialIndex: widget.history ? 1 : 0);
+
+  @override
+  void didUpdateWidget(_Tabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _controller.index = widget.history ? 1 : 0;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return TabBar(
+      controller: _controller,
+      isScrollable: true,
+      tabAlignment: TabAlignment.start,
+      onTap: (i) {
+        if ((i == 1) != widget.history) widget.onChanged(i == 1);
+      },
+      tabs: [Tab(text: l10n.valuesTab), Tab(text: l10n.historyTab)],
+    );
+  }
+}
+
 class _EnvironmentTab extends StatelessWidget {
   final FeatureValuePage page;
   final EnvironmentFeatureValues environment;
+  final bool history;
   final bool selected;
 
   const _EnvironmentTab(
-      {required this.page, required this.environment, required this.selected});
+      {required this.page,
+      required this.environment,
+      required this.history,
+      required this.selected});
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final palette = FeaturesPalette.of(context);
-    final primary = Theme.of(context).colorScheme.primary;
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
     final value = page.value(environment);
+    // as strong as its text can still be read on
+    final fill = theme.brightness == Brightness.dark ? 0.2 : 0.12;
 
     return FHTestId(
       'feature-value-environment-${environment.environmentName}',
@@ -447,7 +599,9 @@ class _EnvironmentTab extends StatelessWidget {
         selected: selected,
         enabled: value != null,
         child: Material(
-          color: palette.card,
+          color: selected
+              ? Color.alphaBlend(primary.withValues(alpha: fill), palette.card)
+              : palette.header,
           shape: RoundedRectangleBorder(
               side: BorderSide(
                   color: selected ? primary : palette.border,
@@ -455,12 +609,14 @@ class _EnvironmentTab extends StatelessWidget {
               borderRadius: FHRadius.small),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
+            hoverColor: primary.withValues(alpha: 0.06),
             onTap: value == null || selected
                 ? null
                 : () => openFeatureValue(
                     applicationId: page.application.id,
                     key: page.feature.key,
-                    environmentId: environment.environmentId),
+                    environmentId: environment.environmentId,
+                    history: history),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 300, minHeight: 40),
               child: Padding(
@@ -474,7 +630,11 @@ class _EnvironmentTab extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                               fontWeight: FontWeight.bold,
-                              color: value == null ? palette.muted : null))),
+                              color: value == null
+                                  ? palette.muted
+                                  : selected
+                                      ? primary
+                                      : null))),
                   const SizedBox(width: 8),
                   if (value == null && page.hasAccess(environment)) ...[
                     Flexible(
@@ -515,11 +675,13 @@ class _CopyLinkButton extends StatefulWidget {
   final String applicationId;
   final String featureKey;
   final String environmentId;
+  final bool history;
 
   const _CopyLinkButton(
       {required this.applicationId,
       required this.featureKey,
-      required this.environmentId});
+      required this.environmentId,
+      required this.history});
 
   @override
   State<_CopyLinkButton> createState() => _CopyLinkButtonState();
@@ -536,11 +698,16 @@ class _CopyLinkButtonState extends State<_CopyLinkButton> {
   }
 
   Future<void> _copy() async {
-    final path = FHRoutePath(routeNameFeatureValues, params: {
-      'appid': [widget.applicationId],
-      'key': [widget.featureKey],
-      'envid': [widget.environmentId],
-    }).make().uri.toString().substring(1);
+    final path = FHRoutePath(routeNameFeatureValues,
+            params: featureValueParams(
+                applicationId: widget.applicationId,
+                key: widget.featureKey,
+                environmentId: widget.environmentId,
+                history: widget.history))
+        .make()
+        .uri
+        .toString()
+        .substring(1);
     // relative to the base, as FeatureHub can be served from under a path
     final link = Uri.parse(browser.documentBaseUri ?? Uri.base.toString())
         .resolve(path)

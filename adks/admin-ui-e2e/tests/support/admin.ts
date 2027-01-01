@@ -171,6 +171,23 @@ export async function idle(page: Page) {
   await expect(page.locator('html')).toHaveAttribute('data-fh-busy', 'false');
 }
 
+/** Saves the feature value being edited, which stays on its page. */
+export async function saveValue(page: Page) {
+  await page.getByTestId('feature-value-save').click();
+  // nothing is left to save once what is saved has been read again
+  await expect(page.getByTestId('feature-value-save')).toHaveCount(0);
+  await idle(page);
+  await expect(page.getByTestId('feature-value-editor')).toBeVisible();
+}
+
+/** Saves the feature value being edited, and goes back to the features. */
+export async function saveValueAndClose(page: Page) {
+  await saveValue(page);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByTestId('feature-value-editor')).toHaveCount(0);
+  await idle(page);
+}
+
 /**
  * Every option the menu on the left can have, by its accessible name. The
  * organisation settings (Portfolios, Users, ...) are only for superusers, who these tests do not check.

@@ -15,7 +15,6 @@ class EditJsonValueContainer extends EditFeatureValueWidget {
     required super.unlocked,
     required super.canEdit,
     super.rolloutStrategy,
-    super.groupRolloutStrategy,
     super.applicationRolloutStrategy,
     super.portfolioRolloutStrategy,
     required super.strBloc,
@@ -30,11 +29,17 @@ class EditJsonValueContainerState
   TextEditingController tec = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
+  /// the value [tec] was last given
+  String? _shown;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final valueSource =
-        resolveValue(widget.strBloc.currentFeatureValue.valueJson);
+        resolveValue(widget.strBloc.currentFeatureValue.valueJson)?.toString();
+    // this is also called when the row changes its layout, which must not lose what is being typed
+    if (valueSource == _shown) return;
+    _shown = valueSource;
     if (valueSource != null) {
       try {
         tec.text = const JsonEncoder.withIndent('  ')
@@ -119,8 +124,9 @@ class EditJsonValueContainerState
   }
 
   void _valueChanged() {
-    updateValue(tec.text.isEmpty
+    _shown = tec.text.isEmpty
         ? null
-        : json.encode(json.decode(tec.text.trim())).toString());
+        : json.encode(json.decode(tec.text.trim())).toString();
+    updateValue(_shown);
   }
 }

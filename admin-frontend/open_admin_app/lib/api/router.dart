@@ -120,10 +120,14 @@ class FHRouter {
   final Map<String, RouterRoute> handlers = {};
   final Map<RouteSlot, List<RouterRoute>> validRoutesForSlot = {};
 
-  /// set by a page that can hold unsaved changes, for as long as it is open: asks whether the page may be left
-  Future<bool> Function()? leaveCheck;
+  /// set by a page that can hold unsaved changes, for as long as it is open: asks whether the page may be left for
+  /// another address, which can be one of its own
+  Future<bool> Function(String route, Map<String, List<String?>> params)?
+      leaveCheck;
 
-  Future<bool> mayLeave() async => await leaveCheck?.call() ?? true;
+  Future<bool> mayLeave(String route,
+          {Map<String, List<String?>> params = const {}}) async =>
+      await leaveCheck?.call(route, params) ?? true;
 
   FHRouter({required this.mrBloc, required this.notFoundHandler}) {
     permissionCheckHandler = _hasRoutePermissions;
@@ -246,7 +250,10 @@ class FHRouter {
   /// Goes to [route], unless the person chooses to stay on the page they are on. Says whether it went.
   Future<bool> navigateRoute(String route,
       {Map<String, List<String>>? params}) async {
-    if (leaveCheck != null && !await mayLeave()) return false;
+    if (leaveCheck != null &&
+        !await mayLeave(route, params: params ?? const {})) {
+      return false;
+    }
     _navigate(route, params);
     return true;
   }

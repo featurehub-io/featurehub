@@ -10,7 +10,6 @@ class EditNumberValueContainer extends EditFeatureValueWidget {
     required super.unlocked,
     required super.canEdit,
     super.rolloutStrategy,
-    super.groupRolloutStrategy,
     super.applicationRolloutStrategy,
     super.portfolioRolloutStrategy,
     required super.strBloc,
@@ -50,11 +49,9 @@ class EditNumberValueContainerState
           decoration: InputDecoration(
             contentPadding:
                 const EdgeInsets.only(left: 4.0, top: 4.0, bottom: 8.0),
-            hintText: widget.groupRolloutStrategy == null
-                ? (widget.canEdit
+            hintText: widget.canEdit
                     ? (widget.unlocked ? 'Enter number value' : 'Unlock to edit')
-                    : 'No editing rights')
-                : 'not set',
+                    : 'No editing rights',
             hintStyle: Theme.of(context).textTheme.bodySmall,
             errorText:
                 validateNumber(tec.text) != null ? 'Not a valid number' : null,

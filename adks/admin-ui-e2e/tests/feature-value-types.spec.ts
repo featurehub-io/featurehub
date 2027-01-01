@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { MrApi, Seeded, uniqueSuffix } from './support/mr';
-import { idle, openFeatures, selectPortfolio, signIn, typeInto } from './support/admin';
+import { idle, openFeatures, saveValueAndClose, selectPortfolio, signIn, typeInto } from './support/admin';
 
 /**
  * Values of every type are set through the value editor, and a value is retired. A new feature's value in the seeded
@@ -42,20 +42,13 @@ async function openValue(page: Page, cell: ReturnType<Page['getByTestId']>) {
   await expect(page.getByTestId('feature-value-editor')).toBeVisible();
 }
 
-/** Saves the value editor and waits until the change is in. */
-async function save(page: Page) {
-  await page.getByTestId('feature-value-save').click();
-  await expect(page.getByTestId('feature-value-editor')).toHaveCount(0);
-  await idle(page);
-}
-
 test('a string value is set', async ({ page }) => {
   const { key, cell } = await openNewFeature(page, 'menu_of_the_day', 'STRING');
   await expect(cell).toHaveAccessibleName('default not set');
 
   await openValue(page, cell);
   await typeInto(page, page.getByRole('textbox', { name: 'Enter string value' }), 'khao soi');
-  await save(page);
+  await saveValueAndClose(page);
 
   await expect(cell).toHaveAccessibleName('default khao soi');
   const value = await mr.featureValue(seeded.environment.id, key);
@@ -68,7 +61,7 @@ test('a number value is set', async ({ page }) => {
 
   await openValue(page, cell);
   await typeInto(page, page.getByRole('textbox', { name: 'Enter number value' }), '12.5');
-  await save(page);
+  await saveValueAndClose(page);
 
   await expect(cell).toHaveAccessibleName('default 12.5');
   expect((await mr.featureValue(seeded.environment.id, key)).valueNumber).toBe(12.5);
@@ -79,11 +72,11 @@ test('a JSON value is set in its own dialog', async ({ page }) => {
   const json = '{"open":"07:00","close":"15:00"}';
 
   await openValue(page, cell);
-  await page.getByRole('button', { name: 'default serve Edit value' }).click();
+  await page.getByRole('button', { name: 'Edit value' }).click();
   const dialog = page.getByRole('alertdialog').filter({ hasText: 'Set feature value' });
   await typeInto(page, dialog.getByRole('textbox'), json);
   await dialog.getByRole('button', { name: 'Set value' }).click();
-  await save(page);
+  await saveValueAndClose(page);
 
   await expect(cell).toHaveAccessibleName(`default ${json}`);
   expect(JSON.parse((await mr.featureValue(seeded.environment.id, key)).valueJson)).toEqual(JSON.parse(json));
@@ -96,7 +89,7 @@ test('a value is retired, and keeps its value', async ({ page }) => {
   await openValue(page, cell);
   await expect(page.getByTestId('feature-value-retired')).not.toBeChecked();
   await page.getByTestId('feature-value-retired').click();
-  await save(page);
+  await saveValueAndClose(page);
 
   await expect(cell).toHaveAccessibleName('Retired default pad thai');
   const value = await mr.featureValue(seeded.environment.id, key);

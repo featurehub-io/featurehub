@@ -222,7 +222,8 @@ class FHRouteDelegate extends RouterDelegate<FHRoutePath>
     // the browser's Back and Forward come here, and have changed the address already
     final asked = configuration.make().uri;
     if (asked != _path.make().uri &&
-        !await ManagementRepositoryClientBloc.router.mayLeave()) {
+        !await ManagementRepositoryClientBloc.router
+            .mayLeave(configuration.routeName, params: configuration.params)) {
       notifyListeners(); // puts the address of the page they stay on back
       return;
     }

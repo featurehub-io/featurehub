@@ -3593,24 +3593,6 @@ abstract class AppLocalizations {
   /// **'default'**
   String get strategyDefault;
 
-  /// Label preceding the served value in a strategy card
-  ///
-  /// In en, this message translates to:
-  /// **'serve'**
-  String get strategyServe;
-
-  /// Tooltip on the navigate-to-strategy-settings button in a strategy card
-  ///
-  /// In en, this message translates to:
-  /// **'Edit Strategy Settings'**
-  String get editStrategySettings;
-
-  /// Hint text for the application strategies dropdown
-  ///
-  /// In en, this message translates to:
-  /// **'Select strategy to add'**
-  String get selectStrategyToAdd;
-
   /// Display label for the Country well-known attribute in strategy editor
   ///
   /// In en, this message translates to:
@@ -3737,66 +3719,6 @@ abstract class AppLocalizations {
   /// **'Default value'**
   String get defaultValue;
 
-  /// Section heading for custom rollout strategy variations in the feature value editor
-  ///
-  /// In en, this message translates to:
-  /// **'Strategy variations'**
-  String get strategyVariations;
-
-  /// Info tooltip describing how strategy variations work
-  ///
-  /// In en, this message translates to:
-  /// **'Add a strategy variation to serve a value other than default. You can change strategies evaluation order by dragging and dropping the cards below. Strategies are evaluated in order from top to bottom. Evaluation stops when it hits a matching strategy. \'Group Strategy\' evaluation comes last. If no strategies match, then \'default\' feature value is served.'**
-  String get strategyVariationsInfo;
-
-  /// Placeholder when no rollout strategy variations have been added
-  ///
-  /// In en, this message translates to:
-  /// **'No strategies set'**
-  String get noStrategiesSet;
-
-  /// Section heading for feature group strategy variations
-  ///
-  /// In en, this message translates to:
-  /// **'Group strategy variations'**
-  String get groupStrategyVariations;
-
-  /// Info tooltip describing group strategy variations
-  ///
-  /// In en, this message translates to:
-  /// **'Feature groups are recommended when you want to set the same strategy for multiple features in the same environment. Feature group strategy can be created and edited from the Feature Groups page.'**
-  String get groupStrategyVariationsInfo;
-
-  /// Placeholder when no group strategies have been assigned
-  ///
-  /// In en, this message translates to:
-  /// **'No group strategies set'**
-  String get noGroupStrategiesSet;
-
-  /// Section heading for application-level strategy variations
-  ///
-  /// In en, this message translates to:
-  /// **'Application strategy variations'**
-  String get applicationStrategyVariations;
-
-  /// Info tooltip describing application strategy variations
-  ///
-  /// In en, this message translates to:
-  /// **'Application strategies are created at application level and can be assigned to multiple features in any environment. Application strategy can be created and edited from the Application Strategies page.'**
-  String get applicationStrategyVariationsInfo;
-
-  /// Info note explaining that the per-feature-value percentage overrides the shared application strategy's configured percentage
-  ///
-  /// In en, this message translates to:
-  /// **'Setting this rollout value overrides the application strategy value configured globally'**
-  String get applicationStrategyOverrideInfo;
-
-  /// Info note explaining that the per-feature-value percentage overrides the shared portfolio strategy's configured percentage
-  ///
-  /// In en, this message translates to:
-  /// **'Setting this rollout value overrides the portfolio strategy value configured globally'**
-  String get portfolioStrategyOverrideInfo;
-
   /// Label preceding the inline percentage-override input field on a shared-strategy card, e.g. 'rollout at [ 50 ] %'
   ///
   /// In en, this message translates to:
@@ -3808,54 +3730,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'%'**
   String get percentageOverridePercentSign;
-
-  /// Placeholder when no application strategies have been assigned
-  ///
-  /// In en, this message translates to:
-  /// **'No application strategies set'**
-  String get noApplicationStrategiesSet;
-
-  /// Button to reveal the list of available application strategies to add
-  ///
-  /// In en, this message translates to:
-  /// **'Show available app strategies'**
-  String get showAvailableAppStrategies;
-
-  /// Button label to add an application strategy to a feature value
-  ///
-  /// In en, this message translates to:
-  /// **'Add Strategy'**
-  String get addApplicationStrategy;
-
-  /// Section heading for portfolio-level strategy variations
-  ///
-  /// In en, this message translates to:
-  /// **'Portfolio strategy variations'**
-  String get portfolioStrategyVariations;
-
-  /// Info tooltip describing portfolio strategy variations
-  ///
-  /// In en, this message translates to:
-  /// **'Portfolio strategies are created at portfolio level and can be used in any application under the portfolio and assigned to any feature in any environment. Portfolio strategy can be created and edited from the Portfolio Strategies page.'**
-  String get portfolioStrategyVariationsInfo;
-
-  /// Placeholder when no portfolio strategies have been assigned
-  ///
-  /// In en, this message translates to:
-  /// **'No portfolio strategies set'**
-  String get noPortfolioStrategiesSet;
-
-  /// Button to reveal the list of available portfolio strategies to add
-  ///
-  /// In en, this message translates to:
-  /// **'Show available portfolio strategies'**
-  String get showAvailablePortfolioStrategies;
-
-  /// Button label to add an portfolio strategy to a feature value
-  ///
-  /// In en, this message translates to:
-  /// **'Add Strategy'**
-  String get addPortfolioStrategy;
 
   /// Section label for the retire feature value checkbox
   ///
@@ -3869,101 +3743,17 @@ abstract class AppLocalizations {
   /// **'When feature flag is not needed any longer in your application, and ready to be removed, you can first \'retire\' this feature in a given environment to test how your application behaves. This means that the feature won\'t be visible by the SDKs, imitating the \'deleted\' state. You can uncheck the box to \'un-retire\' a feature if you change your mind as this operation is reversible. Both need the \'Retire\' permission in the environment. Once you retire feature values across all the environments and test that your application behaves as expected, you can delete your entire feature.'**
   String get retiredStatusInfo;
 
-  /// Button to collapse the feature value change history
-  ///
-  /// In en, this message translates to:
-  /// **'Hide history'**
-  String get hideHistory;
-
   /// Button to expand the feature value change history
   ///
   /// In en, this message translates to:
   /// **'Show history'**
   String get showHistory;
 
-  /// Caption above the history table indicating only the last 20 entries are shown
-  ///
-  /// In en, this message translates to:
-  /// **'Showing last 20'**
-  String get showingLast20;
-
-  /// Column header for the timestamp column in the feature value history table
-  ///
-  /// In en, this message translates to:
-  /// **'Timestamp (UTC)'**
-  String get historyColumnTimestamp;
-
-  /// Column header for the name column in the feature value history table
-  ///
-  /// In en, this message translates to:
-  /// **'Name'**
-  String get historyColumnName;
-
-  /// Column header for the email column in the feature value history table
-  ///
-  /// In en, this message translates to:
-  /// **'Email'**
-  String get historyColumnEmail;
-
-  /// Column header for the type column in the feature value history table
-  ///
-  /// In en, this message translates to:
-  /// **'Type'**
-  String get historyColumnType;
-
-  /// Column header for the default value column in the feature value history table
-  ///
-  /// In en, this message translates to:
-  /// **'Default Value'**
-  String get historyColumnDefaultValue;
-
   /// Column header for the locked column in the feature value history table
   ///
   /// In en, this message translates to:
   /// **'Locked'**
   String get historyColumnLocked;
-
-  /// Column header for the retired column in the feature value history table
-  ///
-  /// In en, this message translates to:
-  /// **'Retired'**
-  String get historyColumnRetired;
-
-  /// Column header for the rollout strategies column in the feature value history table
-  ///
-  /// In en, this message translates to:
-  /// **'Rollout Strategies'**
-  String get historyColumnRolloutStrategies;
-
-  /// History entry type label for a human user
-  ///
-  /// In en, this message translates to:
-  /// **'User'**
-  String get historyTypeUser;
-
-  /// History entry type label for a service account
-  ///
-  /// In en, this message translates to:
-  /// **'Service Account'**
-  String get historyTypeServiceAccount;
-
-  /// Title of the dialog showing rollout strategy rules in the history view
-  ///
-  /// In en, this message translates to:
-  /// **'Strategy Rules'**
-  String get strategyRules;
-
-  /// Label for the percentage rollout section in the strategy rules dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Percentage Rollout'**
-  String get percentageRollout;
-
-  /// Button to show more details about a rollout strategy in the history table
-  ///
-  /// In en, this message translates to:
-  /// **'more'**
-  String get moreDetails;
 
   /// Tooltip label on group strategy cells in the feature value table
   ///
@@ -5512,6 +5302,12 @@ abstract class AppLocalizations {
   /// **'This feature value could not be found. The feature, application or environment may have been removed or renamed, or you may not have access to it.'**
   String get featureValueNotFound;
 
+  /// Shown in place of a feature value when it could not be read after it was saved, with a button to try again
+  ///
+  /// In en, this message translates to:
+  /// **'Your changes were saved, but the page could not be loaded again.'**
+  String get savedButNotRead;
+
   /// Link from the feature value page to the features page
   ///
   /// In en, this message translates to:
@@ -5554,31 +5350,25 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 strategy} other{{count} strategies}}'**
   String strategyCount(int count);
 
-  /// Label of the legend explaining the letters that mark each kind of strategy
-  ///
-  /// In en, this message translates to:
-  /// **'Strategies'**
-  String get strategiesLegend;
-
-  /// Legend: a strategy of the feature value itself
+  /// A kind of strategy: a strategy of the feature value itself
   ///
   /// In en, this message translates to:
   /// **'Inline'**
   String get strategyKindCustom;
 
-  /// Legend: a feature group strategy
+  /// A kind of strategy: a feature group strategy
   ///
   /// In en, this message translates to:
   /// **'Feature group'**
   String get strategyKindGroup;
 
-  /// Legend: an application strategy
+  /// A kind of strategy: an application strategy
   ///
   /// In en, this message translates to:
   /// **'Application'**
   String get strategyKindApplication;
 
-  /// Legend: a portfolio strategy
+  /// A kind of strategy: a portfolio strategy
   ///
   /// In en, this message translates to:
   /// **'Portfolio'**
@@ -5673,12 +5463,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This feature has no value in this environment.'**
   String get featureValueNotSet;
-
-  /// Above the environments of a feature value, each of which shows its default value
-  ///
-  /// In en, this message translates to:
-  /// **'Default value in each environment'**
-  String get defaultValuePerEnvironment;
 
   /// Label of the value a strategy serves, in its hover card
   ///
@@ -11124,6 +10908,492 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{Try the one that failed again} other{Try the {count} that failed again}}'**
   String addPeopleRetry(int count);
+
+  /// Tab of the feature value page where the values and strategies are edited
+  ///
+  /// In en, this message translates to:
+  /// **'Values'**
+  String get valuesTab;
+
+  /// Tab of the feature value page that lists what was changed
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get historyTab;
+
+  /// Title above the strategies and default value of a feature in an environment
+  ///
+  /// In en, this message translates to:
+  /// **'Who gets what in {environment}'**
+  String whoGetsWhat(String environment);
+
+  /// Under the title above the strategies of a feature value
+  ///
+  /// In en, this message translates to:
+  /// **'Evaluated from the top. The first match decides.'**
+  String get whoGetsWhatOrder;
+
+  /// Who last changed a feature value, and how long ago
+  ///
+  /// In en, this message translates to:
+  /// **'Updated by {name}, {when}'**
+  String updatedByWhen(String name, String when);
+
+  /// Heading above the strategies that belong to this feature value alone
+  ///
+  /// In en, this message translates to:
+  /// **'Inline strategies'**
+  String get ownStrategies;
+
+  /// Heading above the application strategies a feature value uses, or can use
+  ///
+  /// In en, this message translates to:
+  /// **'Application strategies'**
+  String get applicationStrategiesUsed;
+
+  /// Heading above the portfolio strategies a feature value uses, or can use
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio strategies'**
+  String get portfolioStrategiesUsed;
+
+  /// Heading above the strategies a feature value gets from its feature groups
+  ///
+  /// In en, this message translates to:
+  /// **'Feature group strategies'**
+  String get featureGroupStrategiesUsed;
+
+  /// Who gets the default value, below the strategies
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone else'**
+  String get everyoneElse;
+
+  /// Who gets the default value when there are no strategies
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone'**
+  String get everyone;
+
+  /// Under who gets the default value
+  ///
+  /// In en, this message translates to:
+  /// **'The default value'**
+  String get theDefaultValue;
+
+  /// Opens the feature group a strategy is from
+  ///
+  /// In en, this message translates to:
+  /// **'Go to group settings'**
+  String get goToGroupSettings;
+
+  /// Tooltip of the handle that moves a strategy among those of its type
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to change the order'**
+  String get dragToReorder;
+
+  /// Button that shows the strategies that can be added to a feature value
+  ///
+  /// In en, this message translates to:
+  /// **'Add strategy'**
+  String get addStrategy;
+
+  /// Opens the dialog that makes a strategy for this feature value alone
+  ///
+  /// In en, this message translates to:
+  /// **'Create a new strategy'**
+  String get createStrategyHere;
+
+  /// Under the choice to create a new strategy
+  ///
+  /// In en, this message translates to:
+  /// **'Only this feature, in this environment'**
+  String get thisFeatureOnly;
+
+  /// Field that narrows the application and portfolio strategies that can be added
+  ///
+  /// In en, this message translates to:
+  /// **'Search shared strategies'**
+  String get searchSharedStrategies;
+
+  /// Beside a shared strategy that the feature value has already
+  ///
+  /// In en, this message translates to:
+  /// **'Already used'**
+  String get strategyAlreadyUsed;
+
+  /// When searching the shared strategies finds none
+  ///
+  /// In en, this message translates to:
+  /// **'No shared strategy matches “{search}”'**
+  String noSharedStrategyMatches(String search);
+
+  /// When there is no shared strategy to add
+  ///
+  /// In en, this message translates to:
+  /// **'There are no application or portfolio strategies yet.'**
+  String get noSharedStrategies;
+
+  /// When the application or portfolio strategies could not be read
+  ///
+  /// In en, this message translates to:
+  /// **'Some shared strategies could not be loaded.'**
+  String get sharedStrategiesNotLoaded;
+
+  /// Link to the Feature Groups page, under the strategies that can be added
+  ///
+  /// In en, this message translates to:
+  /// **'Feature group strategies are set in Feature Groups'**
+  String get groupStrategiesSetElsewhere;
+
+  /// The part of a strategy's rule that is its percentage
+  ///
+  /// In en, this message translates to:
+  /// **'{percentage}% of people'**
+  String rulePercentage(String percentage);
+
+  /// One targeting rule in plain words, such as: Country is Thailand
+  ///
+  /// In en, this message translates to:
+  /// **'{field} {condition} {values}'**
+  String ruleCondition(String field, String condition, String values);
+
+  /// Joins two targeting rules, both of which have to match
+  ///
+  /// In en, this message translates to:
+  /// **'{first} and {second}'**
+  String ruleAnd(String first, String second);
+
+  /// A strategy's targeting rules, then its percentage
+  ///
+  /// In en, this message translates to:
+  /// **'{rules}, {percentage}'**
+  String ruleWithPercentage(String rules, String percentage);
+
+  /// Joins the last two values of a targeting rule, one of which has to match
+  ///
+  /// In en, this message translates to:
+  /// **'{first} or {second}'**
+  String ruleOr(String first, String second);
+
+  /// The values of a targeting rule that aren't listed
+  ///
+  /// In en, this message translates to:
+  /// **'{count} more'**
+  String ruleMoreValues(int count);
+
+  /// Condition of a targeting rule
+  ///
+  /// In en, this message translates to:
+  /// **'is'**
+  String get ruleIs;
+
+  /// Condition of a targeting rule
+  ///
+  /// In en, this message translates to:
+  /// **'is not'**
+  String get ruleIsNot;
+
+  /// Condition of a targeting rule
+  ///
+  /// In en, this message translates to:
+  /// **'ends with'**
+  String get ruleEndsWith;
+
+  /// Condition of a targeting rule
+  ///
+  /// In en, this message translates to:
+  /// **'starts with'**
+  String get ruleStartsWith;
+
+  /// Condition of a targeting rule
+  ///
+  /// In en, this message translates to:
+  /// **'is more than'**
+  String get ruleMoreThan;
+
+  /// Condition of a targeting rule
+  ///
+  /// In en, this message translates to:
+  /// **'is at least'**
+  String get ruleAtLeast;
+
+  /// Condition of a targeting rule
+  ///
+  /// In en, this message translates to:
+  /// **'is less than'**
+  String get ruleLessThan;
+
+  /// Condition of a targeting rule
+  ///
+  /// In en, this message translates to:
+  /// **'is at most'**
+  String get ruleAtMost;
+
+  /// Condition of a targeting rule
+  ///
+  /// In en, this message translates to:
+  /// **'contains'**
+  String get ruleContains;
+
+  /// Condition of a targeting rule
+  ///
+  /// In en, this message translates to:
+  /// **'does not contain'**
+  String get ruleDoesNotContain;
+
+  /// Condition of a targeting rule that is a regular expression
+  ///
+  /// In en, this message translates to:
+  /// **'matches'**
+  String get ruleMatches;
+
+  /// Title of a feature value's history
+  ///
+  /// In en, this message translates to:
+  /// **'Changes in {environment}'**
+  String historyChangesIn(String environment);
+
+  /// Title of a feature's history in every environment
+  ///
+  /// In en, this message translates to:
+  /// **'Changes in all environments'**
+  String get historyChangesInAll;
+
+  /// The same when there are environments they have no access to
+  ///
+  /// In en, this message translates to:
+  /// **'Changes in all environments you can see'**
+  String get historyChangesInAllSeen;
+
+  /// How many entries a feature value's history has
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 change} other{{count} changes}}'**
+  String historyChangeCount(int count);
+
+  /// Accessible name of the choice between one environment and all of them
+  ///
+  /// In en, this message translates to:
+  /// **'Show changes from'**
+  String get historyShowFrom;
+
+  /// Choice to show the history of every environment
+  ///
+  /// In en, this message translates to:
+  /// **'All environments'**
+  String get historyAllEnvironments;
+
+  /// Column of a feature value's history
+  ///
+  /// In en, this message translates to:
+  /// **'What changed'**
+  String get historyWhatChanged;
+
+  /// Column of a feature value's history
+  ///
+  /// In en, this message translates to:
+  /// **'Who'**
+  String get historyWho;
+
+  /// Column of a feature value's history
+  ///
+  /// In en, this message translates to:
+  /// **'Environment'**
+  String get historyEnvironment;
+
+  /// Above the changes made today
+  ///
+  /// In en, this message translates to:
+  /// **'Today, {date}'**
+  String historyToday(String date);
+
+  /// Above the changes made yesterday
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday, {date}'**
+  String historyYesterday(String date);
+
+  /// Button that shows a feature value as it was after a change
+  ///
+  /// In en, this message translates to:
+  /// **'Show details'**
+  String get historyShowDetails;
+
+  /// Button that hides a feature value as it was after a change
+  ///
+  /// In en, this message translates to:
+  /// **'Hide details'**
+  String get historyHideDetails;
+
+  /// Button that loads more of a feature value's history
+  ///
+  /// In en, this message translates to:
+  /// **'Show older changes'**
+  String get historyShowOlder;
+
+  /// A feature value with no history
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has been recorded yet.'**
+  String get historyEmpty;
+
+  /// The scheduled rollout that made a change
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout: {name}'**
+  String historyByRollout(String name);
+
+  /// The scheduled rollout whose change was undone
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled rollout stepped back: {name}'**
+  String historyByRolloutStepBack(String name);
+
+  /// Whether a value was locked or retired
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get historyYes;
+
+  /// Whether a value was locked or retired
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get historyNo;
+
+  /// A feature value that had no strategies
+  ///
+  /// In en, this message translates to:
+  /// **'No strategies'**
+  String get historyNoStrategies;
+
+  /// First entry of a feature value's history, with its default value
+  ///
+  /// In en, this message translates to:
+  /// **'Created: {value}'**
+  String changeCreated(String value);
+
+  /// Oldest entry of a feature value that is older than its history, with its default value
+  ///
+  /// In en, this message translates to:
+  /// **'First recorded: {value}'**
+  String changeFirstRecorded(String value);
+
+  /// An entry of a feature value's history
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get changeLocked;
+
+  /// An entry of a feature value's history
+  ///
+  /// In en, this message translates to:
+  /// **'Unlocked'**
+  String get changeUnlocked;
+
+  /// An entry of a feature value's history
+  ///
+  /// In en, this message translates to:
+  /// **'Retired'**
+  String get changeRetired;
+
+  /// An entry of a feature value's history
+  ///
+  /// In en, this message translates to:
+  /// **'No longer retired'**
+  String get changeNotRetired;
+
+  /// An entry of a feature value's history
+  ///
+  /// In en, this message translates to:
+  /// **'Default value: {before} → {after}'**
+  String changeDefault(String before, String after);
+
+  /// An entry of a feature value's history, when the value is too long to show
+  ///
+  /// In en, this message translates to:
+  /// **'Default value changed'**
+  String get changeDefaultLong;
+
+  /// An entry of a feature value's history: the feature's type was changed
+  ///
+  /// In en, this message translates to:
+  /// **'Type: {before} → {after}'**
+  String changeType(String before, String after);
+
+  /// An entry of a feature value's history: the feature's key was changed
+  ///
+  /// In en, this message translates to:
+  /// **'Key: {before} → {after}'**
+  String changeKey(String before, String after);
+
+  /// An entry of a feature value's history: a strategy was added
+  ///
+  /// In en, this message translates to:
+  /// **'Added {name}, serving {value}'**
+  String changeAdded(String name, String value);
+
+  /// An entry of a feature value's history: a strategy with a percentage was added
+  ///
+  /// In en, this message translates to:
+  /// **'Added {name} at {percentage}, serving {value}'**
+  String changeAddedAt(String name, String percentage, String value);
+
+  /// An entry of a feature value's history: a strategy was removed
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {name}'**
+  String changeRemoved(String name);
+
+  /// An entry of a feature value's history: a strategy was renamed
+  ///
+  /// In en, this message translates to:
+  /// **'Renamed {before} to {after}'**
+  String changeRenamed(String before, String after);
+
+  /// An entry of a feature value's history: a strategy's percentage or value was changed
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: {before} → {after}'**
+  String changeStrategy(String name, String before, String after);
+
+  /// An entry of a feature value's history, when a strategy's value is too long to show
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: value changed'**
+  String changeStrategyValueLong(String name);
+
+  /// An entry of a feature value's history: who a strategy is for was changed
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: rules changed'**
+  String changeStrategyRules(String name);
+
+  /// In an entry of a feature value's history, in place of a strategy's percentage
+  ///
+  /// In en, this message translates to:
+  /// **'no percentage'**
+  String get changeNoPercentage;
+
+  /// An entry of a feature value's history
+  ///
+  /// In en, this message translates to:
+  /// **'Changed the order of the strategies'**
+  String get changeOrder;
+
+  /// An entry of a feature value's history that is the same as the one before
+  ///
+  /// In en, this message translates to:
+  /// **'Saved without changes'**
+  String get changeNone;
+
+  /// An entry of a feature value's history that is the same as the one before, where an application or portfolio strategy is used
+  ///
+  /// In en, this message translates to:
+  /// **'No change on this feature. A shared strategy it uses may have been edited.'**
+  String get changeMaybeShared;
 }
 
 class _AppLocalizationsDelegate

@@ -1965,15 +1965,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get strategyDefault => '默认';
 
   @override
-  String get strategyServe => '提供';
-
-  @override
-  String get editStrategySettings => '编辑策略设置';
-
-  @override
-  String get selectStrategyToAdd => '选择要添加的策略';
-
-  @override
   String get wellKnownCountry => '国家/地区';
 
   @override
@@ -2039,68 +2030,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get defaultValue => '默认值';
 
   @override
-  String get strategyVariations => '策略变体';
-
-  @override
-  String get strategyVariationsInfo =>
-      '添加策略变体以提供非默认值。您可以通过拖放下方的卡片更改策略评估顺序。策略从上到下依次评估，命中匹配策略后停止。「用户组策略」最后评估。如果没有策略匹配，则提供「默认」功能值。';
-
-  @override
-  String get noStrategiesSet => '未设置策略';
-
-  @override
-  String get groupStrategyVariations => '用户组策略变体';
-
-  @override
-  String get groupStrategyVariationsInfo =>
-      '当您希望在同一环境中为多个功能设置相同策略时，建议使用功能分组。功能组策略可在「功能分组」页面中创建和编辑。';
-
-  @override
-  String get noGroupStrategiesSet => '未设置用户组策略';
-
-  @override
-  String get applicationStrategyVariations => '应用程序策略变体';
-
-  @override
-  String get applicationStrategyVariationsInfo =>
-      '应用程序策略在应用程序层面创建，可分配给任意环境中的多个功能。应用程序策略可在「应用程序策略」页面中创建和编辑。';
-
-  @override
-  String get applicationStrategyOverrideInfo => '设置此发布值将覆盖全局配置的应用程序策略值';
-
-  @override
-  String get portfolioStrategyOverrideInfo => '设置此发布值将覆盖全局配置的项目组合策略值';
-
-  @override
   String get percentageOverrideRolloutAt => '发布比例';
 
   @override
   String get percentageOverridePercentSign => '%';
-
-  @override
-  String get noApplicationStrategiesSet => '未设置应用程序策略';
-
-  @override
-  String get showAvailableAppStrategies => '显示可用的应用程序策略';
-
-  @override
-  String get addApplicationStrategy => '添加策略';
-
-  @override
-  String get portfolioStrategyVariations => '项目组合策略变体';
-
-  @override
-  String get portfolioStrategyVariationsInfo =>
-      '项目组合策略在项目组合层面创建，可用于该项目组合下的任意应用程序，并可分配给任意环境中的任意功能。项目组合策略可在「项目组合策略」页面中创建和编辑。';
-
-  @override
-  String get noPortfolioStrategiesSet => '未设置项目组合策略';
-
-  @override
-  String get showAvailablePortfolioStrategies => '显示可用的项目组合策略';
-
-  @override
-  String get addPortfolioStrategy => '添加策略';
 
   @override
   String get retiredStatus => '退役状态';
@@ -2110,52 +2043,10 @@ class AppLocalizationsZh extends AppLocalizations {
       '当功能标志在您的应用程序中不再需要并准备删除时，您可以先在指定环境中将此功能「退役」，以测试应用程序的行为。这意味着 SDK 将看不到该功能，模拟「已删除」状态。如果改变主意，您可以取消勾选来「取消退役」，此操作是可逆的。两者都需要该环境中的「停用」权限。在所有环境中退役功能值并确认应用程序行为符合预期后，即可删除整个功能。';
 
   @override
-  String get hideHistory => '隐藏历史记录';
-
-  @override
   String get showHistory => '显示历史记录';
 
   @override
-  String get showingLast20 => '显示最近 20 条';
-
-  @override
-  String get historyColumnTimestamp => '时间戳（UTC）';
-
-  @override
-  String get historyColumnName => '姓名';
-
-  @override
-  String get historyColumnEmail => '邮箱';
-
-  @override
-  String get historyColumnType => '类型';
-
-  @override
-  String get historyColumnDefaultValue => '默认值';
-
-  @override
   String get historyColumnLocked => '已锁定';
-
-  @override
-  String get historyColumnRetired => '已退役';
-
-  @override
-  String get historyColumnRolloutStrategies => '发布策略';
-
-  @override
-  String get historyTypeUser => '用户';
-
-  @override
-  String get historyTypeServiceAccount => '服务账号';
-
-  @override
-  String get strategyRules => '策略规则';
-
-  @override
-  String get percentageRollout => '百分比发布';
-
-  @override
-  String get moreDetails => '更多';
 
   @override
   String get groupStrategyTooltip => '功能标志组策略';
@@ -3044,6 +2935,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get featureValueNotFound => '找不到该特性值。特性、应用或环境可能已被删除或重命名，或者您没有访问权限。';
 
   @override
+  String get savedButNotRead => '您的更改已保存，但无法重新加载页面。';
+
+  @override
   String get backToFeatures => '返回特性列表';
 
   @override
@@ -3070,9 +2964,6 @@ class AppLocalizationsZh extends AppLocalizations {
     );
     return '$_temp0';
   }
-
-  @override
-  String get strategiesLegend => '策略';
 
   @override
   String get strategyKindCustom => '内联';
@@ -3140,9 +3031,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get featureValueNotSet => '该特性在此环境中没有值。';
-
-  @override
-  String get defaultValuePerEnvironment => '各环境中的默认值';
 
   @override
   String get tooltipValue => '值';
@@ -6760,4 +6648,306 @@ class AppLocalizationsZh extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get valuesTab => '值';
+
+  @override
+  String get historyTab => '历史记录';
+
+  @override
+  String whoGetsWhat(String environment) {
+    return '$environment 中各用户获得的值';
+  }
+
+  @override
+  String get whoGetsWhatOrder => '从上到下依次评估，以第一个匹配项为准。';
+
+  @override
+  String updatedByWhen(String name, String when) {
+    return '由 $name 更新，$when';
+  }
+
+  @override
+  String get ownStrategies => '内联策略';
+
+  @override
+  String get applicationStrategiesUsed => '应用程序策略';
+
+  @override
+  String get portfolioStrategiesUsed => '项目组合策略';
+
+  @override
+  String get featureGroupStrategiesUsed => '功能标志组策略';
+
+  @override
+  String get everyoneElse => '其他所有人';
+
+  @override
+  String get everyone => '所有人';
+
+  @override
+  String get theDefaultValue => '默认值';
+
+  @override
+  String get goToGroupSettings => '前往功能标志组设置';
+
+  @override
+  String get dragToReorder => '拖动以更改顺序';
+
+  @override
+  String get addStrategy => '添加策略';
+
+  @override
+  String get createStrategyHere => '创建新策略';
+
+  @override
+  String get thisFeatureOnly => '仅用于此环境中的此功能标志';
+
+  @override
+  String get searchSharedStrategies => '搜索共享策略';
+
+  @override
+  String get strategyAlreadyUsed => '已使用';
+
+  @override
+  String noSharedStrategyMatches(String search) {
+    return '没有与“$search”匹配的共享策略';
+  }
+
+  @override
+  String get noSharedStrategies => '尚无应用程序策略或项目组合策略。';
+
+  @override
+  String get sharedStrategiesNotLoaded => '部分共享策略无法加载。';
+
+  @override
+  String get groupStrategiesSetElsewhere => '功能标志组策略在功能标志组中设置';
+
+  @override
+  String rulePercentage(String percentage) {
+    return '$percentage% 的用户';
+  }
+
+  @override
+  String ruleCondition(String field, String condition, String values) {
+    return '$field$condition $values';
+  }
+
+  @override
+  String ruleAnd(String first, String second) {
+    return '$first，且$second';
+  }
+
+  @override
+  String ruleWithPercentage(String rules, String percentage) {
+    return '$rules，$percentage';
+  }
+
+  @override
+  String ruleOr(String first, String second) {
+    return '$first 或 $second';
+  }
+
+  @override
+  String ruleMoreValues(int count) {
+    return '其他 $count 个';
+  }
+
+  @override
+  String get ruleIs => '为';
+
+  @override
+  String get ruleIsNot => '不为';
+
+  @override
+  String get ruleEndsWith => '结尾为';
+
+  @override
+  String get ruleStartsWith => '开头为';
+
+  @override
+  String get ruleMoreThan => '大于';
+
+  @override
+  String get ruleAtLeast => '不小于';
+
+  @override
+  String get ruleLessThan => '小于';
+
+  @override
+  String get ruleAtMost => '不大于';
+
+  @override
+  String get ruleContains => '包含';
+
+  @override
+  String get ruleDoesNotContain => '不包含';
+
+  @override
+  String get ruleMatches => '匹配';
+
+  @override
+  String historyChangesIn(String environment) {
+    return '$environment 中的更改';
+  }
+
+  @override
+  String get historyChangesInAll => '所有环境中的更改';
+
+  @override
+  String get historyChangesInAllSeen => '您可以查看的所有环境中的更改';
+
+  @override
+  String historyChangeCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 项更改',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get historyShowFrom => '显示更改的范围';
+
+  @override
+  String get historyAllEnvironments => '所有环境';
+
+  @override
+  String get historyWhatChanged => '更改内容';
+
+  @override
+  String get historyWho => '操作者';
+
+  @override
+  String get historyEnvironment => '环境';
+
+  @override
+  String historyToday(String date) {
+    return '今天，$date';
+  }
+
+  @override
+  String historyYesterday(String date) {
+    return '昨天，$date';
+  }
+
+  @override
+  String get historyShowDetails => '显示详情';
+
+  @override
+  String get historyHideDetails => '隐藏详情';
+
+  @override
+  String get historyShowOlder => '显示更早的更改';
+
+  @override
+  String get historyEmpty => '尚无记录。';
+
+  @override
+  String historyByRollout(String name) {
+    return '定时发布：$name';
+  }
+
+  @override
+  String historyByRolloutStepBack(String name) {
+    return '定时发布回退：$name';
+  }
+
+  @override
+  String get historyYes => '是';
+
+  @override
+  String get historyNo => '否';
+
+  @override
+  String get historyNoStrategies => '无策略';
+
+  @override
+  String changeCreated(String value) {
+    return '已创建：$value';
+  }
+
+  @override
+  String changeFirstRecorded(String value) {
+    return '首次记录：$value';
+  }
+
+  @override
+  String get changeLocked => '已锁定';
+
+  @override
+  String get changeUnlocked => '已解锁';
+
+  @override
+  String get changeRetired => '已停用';
+
+  @override
+  String get changeNotRetired => '不再停用';
+
+  @override
+  String changeDefault(String before, String after) {
+    return '默认值：$before → $after';
+  }
+
+  @override
+  String get changeDefaultLong => '默认值已更改';
+
+  @override
+  String changeType(String before, String after) {
+    return '类型：$before → $after';
+  }
+
+  @override
+  String changeKey(String before, String after) {
+    return '键：$before → $after';
+  }
+
+  @override
+  String changeAdded(String name, String value) {
+    return '已添加 $name，提供 $value';
+  }
+
+  @override
+  String changeAddedAt(String name, String percentage, String value) {
+    return '已添加 $name，比例 $percentage，提供 $value';
+  }
+
+  @override
+  String changeRemoved(String name) {
+    return '已移除 $name';
+  }
+
+  @override
+  String changeRenamed(String before, String after) {
+    return '已将 $before 重命名为 $after';
+  }
+
+  @override
+  String changeStrategy(String name, String before, String after) {
+    return '$name：$before → $after';
+  }
+
+  @override
+  String changeStrategyValueLong(String name) {
+    return '$name：值已更改';
+  }
+
+  @override
+  String changeStrategyRules(String name) {
+    return '$name：规则已更改';
+  }
+
+  @override
+  String get changeNoPercentage => '无比例';
+
+  @override
+  String get changeOrder => '已更改策略顺序';
+
+  @override
+  String get changeNone => '已保存，无更改';
+
+  @override
+  String get changeMaybeShared => '此功能标志无更改。它使用的共享策略可能已被编辑。';
 }
