@@ -258,8 +258,9 @@ Management Repository has to. People can still set up and change scheduled rollo
 server looks is the system setting `scheduled-rollout.poll-seconds`, which is also 15 to start with, and can't be set lower than this.
 - `mr.scheduled-rollout.missed-grace-seconds` (180) - a point that is found later than this after its time counts as missed, so its
 rollout pauses for someone to check. The system setting above can be at most half of this.
-- `mr.scheduled-rollout.archive-after-days` (7) - how long after it has finished or been cancelled a scheduled rollout is archived. 0
-never archives them.
+- `mr.scheduled-rollout.archive-after-days` (7) - how long after it has finished or been cancelled a scheduled rollout is archived.
+One left paused once its last point has passed is archived as well, this long after its last point or after it was paused,
+whichever is later. 0 never archives them.
 - `mr.scheduled-rollout.archive-drafts-after-days` (90) - how long a draft can go unchanged before it is archived. 0 never archives them.
 - `mr.scheduled-rollout.max-feature-values` (50) - the most features one scheduled rollout can change.
 - `mr.scheduled-rollout.max-points` (100) - the most points in time one can have.
