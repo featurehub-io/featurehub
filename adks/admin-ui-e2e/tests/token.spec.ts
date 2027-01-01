@@ -16,15 +16,15 @@ async function listen(server: http.Server): Promise<string> {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-/** Runs these tests with the token against [url], and gives back everything a report of them would be given. */
-async function run(url: string, output: string, ...args: string[]): Promise<string> {
+/** Runs these tests with the token against [url]: how the run exited, and everything a report of it would be given. */
+async function run(url: string, output: string, ...args: string[]): Promise<{ code: unknown; output: string }> {
   return new Promise(resolve => execFile(process.execPath, [
     require.resolve('@playwright/test/cli'), 'test', ...args, '--retries=0',
     '--reporter=./tests/support/everything-reported.ts', `--output=${output}`,
   ], {
     cwd: path.join(__dirname, '..'),
     env: { ...process.env, FEATUREHUB_TOKEN: token, FEATUREHUB_ADMIN_URL: url, FEATUREHUB_MR_URL: url },
-  }, (_, stdout, stderr) => resolve(stdout + stderr)));
+  }, (error, stdout, stderr) => resolve({ code: error ? error.code ?? error.signal : 0, output: stdout + stderr })));
 }
 
 /** Runs [test] in this process as if FEATUREHUB_TOKEN and FEATUREHUB_MR_URL were set, the MR API being [server]. */
@@ -46,7 +46,7 @@ test('a request that gets no response does not put the token in the report', asy
   const nowhere = await listen(server);
   await new Promise(resolve => server.close(resolve));
 
-  const output = await run(nowhere, testInfo.outputPath('run'), 'tests/feature-groups.spec.ts', '--max-failures=1');
+  const { output } = await run(nowhere, testInfo.outputPath('run'), 'tests/feature-groups.spec.ts', '--max-failures=1');
 
   // with the address: the words alone can be in the code that an error quotes
   expect(output, 'the run failed for having no server').toMatch(/POST \S*mr-api\/portfolio\S* got no response: ECONNREFUSED|connect ECONNREFUSED 127/);
@@ -116,11 +116,17 @@ test('the settings of the whole installation are left alone', async ({}, testInf
     response.end(JSON.stringify({ id: 'isaan', configs: [], tokens: [], groups: [], environments: [] }));
   });
   const url = await listen(server);
+  let ran: Awaited<ReturnType<typeof run>>;
   try {
-    await run(url, testInfo.outputPath('run'), 'tests/mcp.spec.ts', 'tests/scim.spec.ts');
+    ran = await run(url, testInfo.outputPath('run'), 'tests/mcp.spec.ts', 'tests/scim.spec.ts');
   } finally {
     server.closeAllConnections();
     server.close();
   }
   expect(changes).toEqual([]);
+  // and not because the tests never got as far as being skipped
+  expect(ran.code, ran.output).toBe(0);
+  const results = ran.output.split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line));
+  expect([...new Set(results.map(r => `${r.file} ${r.status}`))].sort())
+    .toEqual(['mcp.spec.ts skipped', 'scim.spec.ts skipped']);
 });
