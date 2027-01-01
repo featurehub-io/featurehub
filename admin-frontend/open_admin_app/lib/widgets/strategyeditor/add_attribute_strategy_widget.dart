@@ -138,7 +138,6 @@ class EditAttributeStrategyWidgetState
               helperText: l10n.customKeyExample,
               helperMaxLines: 2,
               labelStyle: Theme.of(context).textTheme.bodySmall!.copyWith(
-                 
                   color: Theme.of(context).buttonTheme.colorScheme?.primary)),
           style: Theme.of(context).textTheme.bodyMedium,
           autofocus: true,
