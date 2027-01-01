@@ -24,6 +24,8 @@ import java.util.regex.Pattern
  *   `(\w*)*`, `(a|aa)+` or `(a|[ab])+`;
  * - such a group is only repeated a few times, but its counts multiply, or follow one another, to more than
  *   [MAX_CHOICES], such as `(?:(?:ab|ab){10}){3}` or `(?:ab|ab){10}(?:ab|ab){10}`: each can double the time;
+ * - a group repeated without limit, or more than 10 times, can match one repetition in more than one way, though
+ *   something that must be there ends each (see [RegexAmbiguity]), such as `(?:(?:ab|ab)c)+` or `(?:a?a?c)+`;
  * - a match attempt against a few probe strings built from the pattern's own characters takes more than
  *   [STEP_BUDGET] steps, which catches the rest of the common forms.
  *
@@ -80,6 +82,9 @@ object RegexSafety {
     val unbounded: Boolean, val optional: Boolean, val variable: Boolean = unbounded || optional,
     /** the most times it repeats what it follows, as far as counting goes: 1 for `?`, `*` and `+` */
     val count: Long = 1,
+    /** the fewest and the most times it repeats it; null for no limit */
+    val least: Long = if (optional) 0 else 1,
+    val most: Long? = if (unbounded) null else 1,
   ) {
     /** whether it can repeat what it follows more than once */
     val repeats: Boolean get() = unbounded || count > 1
@@ -95,12 +100,12 @@ object RegexSafety {
    * has to choose between ways to match the same text
    */
   private class Atom(
-    val starts: Set<String>, val tokens: Set<String>, val group: Group?, val product: Long = 1,
+    val starts: Set<String>, val tokens: Set<String>, val group: Group?, val part: RegexPart, val product: Long = 1,
     val canBeEmpty: Boolean = false, val choices: Long = 0,
   )
 
   /** a back reference: it matches what its group did, which can be anything, and nothing if the group took no part */
-  private val REFERENCE = Atom(setOf(ANY), setOf(ANY), null, canBeEmpty = true)
+  private val REFERENCE = Atom(setOf(ANY), setOf(ANY), null, RegexPart.Repeat(RegexPart.Token(ANY), 0, 1), canBeEmpty = true)
 
   private class TooManyChoices : RuntimeException(null, null, false, false)
 
@@ -122,10 +127,12 @@ object RegexSafety {
     val groupCount = groupCount(pattern)
     val overlap = TokenOverlap(pattern)
     val groups = ArrayDeque<Group>()
+    // what is inside lookarounds: nothing outside one can make it match in another way
+    val matchedAlone = mutableListOf<RegexPart>()
     groups.addLast(Group(overlap, false))
     var i = 0
 
-    fun token(t: String) = groups.last().atom(Atom(setOf(t), setOf(t), null))
+    fun token(t: String) = groups.last().atom(Atom(setOf(t), setOf(t), null, RegexPart.Token(t)))
 
     while (i < pattern.length) {
       when (pattern[i]) {
@@ -157,8 +164,11 @@ object RegexSafety {
         ')' -> {
           val group = if (groups.size > 1) groups.removeLast() else Group(overlap, false)
           group.close()
-          if (group.lookaround) groups.last().zeroWidth()
-          else groups.last().atom(Atom(group.starts(), group.tokens, group, group.product, group.canBeEmpty(), group.choices))
+          val part = group.part()
+          if (group.lookaround) {
+            groups.last().zeroWidth()
+            matchedAlone.add(part)
+          } else groups.last().atom(Atom(group.starts(), group.tokens, group, part, group.product, group.canBeEmpty(), group.choices))
         }
         '*', '+' -> {
           if (!groups.last().quantified(Quantifier(true, pattern[i] == '*'))) return Problem.NESTED_REPETITION
@@ -182,7 +192,8 @@ object RegexSafety {
             val most = if (exact || noLimit) least else counts.groupValues[2].substring(1).toLongOrNull() ?: Long.MAX_VALUE
             if (most > MAX_COUNT) return Problem.COUNT_TOO_LARGE
             val large = noLimit || most > 10
-            val quantifier = Quantifier(large, least == 0L, large || least == 0L || least != most, most)
+            val quantifier = Quantifier(large, least == 0L, large || least == 0L || least != most, most, least,
+              if (noLimit) null else most)
             if (!groups.last().quantified(quantifier)) return Problem.NESTED_REPETITION
             i = skipLazy(pattern, counts.range.last + 1)
             continue
@@ -196,7 +207,8 @@ object RegexSafety {
     // what the pattern ends with hasn't been looked at yet if no quantifier follows it
     groups.last().close()
 
-    return null
+    val ambiguity = RegexAmbiguity(overlap::overlap)
+    return if ((matchedAlone + groups.last().part()).any { ambiguity.isAmbiguous(it) }) Problem.NESTED_REPETITION else null
   }
 
   private fun isReference(escape: String) = escape.length > 1 && (escape[1] in '1'..'9' || escape.startsWith("\\k<"))
@@ -272,6 +284,10 @@ object RegexSafety {
       private set
     /** for each alternative, whether it has something it must match, so it can't match nothing */
     private val required = mutableListOf(false)
+    /** for each alternative, what it is made of */
+    private val parts = mutableListOf(mutableListOf<RegexPart>())
+
+    fun part(): RegexPart = parts.map { RegexPart.Sequence(it) }.let { it.singleOrNull() ?: RegexPart.Alternatives(it) }
 
     fun atom(atom: Atom) {
       commit(Quantifier.ONCE)
@@ -288,6 +304,7 @@ object RegexSafety {
       endAlternative()
       firsts.add(null)
       required.add(false)
+      parts.add(mutableListOf())
     }
 
     /** whether an alternative can match nothing */
@@ -307,6 +324,7 @@ object RegexSafety {
       val atom = last ?: return true
       last = null
       val group = atom.group
+      parts.last().add(if (quantifier == Quantifier.ONCE) atom.part else RegexPart.Repeat(atom.part, quantifier.least, quantifier.most))
 
       if (quantifier.unbounded && group != null && group.ambiguousIfRepeated()) return false
       // repeating what can match nothing: each repetition can be tried without reading anything
