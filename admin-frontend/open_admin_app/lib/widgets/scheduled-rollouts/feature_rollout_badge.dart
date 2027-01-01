@@ -82,7 +82,7 @@ class FeatureRolloutBadge extends StatelessWidget {
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: colour),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colour),
                 ),
               ),
             ],

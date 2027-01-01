@@ -70,7 +70,7 @@ class _NoAccess extends StatelessWidget {
             Flexible(
               child: Text(
                 AppLocalizations.of(context)!.noAccess,
-                style: TextStyle(fontSize: 12, color: muted),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted),
               ),
             ),
           ],
@@ -397,9 +397,7 @@ class RetiredIndicator extends StatelessWidget {
       ),
       child: Text(
         AppLocalizations.of(context)!.featureRetired,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
           color: palette.retiredText,
         ),
       ),

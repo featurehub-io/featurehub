@@ -68,9 +68,7 @@ class _FeatureGroupSettingsRouteState extends State<FeatureGroupSettingsRoute> {
                                   ),
                                   TextSpan(
                                     text: snapshot.data!.name,
-                                    style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold),
+                                    style: const TextStyle(fontWeight: FontWeight.bold),
                                   ),
                                 ])),
                             const SizedBox(width: 16.0),
@@ -94,9 +92,7 @@ class _FeatureGroupSettingsRouteState extends State<FeatureGroupSettingsRoute> {
                                                     app.id ==
                                                     bloc.applicationId)
                                                 .name,
-                                            style: const TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.bold),
+                                            style: const TextStyle(fontWeight: FontWeight.bold),
                                           ),
                                         ]));
                                   } else {
@@ -115,9 +111,7 @@ class _FeatureGroupSettingsRouteState extends State<FeatureGroupSettingsRoute> {
                                   TextSpan(
                                     text: bloc.featureGroupStream.value
                                         .environmentName,
-                                    style: const TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold),
+                                    style: const TextStyle(fontWeight: FontWeight.bold),
                                   ),
                                 ])),
                           ],

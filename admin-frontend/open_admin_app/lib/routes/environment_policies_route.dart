@@ -303,7 +303,7 @@ class _EnvironmentPoliciesRouteState extends State<EnvironmentPoliciesRoute> {
                       ),
                       Expanded(
                         child: Text(uses.map((use) => use.name).join(', '),
-                            style: const TextStyle(fontWeight: FontWeight.w500)),
+                            style: Theme.of(context).textTheme.titleSmall),
                       ),
                     ],
                   ),
@@ -341,7 +341,7 @@ class _EnvironmentPoliciesRouteState extends State<EnvironmentPoliciesRoute> {
     final names = [
       SizedBox(width: _applicationWidth, child: Text(without.applicationName)),
       Expanded(
-        child: Text(without.environment.name, style: const TextStyle(fontWeight: FontWeight.w500)),
+        child: Text(without.environment.name, style: Theme.of(context).textTheme.titleSmall),
       ),
     ];
     final picker = SelectionContainer.disabled(

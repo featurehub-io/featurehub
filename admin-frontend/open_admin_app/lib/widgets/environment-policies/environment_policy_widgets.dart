@@ -65,7 +65,7 @@ class PolicyChip extends StatelessWidget {
               style: Theme.of(context)
                   .textTheme
                   .labelLarge
-                  ?.copyWith(fontSize: 13.0, color: c?.onContainer ?? scheme.onSurfaceVariant),
+                  ?.copyWith( color: c?.onContainer ?? scheme.onSurfaceVariant),
             ),
           ),
         ],
@@ -139,7 +139,7 @@ class PolicyFacts extends StatelessWidget {
           children: [
             Icon(icon, size: 16.0, color: colour),
             const SizedBox(width: 5.0),
-            Flexible(child: Text(text, style: theme.textTheme.bodySmall?.copyWith(fontSize: 13.0, color: colour))),
+            Flexible(child: Text(text, style: theme.textTheme.bodySmall?.copyWith( color: colour))),
           ],
         );
 
@@ -148,7 +148,7 @@ class PolicyFacts extends StatelessWidget {
           runSpacing: 4.0,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(label, style: theme.textTheme.labelMedium?.copyWith(fontSize: 13.0, color: colour)),
+            Text(label, style: theme.textTheme.labelMedium?.copyWith( color: colour)),
             ...facts,
           ],
         );

@@ -475,7 +475,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
               min(first + table.rowsPerPage - 1, total),
               total,
             ),
-            style: TextStyle(fontSize: 13, color: palette.muted),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.muted),
           ),
         Semantics(
           container: true,
@@ -491,7 +491,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
             style: SegmentedButton.styleFrom(
               visualDensity: VisualDensity.compact,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              textStyle: const TextStyle(fontSize: 13),
+              textStyle: Theme.of(context).textTheme.labelMedium,
               side: BorderSide(color: palette.border),
             ),
             onSelectionChanged: (selection) =>
@@ -615,7 +615,9 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
                   policy.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: colours!.onContainer),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colours!.onContainer,
+                  ),
                 ),
               ),
       ),
@@ -651,7 +653,9 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
 
   Widget _footer(AppLocalizations l10n, CollectedFeatureTableData table) {
     final palette = FeaturesPalette.of(context);
-    final style = TextStyle(fontSize: 12, color: palette.muted);
+    final style = Theme.of(context).textTheme.bodySmall!.copyWith(
+      color: palette.muted,
+    );
     Widget legend(Widget mark, String text) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -677,7 +681,7 @@ class FeaturesDataTableState extends State<FeaturesDataTable> {
             children: [
               Text(
                 l10n.strategiesLegend,
-                style: style.copyWith(fontWeight: FontWeight.w600),
+                style: style.copyWith(fontWeight: FontWeight.bold),
               ),
               for (final (kind, name) in [
                 (StrategyTooltipKind.custom, l10n.strategyKindCustom),
@@ -752,7 +756,9 @@ class ActiveFilter extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: palette.valueText),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: palette.valueText,
+                ),
               ),
             ),
             IconButton(

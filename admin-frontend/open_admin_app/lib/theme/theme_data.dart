@@ -23,15 +23,15 @@ export 'package:open_admin_app/theme/fh_sizes.dart';
 ///   secondary text (already in `onSurfaceVariant`), and `labelLarge`/`labelMedium`/`labelSmall` for buttons, chips
 ///   and tags.
 ///   The title and label styles are medium weight (500) and the others regular (400): the app has Roboto in those and
-///   in bold (700), which is for emphasis within text. Take the weight from the style where one fits.
+///   in bold (700), which is for emphasis within text. Take the size, and any other weight, from the style.
 ///
 /// Their corners, gaps and window widths come from [FHRadius], [FHSpace] and [FHWindow] (fh_sizes.dart). A text field
 /// has its border from the theme, so its decoration doesn't give one, and a dropdown is an `FHDropdownButton`, which
 /// looks like a field.
 ///
 /// test/theme_usage_test.dart fails on a page with a fixed colour (`Colors.orange`, `Color(0x...)`), one of
-/// ThemeData's older colour names (`primaryColor`, `dividerColor`...), or a corner, field border, dropdown or window
-/// width of its own, apart from the few it lists with a reason.
+/// ThemeData's older colour names (`primaryColor`, `dividerColor`...), or a text size, weight, corner, field border,
+/// dropdown or window width of its own, apart from the few it lists with a reason.
 final ThemeData myTheme = buildTheme(flexSchemeLight, FHColors.light);
 
 final ThemeData darkTheme = buildTheme(flexSchemeDark, FHColors.dark);

@@ -57,7 +57,7 @@ class CopyReviewStep extends StatelessWidget {
                     style: TextStyle(
                       color: c.problem != null ? theme.colorScheme.error : null,
                       fontWeight: c.changesWhatPeopleSee
-                          ? FontWeight.w700
+                          ? FontWeight.bold
                           : null,
                     ),
                   ),

@@ -494,7 +494,7 @@ class _Cell extends StatelessWidget {
         Text(
           noteOn(l10n, cell, target.name),
           style: theme.textTheme.bodySmall?.copyWith(
-            fontWeight: cell.changesWhatPeopleSee ? FontWeight.w500 : null,
+            fontWeight: cell.changesWhatPeopleSee ? FontWeight.bold : null,
           ),
         ),
     ];

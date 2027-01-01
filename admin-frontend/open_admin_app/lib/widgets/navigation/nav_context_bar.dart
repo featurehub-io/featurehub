@@ -27,8 +27,7 @@ class NavContextBar extends StatelessWidget {
               : Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: Text('/',
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.outline, fontSize: 18)),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Theme.of(context).colorScheme.outline)),
                 )),
       Flexible(child: ApplicationButton(mrClient: mrClient, compact: compact)),
     ]);
@@ -91,8 +90,7 @@ class NavContextButton extends StatelessWidget {
                     Text(name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w600)),
+                        style: theme.textTheme.titleSmall),
                   ],
                 ),
               ),
@@ -136,9 +134,8 @@ class NameBadge extends StatelessWidget {
           borderRadius: round ? null : FHRadius.small,
         ),
         child: Text(initials(name),
-            style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.bold,
                 color: scheme.onPrimary)),
       ),
     );

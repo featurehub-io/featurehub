@@ -120,7 +120,7 @@ class AppsRouteState extends State<AppsRoute> {
       return FHAlertDialog(
         title: Text(
           AppLocalizations.of(context)!.republishPortfolioCacheWarningTitle,
-          style: const TextStyle(fontSize: 22.0),
+          
         ),
         content: Text(AppLocalizations.of(context)!
             .republishPortfolioCacheWarningContent),

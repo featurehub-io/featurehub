@@ -229,7 +229,7 @@ class _MenuHeading extends StatelessWidget {
             Text(heading.toUpperCase(),
                 style: theme.textTheme.labelMedium?.copyWith(
                     letterSpacing: 0.9,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.bold,
                     color: theme.colorScheme.onSurface)),
             if (subject != null)
               Padding(
@@ -240,7 +240,7 @@ class _MenuHeading extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.bold,
                           color: theme.colorScheme.primary)),
                 ),
               ),
@@ -573,7 +573,7 @@ class FHMenuItem extends StatelessWidget {
                               color:
                                   selected ? scheme.onSecondaryContainer : null,
                               fontWeight: selected
-                                  ? FontWeight.w600
+                                  ? FontWeight.bold
                                   : FontWeight.normal,
                             )),
                   ),

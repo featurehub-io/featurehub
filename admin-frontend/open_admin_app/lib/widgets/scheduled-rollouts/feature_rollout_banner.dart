@@ -73,7 +73,7 @@ class FeatureRolloutBanner extends StatelessWidget {
         liveRegion: true,
         child: Text(
           l10n.featureRolloutChangedSince,
-          style: const TextStyle(fontWeight: FontWeight.w600),
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
       FHTestId(

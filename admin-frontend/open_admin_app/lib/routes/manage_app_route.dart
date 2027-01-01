@@ -183,10 +183,13 @@ class ManageAppWidgetState extends State<ManageAppWidget>
               // in a narrow window they scroll, or their names would be broken in the middle of words
               isScrollable: MediaQuery.of(context).size.width < FHWindow.medium,
               tabAlignment: MediaQuery.of(context).size.width < FHWindow.medium ? TabAlignment.start : null,
-              labelStyle: MediaQuery.of(context).size.width >= FHWindow.medium
-                  ? const TextStyle(fontSize: 14.0, fontWeight: FontWeight.bold)
-                  : const TextStyle(
-                      fontSize: 12.0, fontWeight: FontWeight.bold),
+              labelStyle: (MediaQuery.of(context).size.width >= FHWindow.medium
+                      ? Theme.of(context).textTheme.titleSmall
+                      : Theme.of(context).textTheme.labelMedium)
+                  ?.copyWith(fontWeight: FontWeight.bold),
+              // Material's own, which the colour of the text style would otherwise replace
+              labelColor: Theme.of(context).colorScheme.primary,
+              unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
               tabs: [
                 Tab(
                   child: Text(AppLocalizations.of(context)!.tabEnvironments),

@@ -97,8 +97,7 @@ class FHJsonEditorState extends State<FHJsonEditorWidget> {
                   padding: const EdgeInsets.all(10),
                   color: Theme.of(context).colorScheme.surface,
                   child: TextFormField(
-                      style: const TextStyle(
-                          fontFamily: 'SourceCodePro', fontSize: 14),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontFamily: 'SourceCodePro'),
                       maxLines: 20,
                       controller: widget.controller,
                       validator: (value) {

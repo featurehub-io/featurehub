@@ -44,7 +44,7 @@ class DefaultValueLabel extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     AppLocalizations.of(context)!.strategyDefault,
     maxLines: 1,
-    style: TextStyle(fontSize: 12, color: FeaturesPalette.of(context).muted),
+    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: FeaturesPalette.of(context).muted),
   );
 }
 
@@ -125,7 +125,9 @@ class _StrategyRow extends StatelessWidget {
                     '${strategy.name}, ${strategy.kind.label(AppLocalizations.of(context)!)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12.5),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
               ),
             ),
             const SizedBox(width: 6),
@@ -184,9 +186,7 @@ class StrategySummary extends StatelessWidget {
                     l10n.strategyCount(strategies.length),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
                       color: palette.muted,
                     ),
                   ),

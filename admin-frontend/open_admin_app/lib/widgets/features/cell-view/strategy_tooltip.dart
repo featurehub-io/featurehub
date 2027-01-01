@@ -224,7 +224,7 @@ class _ValueSection extends StatelessWidget {
             maxLines: _maxValueLines,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodyMedium
-                ?.copyWith(fontFamily: 'SourceCodePro', fontSize: 13)),
+                ?.copyWith(fontFamily: 'SourceCodePro')),
       ],
     );
   }
@@ -270,7 +270,7 @@ class _Header extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall
-                      ?.copyWith(color: onAccent, fontWeight: FontWeight.w600)),
+                      ?.copyWith(color: onAccent)),
             ),
           ),
         ],
@@ -405,7 +405,7 @@ class _RuleRow extends StatelessWidget {
                   TextSpan(
                       text: label,
                       style: theme.textTheme.bodyMedium
-                          ?.copyWith(fontWeight: FontWeight.w600)),
+                          ?.copyWith(fontWeight: FontWeight.bold)),
                   TextSpan(
                       text: '  $condition',
                       style: theme.textTheme.bodySmall?.copyWith(color: muted)),

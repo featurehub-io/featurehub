@@ -47,6 +47,7 @@ class FeatureValuePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final styles = Theme.of(context).textTheme;
     final palette = FeaturesPalette.of(context);
     final isFlag = type == FeatureValueType.BOOLEAN;
     // a flag always has a value
@@ -76,12 +77,11 @@ class FeatureValuePill extends StatelessWidget {
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: small ? 11.5 : 13,
+        style: (small ? styles.labelMedium : styles.labelLarge)?.copyWith(
           height: 1.25,
           color: colour,
           fontFamily: isFlag || notSet ? null : 'SourceCodePro',
-          fontWeight: isFlag ? FontWeight.w600 : FontWeight.w500,
+          fontWeight: isFlag ? FontWeight.bold : null,
         ),
       ),
     );

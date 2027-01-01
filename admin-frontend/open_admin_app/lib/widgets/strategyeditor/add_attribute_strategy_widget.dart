@@ -137,10 +137,10 @@ class EditAttributeStrategyWidgetState
               labelText: l10n.customKey,
               helperText: l10n.customKeyExample,
               helperMaxLines: 2,
-              labelStyle: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                  fontSize: 12.0,
+              labelStyle: Theme.of(context).textTheme.bodySmall!.copyWith(
+                 
                   color: Theme.of(context).buttonTheme.colorScheme?.primary)),
-          style: const TextStyle(fontSize: 14.0),
+          style: Theme.of(context).textTheme.bodyMedium,
           autofocus: true,
           textInputAction: TextInputAction.next,
           onChanged: (v) => widget.attribute.fieldName = v,
