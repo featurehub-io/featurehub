@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/theme/features_palette.dart';
 import 'package:open_admin_app/theme/theme_data.dart';
 import 'package:open_admin_app/widgets/common/fh_tag.dart';
 
@@ -72,6 +73,22 @@ void main() {
           ]) {
             expect(_contrast(policy.strong, behind), greaterThanOrEqualTo(3.0), reason: '$colour on $what');
           }
+        }
+      });
+
+      test('what is on the card of each kind of strategy can be read', () {
+        final palette = theme.brightness == Brightness.light ? FeaturesPalette.light : FeaturesPalette.dark;
+        for (final (what, tint) in [
+          ('the default value', colors.defaultValue),
+          ('a custom strategy', colors.rolloutStrategy),
+          ('a group strategy', colors.groupStrategy),
+          ('an application strategy', colors.applicationStrategy),
+          ('a portfolio strategy', colors.portfolioStrategy),
+        ]) {
+          // as strategy_card_widget.dart draws them
+          final card = Color.alphaBlend(tint.withAlpha(38), palette.card);
+          expect(_contrast(scheme.onSurface, card), greaterThanOrEqualTo(4.5), reason: what);
+          expect(_contrast(scheme.onSurfaceVariant, card), greaterThanOrEqualTo(4.5), reason: what);
         }
       });
 

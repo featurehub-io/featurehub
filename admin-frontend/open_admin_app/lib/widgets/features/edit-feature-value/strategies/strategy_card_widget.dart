@@ -7,6 +7,7 @@ import 'package:open_admin_app/widgets/features/edit-feature-value/strategies/sp
 import 'package:open_admin_app/widgets/features/editing_feature_value_block.dart';
 import 'package:open_admin_app/widgets/strategyeditor/strategy_never_matches_icon.dart';
 import 'package:open_admin_app/theme/fh_colors.dart';
+import 'package:open_admin_app/theme/features_palette.dart';
 
 abstract class BaseRolloutStrategyCardWidget extends StatelessWidget {
   final bool editable;
@@ -54,7 +55,7 @@ abstract class BaseRolloutStrategyCardWidget extends StatelessWidget {
                       style: Theme.of(context)
                           .textTheme
                           .bodySmall!
-                          .copyWith(color: FHColors.of(context).defaultValue))
+                          .copyWith(color: FeaturesPalette.of(context).valueText))
                   : Text(strategyName()!,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
