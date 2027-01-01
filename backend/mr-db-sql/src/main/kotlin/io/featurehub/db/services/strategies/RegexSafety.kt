@@ -22,6 +22,8 @@ import java.util.regex.Pattern
  *   reads those as octal characters, but it is more likely a mistake, and older SDKs read it differently;
  * - a repeated group can match the same text in more than one way (see [hasNestedRepetition]), such as `(a+)+`,
  *   `(\w*)*`, `(a|aa)+` or `(a|[ab])+`;
+ * - such a group is only repeated a few times, but its counts multiply, or follow one another, to more than
+ *   [MAX_CHOICES], such as `(?:(?:ab|ab){10}){3}` or `(?:ab|ab){10}(?:ab|ab){10}`: each can double the time;
  * - a match attempt against a few probe strings built from the pattern's own characters takes more than
  *   [STEP_BUDGET] steps, which catches the rest of the common forms.
  *
@@ -32,6 +34,8 @@ object RegexSafety {
   const val MAX_LENGTH = 1000
   /** the largest count a repetition may have, as in `{n}`, `{n,}` or `{n,m}` */
   const val MAX_COUNT = 1000
+  /** the most times in one match that a group that can match the same text in more than one way may be repeated */
+  private const val MAX_CHOICES = 10L
   private const val STEP_BUDGET = 200_000L
   private const val PROBE_LENGTH = 32
   private const val MAX_PROBE_CHARACTERS = 12
@@ -87,15 +91,18 @@ object RegexSafety {
 
   /**
    * a token, or a group that has been closed, with the tokens it can start with and every token in it; [product] is the
-   * most its counted repetitions multiply to, and [canBeEmpty] whether it can match nothing
+   * most its counted repetitions multiply to, [canBeEmpty] whether it can match nothing, and [choices] how many times it
+   * has to choose between ways to match the same text
    */
   private class Atom(
     val starts: Set<String>, val tokens: Set<String>, val group: Group?, val product: Long = 1,
-    val canBeEmpty: Boolean = false,
+    val canBeEmpty: Boolean = false, val choices: Long = 0,
   )
 
   /** a back reference: it matches what its group did, which can be anything, and nothing if the group took no part */
   private val REFERENCE = Atom(setOf(ANY), setOf(ANY), null, canBeEmpty = true)
+
+  private class TooManyChoices : RuntimeException(null, null, false, false)
 
   private class CountTooLarge : RuntimeException(null, null, false, false)
 
@@ -107,6 +114,8 @@ object RegexSafety {
     scanFor(pattern)
   } catch (e: CountTooLarge) {
     Problem.COUNT_TOO_LARGE
+  } catch (e: TooManyChoices) {
+    Problem.NESTED_REPETITION
   }
 
   private fun scanFor(pattern: String): Problem? {
@@ -149,7 +158,7 @@ object RegexSafety {
           val group = if (groups.size > 1) groups.removeLast() else Group(overlap, false)
           group.close()
           if (group.lookaround) groups.last().zeroWidth()
-          else groups.last().atom(Atom(group.starts(), group.tokens, group, group.product, group.canBeEmpty()))
+          else groups.last().atom(Atom(group.starts(), group.tokens, group, group.product, group.canBeEmpty(), group.choices))
         }
         '*', '+' -> {
           if (!groups.last().quantified(Quantifier(true, pattern[i] == '*'))) return Problem.NESTED_REPETITION
@@ -184,6 +193,8 @@ object RegexSafety {
       }
       i++
     }
+    // what the pattern ends with hasn't been looked at yet if no quantifier follows it
+    groups.last().close()
 
     return null
   }
@@ -254,6 +265,11 @@ object RegexSafety {
     /** the most the counted repetitions in it multiply to */
     var product = 1L
       private set
+    /** how many times the current alternative has to choose between ways to match the same text */
+    private var alternativeChoices = 0L
+    /** the most of those any alternative that has ended has */
+    var choices = 0L
+      private set
     /** for each alternative, whether it has something it must match, so it can't match nothing */
     private val required = mutableListOf(false)
 
@@ -283,6 +299,8 @@ object RegexSafety {
       commit(Quantifier.ONCE)
       pending?.let { trailing.addAll(it) }
       pending = null
+      choices = maxOf(choices, alternativeChoices)
+      alternativeChoices = 0
     }
 
     private fun commit(quantifier: Quantifier): Boolean {
@@ -293,6 +311,12 @@ object RegexSafety {
       if (quantifier.unbounded && group != null && group.ambiguousIfRepeated()) return false
       // repeating what can match nothing: each repetition can be tried without reading anything
       if (quantifier.repeats && atom.canBeEmpty) return false
+
+      // a few choices are quick to try, but counts inside counts multiply them, and one after another adds to them
+      val choosesItself = group != null &&
+        (group.alternativesOverlap() || (quantifier.repeats && group.ambiguousIfRepeated()))
+      alternativeChoices += maxOf(atom.choices, if (choosesItself) 1 else 0) * quantifier.count
+      if (alternativeChoices > MAX_CHOICES) throw TooManyChoices()
 
       val weight = atom.product * quantifier.count
       if (weight > MAX_COUNT) throw CountTooLarge()

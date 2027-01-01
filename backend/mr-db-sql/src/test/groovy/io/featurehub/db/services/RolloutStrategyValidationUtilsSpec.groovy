@@ -384,7 +384,13 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   // or a repeated group, a lazy repeat or an open-ended count
                   '(?<=(ab)+)x', '(?<=(?:ab)+)x', '(?<=a+?)x', '(?<=a{2,})x',
                   // a back reference to a group in a look-behind that Edge would capture differently
-                  '(?<=(\\w+))-\\1', '(?<=(?<ling>l+))i\\k<ling>', '(?<=(l{1,3}))i\\1', '(?<=(li|i))n\\1', '(?<=(\\w){2})m\\1']
+                  '(?<=(\\w+))-\\1', '(?<=(?<ling>l+))i\\k<ling>', '(?<=(l{1,3}))i\\1', '(?<=(li|i))n\\1', '(?<=(\\w){2})m\\1',
+                  // small counts of a group that can match the same text in two ways, that multiply or follow one
+                  // another to a large one
+                  '^(?:(?:ab|ab){10}){3}$', '^(?:(?:ab|ab){10}){10}$', '^(?:ab|ab){10}(?:ab|ab){10}(?:ab|ab){10}$',
+                  '^(?:(?:ab|ab){6}){2}$', '^(?:x|(?:(?:ab|ab){4}y?){3})$', '^(?=(?:(?:ab|ab){10}){3}$)',
+                  // or are written out, also where no quantifier follows the last one
+                  '^' + '(?:ab|ab)' * 30 + '$', '(?:ab|ab){10}((?:ab|ab){10})', '(?:ab|ab){10}((?:ab|ab){10})?x']
   }
 
   def "an ordinary regular expression is accepted: #pattern"() {
@@ -409,7 +415,10 @@ class RolloutStrategyValidationUtilsSpec extends Specification {
                   '^user-{id}$', 'a{,2000}', 'a{๒๐๐๐}', '^[^]ling$', '[]', '^(?<first_name>orm)-\\k<first_name>$', '\\-ling\\_orm',
                   '^([\\]a]|b)+$', '^(\\u0061|b)+$', '^(\\bling|\\born)+$', '(?=orm)ormkorn', '(?<!ling )orm$', '(?<=l+)orm',
                   '(?<=@[a-z]+\\.)com$', '(?<=ling |orm )kwong', '(?<=l{1,4}i?)ng',
-                  '(?<=(\\w))-\\1']
+                  '(?<=(\\w))-\\1',
+                  // a few repetitions of words that start alike, also one after another or in different alternatives
+                  '^(?:GET|POST|PUT){10}$', '^(?:(?:ling|lingling){2}){5}$', '^(?:orm|ormkorn){3} (?:uni|unicorn){3}$',
+                  '^(?:(?:tofu|tom){10}|(?:juad|just){10})$', '^(?:(?:cat|dog){10}){3}$']
   }
 
   def "dates and date-times are checked too, as they match regular expressions as strings"() {
