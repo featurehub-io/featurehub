@@ -41,10 +41,10 @@ function withSlash(url: string): string {
 }
 
 /** The calls made to the MR API, which Playwright's own requests have and [TokenRequests] has too. */
-type Requests = Pick<APIRequestContext, 'get' | 'post' | 'put' | 'fetch' | 'dispose'>;
+type Requests = Pick<APIRequestContext, 'get' | 'put' | 'fetch' | 'dispose'>;
 
 /**
- * Calls with the token of FEATUREHUB_TOKEN, which is a real person's. They are made by Node and not by Playwright, which
+ * Calls made when FEATUREHUB_TOKEN is set, whose token is a real person's. They are made by Node and not by Playwright, which
  * keeps the headers of a request that gets no response in the error of its step: that goes into the report before a test
  * sees the error, so taking the token out of what is thrown isn't enough.
  */
@@ -72,7 +72,6 @@ class TokenRequests {
   }
 
   get = (url: string) => this.fetch(url);
-  post = (url: string, options?: { data?: unknown }) => this.fetch(url, { ...options, method: 'POST' });
   put = (url: string, options?: { data?: unknown }) => this.fetch(url, { ...options, method: 'PUT' });
 
   async dispose() {}
@@ -127,16 +126,18 @@ export interface SharedStrategy {
 export type EnvironmentRole = 'READ' | 'LOCK' | 'UNLOCK' | 'CHANGE_VALUE' | 'SET_VALUE' | 'RETIRE';
 
 export class MrApi {
-  /** Portfolios this connection made (every POST to /portfolio): with FEATUREHUB_TOKEN, [dispose] deletes them again. */
-  private readonly portfolioIds: string[] = [];
+  /**
+   * The paths of what this connection made that isn't in something else it made: portfolios, and people (admin service
+   * accounts among them). With FEATUREHUB_TOKEN, [dispose] deletes them again.
+   */
+  private readonly made = new Set<string>();
 
   private constructor(private readonly api: Requests, private readonly baseURL: string) {}
 
   /** The MR API as the superuser or, with FEATUREHUB_TOKEN, as the person that token belongs to (see token.ts). */
   static async connect(baseURL: string): Promise<MrApi> {
     if (usingToken()) {
-      const url = tokenSession.mrUrl ?? baseURL;
-      return new MrApi(new TokenRequests(withSlash(url), tokenSession.token!), url);
+      return MrApi.withToken(baseURL, tokenSession.token!);
     }
     const anonymous = await request.newContext({ baseURL: withSlash(baseURL) });
     let response = await anonymous.post('mr-api/login', { data: superuser });
@@ -166,7 +167,12 @@ export class MrApi {
     return MrApi.withToken(baseURL, accessToken);
   }
 
-  private static async withToken(baseURL: string, accessToken: string): Promise<MrApi> {
+  /** The MR API as whoever [accessToken] belongs to, such as an admin service account. */
+  static async withToken(baseURL: string, accessToken: string): Promise<MrApi> {
+    if (usingToken()) {
+      const url = tokenSession.mrUrl ?? baseURL;
+      return new MrApi(new TokenRequests(withSlash(url), accessToken), url);
+    }
     return new MrApi(await request.newContext({
       baseURL: withSlash(baseURL), extraHTTPHeaders: { Authorization: `Bearer ${accessToken}` },
     }), baseURL);
@@ -174,15 +180,18 @@ export class MrApi {
 
   /** Makes any call to the MR API ([path] is after /mr-api) and gives back the response, whatever its status. */
   async send(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, data?: object): Promise<APIResponse> {
-    return this.api.fetch(`mr-api${path}`, { method, data });
+    const response = await this.api.fetch(`mr-api${path}`, { method, data });
+    if (method === 'POST' && response.ok()) {
+      if (path === '/portfolio') this.made.add(`/portfolio/${(await response.json()).id}`);
+      if (path === '/person') this.made.add(`/person/${(await response.json()).personId}`);
+    }
+    return response;
   }
 
   private async post(path: string, data: object): Promise<any> {
-    const response = await this.api.post(`mr-api${path}`, { data });
+    const response = await this.send('POST', path, data);
     expect(response.ok(), `POST ${path}: ${response.status()} ${await response.text()}`).toBeTruthy();
-    const made = await response.json();
-    if (path === '/portfolio') this.portfolioIds.push(made.id);
-    return made;
+    return response.json();
   }
 
   private async get(path: string): Promise<any> {
@@ -471,16 +480,16 @@ export class MrApi {
     try {
       if (usingToken()) {
         // each on its own and all at once, so one that fails, or gets no response at all, leaves the rest to be deleted
-        await Promise.all([...this.portfolioIds].map(async id => {
+        await Promise.all([...this.made].map(async path => {
           try {
-            const response = await this.send('DELETE', `/portfolio/${id}`);
-            if (response.ok()) {
-              this.portfolioIds.splice(this.portfolioIds.indexOf(id), 1);
+            const response = await this.send('DELETE', path);
+            if (response.ok() || response.status() === 404) { // a test may have deleted it itself
+              this.made.delete(path);
             } else {
-              console.warn(`could not delete portfolio ${id}: ${response.status()}`);
+              console.warn(`could not delete ${path}: ${response.status()}`);
             }
           } catch (e) {
-            console.warn(`could not delete portfolio ${id}: ${e}`);
+            console.warn(`could not delete ${path}: ${e}`);
           }
         }));
       }

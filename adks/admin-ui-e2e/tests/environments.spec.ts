@@ -155,6 +155,8 @@ test("an environment's policy is taken off, and deleting it no longer has the st
   await press(page, 'environment-policy-choice-');
   await press(page, 'environment-save');
   await expect.poll(() => mr.environmentPolicyName(seeded.application.id, 'production')).toBeUndefined();
+  // the server has it before the page does, which then closes the panel: a click before that wouldn't open it again
+  await expect(page.getByText('Pick an environment to edit')).toBeVisible();
 
   await row(page, 'production').click();
   await press(page, 'environment-delete');
