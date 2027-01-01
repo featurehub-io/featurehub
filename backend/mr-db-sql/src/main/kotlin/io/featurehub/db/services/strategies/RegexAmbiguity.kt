@@ -1,5 +1,7 @@
 package io.featurehub.db.services.strategies
 
+import java.util.TreeMap
+
 /** A part of a regular expression, as [RegexSafety] reads it, for [RegexAmbiguity]. */
 internal sealed class RegexPart {
   /** one character, or what is taken as one */
@@ -23,14 +25,23 @@ internal sealed class RegexPart {
  * matched in two ways. Unlike comparing what alternatives start with, this tells `(?:(?:GET|GROUP),)+`, which is safe,
  * from `(?:(?:ab|ab),)+`.
  *
- * A group repeated more than [MANY] times counts as repeated without limit. [overlap] says whether two tokens can match
- * the same character.
+ * A group repeated more than [MANY] times counts as repeated without limit. The rest of the pattern, with smaller counts
+ * written out, is followed from start to end, to count how many times in a row it can part and come together: each time
+ * doubles the ways to match as well, so `(?:a?a?c){10}(?:a?a?c){10}` has 2 to the power of 20 of them.
+ *
+ * [overlap] says whether two tokens can match the same character, and [maxChoices] is how many times in a row a pattern
+ * may have two ways to match the same text.
  */
-internal class RegexAmbiguity(overlap: (String, String) -> Boolean) {
+internal class RegexAmbiguity(private val maxChoices: Long, overlap: (String, String) -> Boolean) {
   companion object {
     private const val MANY = 10L
-    /** how many copies stand for a token that is repeated a large, fixed number of times */
-    private const val COPIES = 20L
+    /**
+     * How many copies can stand for a token that is repeated a fixed number of times. All of them are used if that isn't
+     * too much work, as items of 24 and of 32 characters can't be mixed up, which cutting both to 20 would hide.
+     */
+    private val COPIES = listOf(RegexSafety.MAX_COUNT.toLong(), 20L)
+    /** what no token can match: the start and the end of the pattern */
+    private const val EDGE = ""
     /** how much work to do before giving up, and taking the pattern as unsafe */
     private const val WORK = 300_000
   }
@@ -38,6 +49,7 @@ internal class RegexAmbiguity(overlap: (String, String) -> Boolean) {
   private class TooMuchWork : RuntimeException(null, null, false, false)
 
   private var work = 0
+  private var copies = 0L
   private val overlaps = HashMap<Pair<String, String>, Boolean>()
   private val overlap = { a: String, b: String -> overlaps.getOrPut(Pair(a, b)) { overlap(a, b) } }
 
@@ -46,10 +58,18 @@ internal class RegexAmbiguity(overlap: (String, String) -> Boolean) {
     if (work > WORK) throw TooMuchWork()
   }
 
-  fun isAmbiguous(part: RegexPart): Boolean = try {
-    search(part, 1)
-  } catch (e: TooMuchWork) {
-    true
+  /** whether any of [parts], which are matched separately, is ambiguous */
+  fun isAmbiguous(parts: List<RegexPart>): Boolean {
+    for (most in COPIES) {
+      work = 0
+      copies = most
+      try {
+        return parts.any { search(it, 1) || Automaton().choices(it) > maxChoices }
+      } catch (e: TooMuchWork) {
+        // try again with fewer copies
+      }
+    }
+    return true
   }
 
   /** finds the outermost groups that are repeated many times; [times] is how often what [part] is in is repeated */
@@ -76,6 +96,52 @@ internal class RegexAmbiguity(overlap: (String, String) -> Boolean) {
     private val next = mutableListOf<MutableMap<Int, Int>>()
 
     private val nothing = Piece(mapOf(), mapOf(), 1)
+
+    /**
+     * The most times in a row that two ways through [part] can read the same text and come together. Going back to
+     * repeat a group isn't followed, as [repeatedIsAmbiguous] looks at those, so each step goes forward, or stays at a
+     * token that is repeated. The pairs of states are taken in order, so that each is finished before it is used.
+     */
+    fun choices(part: RegexPart): Int {
+      val edge = RegexPart.Token(EDGE)
+      build(RegexPart.Sequence(listOf(edge, part, edge)))
+
+      // the most choices made on the way to each state, and to each pair: pairs[b][a] is for a and b, where a < b
+      val best = IntArray(tokens.size) { -1 }
+      best[0] = 0
+      val pairs = HashMap<Int, TreeMap<Int, Int>>()
+      fun reach(a: Int, b: Int, choices: Int) {
+        if (a == b) best[a] = maxOf(best[a], choices + 1)
+        else if (overlap(tokens[a], tokens[b])) pairs.getOrPut(maxOf(a, b)) { TreeMap() }.merge(minOf(a, b), choices, ::maxOf)
+      }
+      // alternatives are followed by the same states, which needn't be gone through again for each
+      val done = HashMap<Map<Int, Int>, Int>()
+
+      for (state in tokens.indices) {
+        val waiting = pairs[state]
+        while (!waiting.isNullOrEmpty()) {
+          val (other, choices) = waiting.pollFirstEntry()
+          for (a in next[other].keys) {
+            for (b in next[state].keys) {
+              spend()
+              if (a >= other && b >= state && (a != other || b != state)) reach(a, b, choices)
+            }
+          }
+        }
+
+        if (best[state] < 0 || (done[next[state]] ?: -1) >= best[state]) continue
+        done[next[state]] = best[state]
+        val after = next[state].entries.filter { it.key >= state }
+        after.forEachIndexed { i, (a, ways) ->
+          if (a != state) best[a] = maxOf(best[a], best[state] + ways - 1)
+          for (j in i + 1 until after.size) {
+            spend()
+            reach(a, after[j].key, best[state])
+          }
+        }
+      }
+      return best.last()
+    }
 
     fun repeatedIsAmbiguous(part: RegexPart): Boolean {
       forever(build(part))
@@ -132,16 +198,17 @@ internal class RegexAmbiguity(overlap: (String, String) -> Boolean) {
     private fun repeat(repeat: RegexPart.Repeat): Piece {
       val (least, most) = repeat.least to repeat.most
       if (most == 0L) return nothing
-      if (most == least && repeat.part is RegexPart.Token) return copies(repeat.part, minOf(least, COPIES))
+      if (most == least && repeat.part is RegexPart.Token) return copies(repeat.part, minOf(least, copies))
       if (most == null || most > MANY) {
-        val required = if (repeat.part is RegexPart.Token) minOf(least, COPIES) else minOf(least, 1)
+        val required = if (repeat.part is RegexPart.Token) minOf(least, copies) else minOf(least, 1)
         return if (required == 0L) optional(forever(build(repeat.part)))
           else then(copies(repeat.part, required - 1), forever(build(repeat.part)))
       }
+      // what comes first is made first, as [choices] goes forward from state to state
+      val required = copies(repeat.part, least)
       // the optional ones are inside each other, as the third is only tried after the second
-      var rest = nothing
-      for (i in least until most) rest = optional(then(build(repeat.part), rest))
-      return then(copies(repeat.part, least), rest)
+      val rest = (least until most).map { build(repeat.part) }.foldRight(nothing) { it, after -> optional(then(it, after)) }
+      return then(required, rest)
     }
 
     private fun copies(part: RegexPart, count: Long): Piece =
