@@ -19,7 +19,7 @@ class PolicyColours {
 }
 
 /// The colours the Admin UI needs that Material's [ColorScheme] has no role for: success and warning, and the
-/// colours that tell the kinds of feature value and strategy apart. Everything else comes from the [ColorScheme].
+/// colours that tell the kinds of strategy apart. Everything else comes from the [ColorScheme].
 ///
 /// Read it with `FHColors.of(context)`. Like the [ColorScheme], each `onX` colour is for text and icons drawn on `x`,
 /// and each pair meets WCAG AA contrast (4.5:1).
@@ -37,11 +37,8 @@ class FHColors extends ThemeExtension<FHColors> {
   final Color warningContainer;
   final Color onWarningContainer;
 
-  /// A boolean feature that is on, and one that is off.
-  final Color featureOn;
-  final Color featureOff;
-
-  /// The default value of a feature, and each kind of strategy that can change it.
+  /// The default value of a feature, and each kind of strategy that can change it: to tint what is behind them, and too
+  /// bright for text. Text about them is in FeaturesPalette's colours.
   final Color defaultValue;
   final Color rolloutStrategy;
   final Color groupStrategy;
@@ -60,8 +57,6 @@ class FHColors extends ThemeExtension<FHColors> {
     required this.onWarning,
     required this.warningContainer,
     required this.onWarningContainer,
-    required this.featureOn,
-    required this.featureOff,
     required this.defaultValue,
     required this.rolloutStrategy,
     required this.groupStrategy,
@@ -79,8 +74,6 @@ class FHColors extends ThemeExtension<FHColors> {
     onWarning: Color(0xffFFFFFF),
     warningContainer: Color(0xffFFE9B3),
     onWarningContainer: Color(0xff4A2A00),
-    featureOn: Color(0xff11C8B5),
-    featureOff: Color(0xffF44C49),
     defaultValue: Color(0xff4DA1FF),
     rolloutStrategy: Color(0xff2DCD7A),
     groupStrategy: Color(0xffE1AE46),
@@ -119,8 +112,6 @@ class FHColors extends ThemeExtension<FHColors> {
     onWarning: Color(0xff1A1A1A),
     warningContainer: Color(0xff4A3000),
     onWarningContainer: Color(0xffFFDDB0),
-    featureOn: Color(0xff11C8B5),
-    featureOff: Color(0xffF44C49),
     defaultValue: Color(0xff4DA1FF),
     rolloutStrategy: Color(0xff2DCD7A),
     groupStrategy: Color(0xffE1AE46),
@@ -172,8 +163,6 @@ class FHColors extends ThemeExtension<FHColors> {
     Color? onWarning,
     Color? warningContainer,
     Color? onWarningContainer,
-    Color? featureOn,
-    Color? featureOff,
     Color? defaultValue,
     Color? rolloutStrategy,
     Color? groupStrategy,
@@ -190,8 +179,6 @@ class FHColors extends ThemeExtension<FHColors> {
         onWarning: onWarning ?? this.onWarning,
         warningContainer: warningContainer ?? this.warningContainer,
         onWarningContainer: onWarningContainer ?? this.onWarningContainer,
-        featureOn: featureOn ?? this.featureOn,
-        featureOff: featureOff ?? this.featureOff,
         defaultValue: defaultValue ?? this.defaultValue,
         rolloutStrategy: rolloutStrategy ?? this.rolloutStrategy,
         groupStrategy: groupStrategy ?? this.groupStrategy,
@@ -213,8 +200,6 @@ class FHColors extends ThemeExtension<FHColors> {
       onWarning: l(onWarning, other.onWarning),
       warningContainer: l(warningContainer, other.warningContainer),
       onWarningContainer: l(onWarningContainer, other.onWarningContainer),
-      featureOn: l(featureOn, other.featureOn),
-      featureOff: l(featureOff, other.featureOff),
       defaultValue: l(defaultValue, other.defaultValue),
       rolloutStrategy: l(rolloutStrategy, other.rolloutStrategy),
       groupStrategy: l(groupStrategy, other.groupStrategy),
