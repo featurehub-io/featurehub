@@ -19,7 +19,8 @@ export default defineConfig({
     // the Admin UI opens in the browser's language, and the tests look for English
     locale: 'en-US',
     viewport: { width: 1400, height: 900 },
-    trace: 'retain-on-failure',
+    // with FEATUREHUB_TOKEN, a real person's token: a trace would keep it, in its requests, for anyone given the report
+    trace: process.env.FEATUREHUB_TOKEN ? 'off' : 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
 });

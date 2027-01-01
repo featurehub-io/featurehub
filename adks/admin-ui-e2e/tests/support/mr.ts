@@ -1,5 +1,6 @@
 import { APIRequestContext, APIResponse, expect, request, test } from '@playwright/test';
 import * as path from 'path';
+import { skipWithToken, tokenSession, usingToken } from './token';
 
 /**
  * Seeds data straight through the MR API, so a test starts from a known state and only drives the UI for what it is
@@ -32,6 +33,48 @@ function testDescription(): string {
   } catch {
     return '';
   }
+}
+
+/** [url] ending in a slash, so the relative paths the calls use are added to any path it has. */
+function withSlash(url: string): string {
+  return url.endsWith('/') ? url : `${url}/`;
+}
+
+/** The calls made to the MR API, which Playwright's own requests have and [TokenRequests] has too. */
+type Requests = Pick<APIRequestContext, 'get' | 'post' | 'put' | 'fetch' | 'dispose'>;
+
+/**
+ * Calls with the token of FEATUREHUB_TOKEN, which is a real person's. They are made by Node and not by Playwright, which
+ * keeps the headers of a request that gets no response in the error of its step: that goes into the report before a test
+ * sees the error, so taking the token out of what is thrown isn't enough.
+ */
+class TokenRequests {
+  constructor(private readonly baseURL: string, private readonly token: string) {}
+
+  async fetch(url: string, { method = 'GET', data }: { method?: string; data?: unknown } = {}): Promise<APIResponse> {
+    const response = await fetch(new URL(url, this.baseURL), {
+      method,
+      headers: { Authorization: `Bearer ${this.token}`, ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: data === undefined ? undefined : JSON.stringify(data),
+    }).catch((e: Error) => {
+      // what Node says went wrong, such as ECONNREFUSED: it has nothing of the request in it
+      throw new Error(`${method} ${url} got no response: ${(e.cause as { code?: string })?.code ?? e.message}`);
+    });
+    const text = await response.text();
+    return {
+      ok: () => response.ok,
+      status: () => response.status,
+      headers: () => Object.fromEntries(response.headers),
+      text: async () => text,
+      json: async () => JSON.parse(text),
+    } as APIResponse;
+  }
+
+  get = (url: string) => this.fetch(url);
+  post = (url: string, options?: { data?: unknown }) => this.fetch(url, { ...options, method: 'POST' });
+  put = (url: string, options?: { data?: unknown }) => this.fetch(url, { ...options, method: 'PUT' });
+
+  async dispose() {}
 }
 
 /** A suffix that keeps names made by different tests and runs apart. */
@@ -83,13 +126,21 @@ export interface SharedStrategy {
 export type EnvironmentRole = 'READ' | 'LOCK' | 'UNLOCK' | 'CHANGE_VALUE' | 'SET_VALUE' | 'RETIRE';
 
 export class MrApi {
-  private constructor(private readonly api: APIRequestContext, private readonly baseURL: string) {}
+  /** Portfolios this connection made (every POST to /portfolio): with FEATUREHUB_TOKEN, [dispose] deletes them again. */
+  private readonly portfolioIds: string[] = [];
 
+  private constructor(private readonly api: Requests, private readonly baseURL: string) {}
+
+  /** The MR API as the superuser or, with FEATUREHUB_TOKEN, as the person that token belongs to (see token.ts). */
   static async connect(baseURL: string): Promise<MrApi> {
-    const anonymous = await request.newContext({ baseURL });
-    let response = await anonymous.post('/mr-api/login', { data: superuser });
+    if (usingToken()) {
+      const url = tokenSession.mrUrl ?? baseURL;
+      return new MrApi(new TokenRequests(withSlash(url), tokenSession.token!), url);
+    }
+    const anonymous = await request.newContext({ baseURL: withSlash(baseURL) });
+    let response = await anonymous.post('mr-api/login', { data: superuser });
     if (response.status() !== 200) {
-      response = await anonymous.post('/mr-api/initialize', {
+      response = await anonymous.post('mr-api/initialize', {
         data: { ...superuser, emailAddress: superuser.email, name: 'Superuser',
           portfolio: 'First Portfolio', organizationName: 'SampleOrg' },
       });
@@ -105,8 +156,9 @@ export class MrApi {
    * Admin UI does not offer them. Use [send] to see the status of a call they should not be allowed to make.
    */
   static async connectAs(baseURL: string, person: { email: string; password: string }): Promise<MrApi> {
-    const anonymous = await request.newContext({ baseURL });
-    const response = await anonymous.post('/mr-api/login', { data: { email: person.email, password: person.password } });
+    skipWithToken('signs in to the MR API with a password, and FEATUREHUB_TOKEN is set');
+    const anonymous = await request.newContext({ baseURL: withSlash(baseURL) });
+    const response = await anonymous.post('mr-api/login', { data: { email: person.email, password: person.password } });
     expect(response.status(), `cannot log in as ${person.email}: ${await response.text()}`).toBe(200);
     const { accessToken } = await response.json();
     await anonymous.dispose();
@@ -115,23 +167,25 @@ export class MrApi {
 
   private static async withToken(baseURL: string, accessToken: string): Promise<MrApi> {
     return new MrApi(await request.newContext({
-      baseURL, extraHTTPHeaders: { Authorization: `Bearer ${accessToken}` },
+      baseURL: withSlash(baseURL), extraHTTPHeaders: { Authorization: `Bearer ${accessToken}` },
     }), baseURL);
   }
 
   /** Makes any call to the MR API ([path] is after /mr-api) and gives back the response, whatever its status. */
   async send(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, data?: object): Promise<APIResponse> {
-    return this.api.fetch(`/mr-api${path}`, { method, data });
+    return this.api.fetch(`mr-api${path}`, { method, data });
   }
 
   private async post(path: string, data: object): Promise<any> {
-    const response = await this.api.post(`/mr-api${path}`, { data });
+    const response = await this.api.post(`mr-api${path}`, { data });
     expect(response.ok(), `POST ${path}: ${response.status()} ${await response.text()}`).toBeTruthy();
-    return response.json();
+    const made = await response.json();
+    if (path === '/portfolio') this.portfolioIds.push(made.id);
+    return made;
   }
 
   private async get(path: string): Promise<any> {
-    const response = await this.api.get(`/mr-api${path}`);
+    const response = await this.api.get(`mr-api${path}`);
     expect(response.ok(), `GET ${path}: ${response.status()} ${await response.text()}`).toBeTruthy();
     return response.json();
   }
@@ -217,7 +271,7 @@ export class MrApi {
   /** Gives environment [environmentId] of [applicationId] the policy [policyId]. */
   async setEnvironmentPolicy(applicationId: string, environmentId: string, policyId: string) {
     const environment = (await this.environments(applicationId)).find(e => e.id === environmentId) as any;
-    const response = await this.api.put(`/mr-api/application/${applicationId}/environment`,
+    const response = await this.api.put(`mr-api/application/${applicationId}/environment`,
       { data: { id: environmentId, version: environment.version, policyId } });
     expect(response.ok(), `PUT environment policy: ${response.status()} ${await response.text()}`).toBeTruthy();
   }
@@ -270,7 +324,7 @@ export class MrApi {
    */
   async setFeatureValue(environmentId: string, key: string, changes: object) {
     const current = await this.get(`/features/${environmentId}/feature/${key}`);
-    const response = await this.api.put(`/mr-api/features/${environmentId}/feature/${key}`,
+    const response = await this.api.put(`mr-api/features/${environmentId}/feature/${key}`,
       { data: { ...current, key, ...changes } });
     expect(response.ok(), `PUT feature value ${key}: ${response.status()} ${await response.text()}`).toBeTruthy();
   }
@@ -309,7 +363,7 @@ export class MrApi {
   }) {
     const group = await this.get(`/group/${groupId}`);
     const response = await this.api.put(
-      `/mr-api/portfolio/${portfolioId}/v2/group?updateEnvironmentGroupRoles=true&updateApplicationGroupRoles=true`, {
+      `mr-api/portfolio/${portfolioId}/v2/group?updateEnvironmentGroupRoles=true&updateApplicationGroupRoles=true`, {
         data: {
           id: groupId,
           version: group.version,
@@ -325,14 +379,16 @@ export class MrApi {
 
   /**
    * A new person in [groupIds], registered with a password so they can sign in straight away. The name is also the
-   * start of their email address.
+   * start of their email address. With FEATUREHUB_TOKEN, it skips the test instead.
    */
   async createPerson(name: string, groupIds: string[]): Promise<Person> {
+    // with FEATUREHUB_TOKEN there may be no password sign-in, and signIn could only be the token's person anyway
+    skipWithToken('makes a person who signs in with a password, and FEATUREHUB_TOKEN is set');
     const email = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@kwongpastry.example`;
     const password = `Juad-${uniqueSuffix()}`;
     const registration = await this.post('/person', { email, name, personType: 'PERSON', groupIds });
-    const anonymous = await request.newContext({ baseURL: this.baseURL });
-    const response = await anonymous.post('/mr-api/authentication', {
+    const anonymous = await request.newContext({ baseURL: withSlash(this.baseURL) });
+    const response = await anonymous.post('mr-api/authentication', {
       data: { name, email, password, confirmPassword: password, registrationToken: registration.token },
     });
     expect(response.ok(), `register ${email}: ${response.status()} ${await response.text()}`).toBeTruthy();
@@ -356,7 +412,7 @@ export class MrApi {
   async setServiceAccountPermissions(portfolioId: string, serviceAccountId: string, environmentId: string,
                                      permissions: EnvironmentRole[]) {
     const serviceAccount = await this.get(`/service-account/${serviceAccountId}?includePermissions=true`);
-    const response = await this.api.put(`/mr-api/portfolio/${portfolioId}/service-account`, {
+    const response = await this.api.put(`mr-api/portfolio/${portfolioId}/service-account`, {
       data: { ...serviceAccount, permissions: [{ environmentId, permissions }] },
     });
     expect(response.ok(), `PUT service account ${serviceAccountId}: ${response.status()} ${await response.text()}`)
@@ -385,12 +441,50 @@ export class MrApi {
     return group.features.find((f: any) => f.key === key).value;
   }
 
+  /** A new feature group in [applicationId] for [environmentId], with no features and no strategy. */
+  async createEmptyFeatureGroup(applicationId: string, environmentId: string, name: string): Promise<{ id: string; name: string }> {
+    const group = await this.post(`/application/${applicationId}/feature-groups`,
+      { name, description: `${name} description`, environmentId, features: [] });
+    return { id: group.id, name: group.name };
+  }
+
+  /** The feature group [groupId], with its features (and the value each is given) and its strategy, if any. */
+  async featureGroup(applicationId: string, groupId: string): Promise<{
+    id: string; name: string; description?: string;
+    features: Array<{ key: string; value?: any }>;
+    strategies?: Array<{ name: string; attributes?: Array<{ fieldName: string; conditional: string; values: any[] }> }>;
+  }> {
+    return this.get(`/application/${applicationId}/feature-groups/${groupId}`);
+  }
+
   /** The feature filters of [portfolioId], by name. */
   async featureFilterNames(portfolioId: string): Promise<string[]> {
     return ((await this.get(`/portfolio/${portfolioId}/feature-filter`)).filters ?? []).map((f: any) => f.name);
   }
 
+  /**
+   * With FEATUREHUB_TOKEN, deletes the portfolios this connection made, with everything in them, as that FeatureHub is
+   * likely not only for tests. Otherwise they are kept, to look at after a run.
+   */
   async dispose() {
-    await this.api.dispose();
+    try {
+      if (usingToken()) {
+        // each one on its own, so one that fails, even with no response at all, leaves the rest to be deleted
+        for (const id of [...this.portfolioIds]) {
+          try {
+            const response = await this.send('DELETE', `/portfolio/${id}`);
+            if (response.ok()) {
+              this.portfolioIds.splice(this.portfolioIds.indexOf(id), 1);
+            } else {
+              console.warn(`could not delete portfolio ${id}: ${response.status()}`);
+            }
+          } catch (e) {
+            console.warn(`could not delete portfolio ${id}: ${e}`);
+          }
+        }
+      }
+    } finally {
+      await this.api.dispose();
+    }
   }
 }
