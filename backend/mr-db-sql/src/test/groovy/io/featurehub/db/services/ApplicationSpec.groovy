@@ -110,12 +110,15 @@ class ApplicationSpec extends BaseSpec {
       Group group = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name("envtest-appX1"), superPerson)
       group = groupSqlApi.addPersonsToGroup(group.id, [person.id.id], superuser, Opts.opts(FillOpts.Members))
       def portfoliosNoPerms = portfolioApi.findPortfolios(null, SortOrder.ASC, Opts.opts(FillOpts.Applications), person.id.id)
-    and: "the superuser adds to a group as well"
-      Group superuserGroup = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name("envtest-appSuperuser"), superPerson)
-      superuserGroup = groupSqlApi.addPersonsToGroup(superuserGroup.id, [superPerson.id.id], superuser, Opts.opts(FillOpts.Members))
+    and: "someone else is in another group (not the superuser, whose admin group has a role in every application)"
+      def otherUser = new DbPerson.Builder().email("envtest-other@featurehub.io").name("Fiona").build()
+      database.save(otherUser)
+      def otherPerson = convertUtils.toPerson(otherUser)
+      Group otherGroup = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name("envtest-appOther"), superPerson)
+      otherGroup = groupSqlApi.addPersonsToGroup(otherGroup.id, [otherPerson.id.id], superuser, Opts.opts(FillOpts.Members))
     and: "with no environment access the two groups have no visibility to applications"
       def stillNotInAnyGroupsPerson = appApi.findApplications(portfolio1.id, 'envtest-app', null, Opts.empty(), person, false)
-      def stillNotInAnyGroupsSuperuser = appApi.findApplications(portfolio1.id, 'envtest-app', null, Opts.empty(), superPerson, false)
+      def stillNotInAnyGroupsOther = appApi.findApplications(portfolio1.id, 'envtest-app', null, Opts.empty(), otherPerson, false)
       def summaryApp1NoPerms = appApi.getApplicationSummary(app1.id)
     and: "i add an environment to each application and add group permissions"
       def app1Env1 = environmentSqlApi.create(new CreateEnvironment().description("x").name("dev"), app1.id, superPerson)
@@ -124,24 +127,24 @@ class ApplicationSpec extends BaseSpec {
 	      new EnvironmentGroupRole().environmentId(app1Env1.id).roles([RoleType.READ]),
 	      new EnvironmentGroupRole().environmentId(app2Env1.id).roles([RoleType.READ])
       ]), null, true, true, superuser, Opts.opts(FillOpts.Members))
-      superuserGroup = groupSqlApi.updateGroup(superuserGroup.id, new UpdateGroup().version(superuserGroup.version).environmentRoles([
+      otherGroup = groupSqlApi.updateGroup(otherGroup.id, new UpdateGroup().version(otherGroup.version).environmentRoles([
 	      new EnvironmentGroupRole().environmentId(app1Env1.id).roles([RoleType.READ])
       ]), null, true, true, superuser, Opts.opts(FillOpts.Members))
       def summaryApp1Perms = appApi.getApplicationSummary(app1.id)
       def portfoliosPerms = portfolioApi.findPortfolios(null, SortOrder.ASC, Opts.opts(FillOpts.Applications), person.id.id)
     and: "person should now be able to see two groups"
       def shouldSeeTwoAppsPerson = appApi.findApplications(portfolio1.id, 'envtest-app', null, Opts.empty(), person, false)
-    and: "superperson should now be able to see 1 group"
-      def shouldSeeOneAppsSuperperson = appApi.findApplications(portfolio1.id, 'envtest-app', null, Opts.empty(), superPerson, false)
+    and: "the other person should now be able to see 1 application"
+      def shouldSeeOneAppOther = appApi.findApplications(portfolio1.id, 'envtest-app', null, Opts.empty(), otherPerson, false)
     then:
       portfoliosNoPerms[0].applications.size() == 0
       portfoliosPerms[0].applications.size() > 0
       notInAnyGroupsAccess.size() == 0
       stillNotInAnyGroupsPerson.size() == 0
-      stillNotInAnyGroupsSuperuser.size() == 0
+      stillNotInAnyGroupsOther.size() == 0
       superuserFoundApps.size() == 2
       shouldSeeTwoAppsPerson.size() == 2
-      shouldSeeOneAppsSuperperson.size() == 1
+      shouldSeeOneAppOther.size() == 1
       !summaryApp1NoPerms.groupsHavePermission
       summaryApp1NoPerms.environmentCount == 0
       summaryApp1Perms.groupsHavePermission
@@ -488,6 +491,45 @@ class ApplicationSpec extends BaseSpec {
       groupSqlApi.deleteGroup(editors.id)
     then:
       counts("seen", orm) == ["seen kwong pastry": [2, 2]]
+  }
+
+  def "someone with only an application role finds that application, with its environments, and no others"() {
+    given: "two portfolios, and an application that has no environments yet"
+      def pastry = withApplications("found kwong pastry", 3)
+      def omu = withApplications("found omu&co", 1)
+      def bare = appApi.createApplication(pastry.id, new CreateApplication().name("isaan").description("x"), superPerson)
+      def apps = applicationIds(pastry).findAll { it != bare.id }
+      environmentSqlApi.create(new CreateEnvironment().description("x").name("prod"), apps[0], superPerson)
+    and: "a group with a role in two of the applications, and a group that reads an environment of one of them"
+      def strategists = groupSqlApi.createGroup(pastry.id, new CreateGroup().name("strategists"), superPerson)
+      def readers = groupSqlApi.createGroup(pastry.id, new CreateGroup().name("readers"), superPerson)
+      groupSqlApi.updateGroup(strategists.id, new UpdateGroup().version(strategists.version).applicationRoles([apps[0], bare.id].collect {
+        new ApplicationGroupRole().groupId(strategists.id).applicationId(it).roles([ApplicationRoleType.APP_STRATEGY_EDIT_AND_DELETE])
+      }), null, true, true, superuser, Opts.empty())
+      groupSqlApi.updateGroup(readers.id, new UpdateGroup().version(readers.version).environmentRoles([
+        new EnvironmentGroupRole().environmentId(environmentId(apps[0])).roles([RoleType.READ])]), null, true, true, superuser, Opts.empty())
+    and: "ling has only the application role, orm has both, and juad is in neither group"
+      def ling = personIn("ling-found", strategists), orm = personIn("orm-found", strategists, readers), juad = personIn("juad-found")
+      def found = { UUID person, UUID portfolio = pastry.id, String filter = null, SortOrder order = SortOrder.ASC ->
+        appApi.findApplications(portfolio, filter, order, Opts.opts(FillOpts.Environments, FillOpts.Features),
+          convertUtils.toPerson(convertUtils.byPerson(person)), false)
+      }
+    expect: "each application once, with all of its environments"
+      found(ling)*.id == [apps[0], bare.id]
+      found(ling)[0].environments*.name as Set == ["dev", "prod"] as Set
+      found(ling)[1].environments.isEmpty()
+      found(orm)*.id == [apps[0], bare.id]
+      found(orm)[0].environments*.name as Set == ["dev", "prod"] as Set
+    and: "the filter, the order and the portfolio still count"
+      found(ling, pastry.id, "isaan")*.id == [bare.id]
+      found(ling, pastry.id, null, SortOrder.DESC)*.id == [bare.id, apps[0]]
+      found(ling, omu.id).isEmpty()
+      found(juad).isEmpty()
+    when: "the group with the role is deleted"
+      groupSqlApi.deleteGroup(strategists.id)
+    then: "what it gave isn't found any more"
+      found(ling).isEmpty()
+      found(orm)*.id == [apps[0]]
   }
 
   def "counting takes as many queries for one portfolio as for many"() {

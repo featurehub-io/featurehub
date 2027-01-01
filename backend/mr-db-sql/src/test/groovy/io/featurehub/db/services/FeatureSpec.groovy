@@ -522,6 +522,38 @@ class FeatureSpec extends Base2Spec {
       withNull == null
   }
 
+  def "someone with only an application role sees the features, and no environments or values"() {
+    given: "a feature, with a value in an environment"
+      def env1 = environmentSqlApi.create(new CreateEnvironment().description("x").name("production"), app2Id, superPerson)
+      mockCacheSourceFeatureGroupApi.collectStrategiesFromEnvironmentsWithFeatures(_, _) >> []
+      def key = "CHAR_SIU_" + ranName()
+      appApi.createApplicationFeature(app2Id, new CreateFeature().name(key).key(key).description("x").valueType(FeatureValueType.BOOLEAN), superPerson, Opts.empty())
+    and: "ling, in a group that can only edit the application's strategies"
+      def ling = new DbPerson.Builder().email(ranName() + "-ling@featurehub.io").name("Ling").build()
+      db.save(ling)
+      def person = convertUtils.toPerson(ling)
+      def group = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name("strategists-" + ranName()), superPerson)
+      groupSqlApi.updateGroup(group.id, new UpdateGroup().version(group.version).applicationRoles([
+        new io.featurehub.mr.model.ApplicationGroupRole().applicationId(app2Id).roles([ApplicationRoleType.APP_STRATEGY_EDIT])]),
+        null, true, true, superuser, Opts.empty())
+      groupSqlApi.addPersonsToGroup(group.id, [person.id.id], superuser, Opts.empty())
+    when:
+      def all = findAllFeatureAndFeatureValuesForEnvironmentsByApplication(app2Id, person)
+    then:
+      all.features*.key.contains(key)
+      all.maxFeatures == all.features.size()
+      all.environments.isEmpty()
+    and: "asking for an environment they have no permission in doesn't show it"
+      featureSqlApi.findAllFeatureAndFeatureValuesForEnvironmentsByApplication(app2Id, person, null, null, null, null, null,
+        [env1.id], [], Opts.empty()).environments.isEmpty()
+    and: "nor is another application of the portfolio shown to them"
+      findAllFeatureAndFeatureValuesForEnvironmentsByApplication(appId, person) == null
+    when: "the group is deleted"
+      groupSqlApi.deleteGroup(group.id)
+    then:
+      findAllFeatureAndFeatureValuesForEnvironmentsByApplication(app2Id, person) == null
+  }
+
   def "i have access to the environment but there are no features, so i should see that"() {
     given: "i create 1 environment"
       def env1 = environmentSqlApi.create(new CreateEnvironment().description("x").name("production"), app2Id, superPerson)

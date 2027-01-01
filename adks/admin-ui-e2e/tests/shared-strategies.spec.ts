@@ -273,3 +273,44 @@ for (const kind of ['application', 'portfolio'] as const) {
     await expect.poll(strategyNames).not.toContain(strategy.name);
   });
 }
+
+/**
+ * An application role is enough to find the application: the person has no permission in any of its environments, so
+ * there are no feature values for them to see, but its strategies are theirs to change.
+ */
+test('someone with only an application role finds the application and edits and deletes its strategies', async ({ page }) => {
+  // a portfolio of its own, so the application is the only one they could be shown
+  const own = await mr.seedApplicationWithServiceAccount();
+  const name = `Char-siu ${uniqueSuffix()}`;
+  const newName = `Kwong pastry ${uniqueSuffix()}`;
+  const key = `tofu_${uniqueSuffix()}`;
+  await mr.createFeature(own.application.id, key);
+  await mr.createApplicationStrategy(own.application.id, name, 'thailand');
+  const group = await mr.createGroup(own.portfolio.id, `Always Wonder ${uniqueSuffix()}`);
+  await mr.setGroupRoles(own.portfolio.id, group.id,
+    { applicationId: own.application.id, application: ['APP_STRATEGY_EDIT_AND_DELETE'] });
+  const person = await mr.createPerson(`Ling only strategies ${uniqueSuffix()}`, [group.id]);
+  const names = async () => (await mr.applicationStrategies(own.application.id)).map(s => s.strategy.name);
+
+  await signIn(page, person);
+  await idle(page);
+  await menuOption(page, 'applicationStrategies').click();
+  await selectApplication(page, own.application.name);
+  await idle(page);
+
+  await page.getByRole('button', { name: `Edit ${name}` }).click();
+  const field = page.getByRole('textbox', { name: 'Split strategy name' });
+  await expect(field).toHaveValue(name);
+  await typeInto(page, field, newName);
+  await page.getByRole('button', { name: 'Update', exact: true }).click();
+  await expect.poll(names).toEqual([newName]);
+
+  await page.getByRole('button', { name: `Delete ${newName}` }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect.poll(names).toEqual([]);
+
+  // the features page lists the features, without values, rather than loading forever
+  await openFeatures(page, own.application.name);
+  await expect(page.getByLabel(key).first()).toBeVisible();
+  await expect(page.getByTestId(`feature-value-${key}-${own.environment.name}`)).toHaveCount(0);
+});
