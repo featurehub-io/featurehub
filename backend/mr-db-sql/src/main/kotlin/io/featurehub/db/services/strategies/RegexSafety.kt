@@ -29,6 +29,8 @@ import java.util.regex.PatternSyntaxException
  *   `[^](a+)+]`: one class to Java, but any character, then `(a+)+`, then a `]` to them;
  * - a group repeated without limit, or more than 10 times, can match one repetition in more than one way, though
  *   something that must be there ends each (see [RegexAmbiguity]), such as `(?:(?:ab|ab)c)+` or `(?:a?a?c)+`;
+ * - it can match the same text in two ways more than [MAX_CHOICES] times in a row, however that is written (see
+ *   [RegexAmbiguity]), such as `(?:a?a?c){10}(?:a?a?c){10}`;
  * - a match attempt against a few probe strings built from the pattern's own characters takes more than
  *   [STEP_BUDGET] steps, which catches the rest of the common forms.
  *
@@ -39,7 +41,7 @@ object RegexSafety {
   const val MAX_LENGTH = 1000
   /** the largest count a repetition may have, as in `{n}`, `{n,}` or `{n,m}` */
   const val MAX_COUNT = 1000
-  /** the most times in one match that a group that can match the same text in more than one way may be repeated */
+  /** the most times in one match that it may have more than one way to match the same text */
   private const val MAX_CHOICES = 10L
   private const val STEP_BUDGET = 200_000L
   private const val PROBE_LENGTH = 32
@@ -297,8 +299,8 @@ object RegexSafety {
     // what the pattern ends with hasn't been looked at yet if no quantifier follows it
     groups.last().close()
 
-    val ambiguity = RegexAmbiguity(overlap::overlap)
-    return if ((matchedAlone + groups.last().part()).any { ambiguity.isAmbiguous(it) }) Problem.NESTED_REPETITION else null
+    val ambiguity = RegexAmbiguity(MAX_CHOICES, overlap::overlap)
+    return if (ambiguity.isAmbiguous(matchedAlone + groups.last().part())) Problem.NESTED_REPETITION else null
   }
 
   /** the largest number in a quantifier's `n`, `n,` or `n,m` */
