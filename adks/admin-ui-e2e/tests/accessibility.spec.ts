@@ -4,6 +4,7 @@ import {
   chooseTheme, closeMenu, contrastOf, fromProfileMenu, idle, menuOption, openFeatures, selectPortfolio, signedIn,
   signIn, typeInto,
 } from './support/admin';
+import { skipWithToken } from './support/token';
 
 /**
  * What makes the Admin UI usable by everyone: its text can be read in light and dark, it follows the system's dark mode,
@@ -134,6 +135,7 @@ test('the Admin UI follows the system\'s dark mode until someone chooses, and ag
 });
 
 test('someone can sign in and open a page from the menu with the keyboard alone', async ({ page }) => {
+  skipWithToken('signs in with a password, and FEATUREHUB_TOKEN is set');
   await page.goto('/?accessibility=on');
   // the email address has the focus from the start; Flutter puts its own field there once the page is ready
   await expect(page.locator('input:focus')).toBeVisible();
@@ -161,6 +163,7 @@ test('someone can sign in and open a page from the menu with the keyboard alone'
 
 test('screen reader support is turned on from the sign-in page, stays on, and is turned off from the profile menu',
   async ({ page }) => {
+    skipWithToken('signs in with a password, and FEATUREHUB_TOKEN is set');
     // off, as on anyone's first visit: only the canvas is there, so the button is reached with the keyboard
     await page.goto('/');
     const signInButton = page.getByRole('button', { name: 'Sign in' });

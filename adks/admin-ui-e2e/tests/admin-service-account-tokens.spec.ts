@@ -1,4 +1,4 @@
-import { expect, Page, request, test } from '@playwright/test';
+import { expect, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
 import { idle, menuOption, said, signIn, typeInto, useClipboard } from './support/admin';
 
@@ -35,8 +35,8 @@ async function adminServiceAccount(name: string, groupIds: string[]): Promise<{ 
 
 /** The status of a call to the MR API made with [token]. */
 async function statusWith(baseURL: string, token: string, method: 'GET' | 'POST', path: string, data?: object) {
-  const api = await request.newContext({ baseURL, extraHTTPHeaders: { Authorization: `Bearer ${token}` } });
-  const status = (await api.fetch(`/mr-api${path}`, { method, data })).status();
+  const api = await MrApi.withToken(baseURL, token);
+  const status = (await api.send(method, path, data)).status();
   await api.dispose();
   return status;
 }
@@ -86,8 +86,8 @@ test('a superuser gives an admin service account another token, which it uses, a
 
     // it acts as the account, not the superuser, with the read scope it was given: the account may create applications
     const applications = `/portfolio/${seeded.portfolio.id}/application`;
-    const api = await request.newContext({ baseURL, extraHTTPHeaders: { Authorization: `Bearer ${token}` } });
-    expect((await (await api.get('/mr-api/person/self')).json()).id.id).toBe(account.id);
+    const api = await MrApi.withToken(baseURL!, token);
+    expect((await (await api.send('GET', '/person/self')).json()).id.id).toBe(account.id);
     await api.dispose();
     expect(await statusWith(baseURL!, token, 'GET', applications)).toBe(200);
     const application = () => ({ name: `Tofu ${uniqueSuffix()}`, description: 'tofu' });

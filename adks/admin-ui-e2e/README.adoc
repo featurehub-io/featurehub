@@ -58,8 +58,9 @@ superuser: the tests make portfolios of their own.
 `https://host/prefix`.
 |===
 
-Tests that sign in as people they register with a password are skipped. The portfolios the tests make are deleted
-when they finish. No traces are recorded, as a trace would keep the token: still, don't share `test-results/` or the
+Tests that sign in as people they register with a password are skipped, and so are those that change settings of the
+whole installation (AI agents and user provisioning). The portfolios, people and admin service accounts the tests make
+are deleted when they finish. No traces are recorded, as a trace would keep the token: still, don't share `test-results/` or the
 report from such a run without looking at them first.
 
 To test Admin UI changes before they are in an image, build the app and serve it from party-server:

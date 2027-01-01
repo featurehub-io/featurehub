@@ -1,4 +1,4 @@
-import { expect, Locator, Page, request, test } from '@playwright/test';
+import { expect, Locator, Page, test } from '@playwright/test';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
 import {
   choose, chooseTheme, contrastOf, findOnPages, idle, signedIn, signIn, typeInto, useClipboard,
@@ -28,8 +28,8 @@ async function portfolioAdmin(): Promise<Person> {
 
 /** The status of a call to the MR API made with [token]. */
 async function statusWith(baseURL: string, token: string, method: 'GET' | 'POST', path: string, data?: object) {
-  const api = await request.newContext({ baseURL, extraHTTPHeaders: { Authorization: `Bearer ${token}` } });
-  const status = (await api.fetch(`/mr-api${path}`, { method, data })).status();
+  const api = await MrApi.withToken(baseURL, token);
+  const status = (await api.send(method, path, data)).status();
   await api.dispose();
   return status;
 }

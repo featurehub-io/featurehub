@@ -4,6 +4,9 @@ import { createServer } from 'http';
 import { AddressInfo } from 'net';
 import { MrApi, Person, Seeded, uniqueSuffix } from './support/mr';
 import { choose, idle, pickFromMenu, scrollTo, signIn } from './support/admin';
+import { skipWithToken } from './support/token';
+
+skipWithToken('chooses who may connect AI agents, for everyone, and FEATUREHUB_TOKEN is set');
 
 /**
  * Connecting AI agents through MCP: a superuser chooses who may connect and how much their agents may do, a

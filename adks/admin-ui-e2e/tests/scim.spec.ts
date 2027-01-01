@@ -1,6 +1,9 @@
 import { expect, Page, request, test } from '@playwright/test';
 import { MrApi, Seeded, uniqueSuffix } from './support/mr';
 import { idle, signIn, typeInto, useClipboard } from './support/admin';
+import { skipWithToken } from './support/token';
+
+skipWithToken('turns user provisioning off and on, for everyone, and FEATUREHUB_TOKEN is set');
 
 /**
  * User provisioning through SCIM: a superuser turns it on, makes a token for the identity provider, and maps the
