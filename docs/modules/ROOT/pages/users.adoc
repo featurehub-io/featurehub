@@ -95,9 +95,13 @@ change it to one of these levels:
 |Manage |`READ`, `LOCK`, `UNLOCK`, `SET_VALUE` and `RETIRE`
 |===
 
+image::fh-group-permissions-light.png[What a group may do in each environment, 1500]
+
 Any other mix of permissions, such as `SET_VALUE` without `RETIRE`, is shown as *Custom*. `EXTENDED_DATA`, where it is
 in use, isn't part of any level, so having it doesn't make a level *Custom*. To set single permissions, pick the group's name, then open the
 environment. You can change several groups before you save: *Save* saves all of the changes.
+
+image::fh-single-permissions-light.png[Single permissions for testers in the test and production environments, 1500]
 
 Portfolio administrators always have full access, and xref:group-member-manager.adoc[Group Member Manager] groups never have
 any, so neither can be changed here.
@@ -129,8 +133,16 @@ safety net when deploying incomplete code into production.
 * `RETIRE` Can "retire" a feature, or bring it back, but not change its value or strategies.
 * `CHANGE_VALUE` Both `SET_VALUE` and `RETIRE`. The Admin UI shows it as those two, and saves it when both are chosen. It is what
 groups had before the two were split, and they keep it.
+* `Read Extended Feature Data` Makes no difference to a group. It is for xref:service-accounts.adoc[service accounts], whose
+SDKs then get the extra properties your FeatureHub is set up to send with each feature.
 
-image::fh-group-permissions-light.png[What a group may do in each environment, 1500]
+`READ` comes with every other permission. While a value is locked, it can't be changed or retired: it has to be
+unlocked first. So somebody needs both `UNLOCK` and `SET_VALUE` to change a locked value.
+
+For example, testers could have `SET_VALUE` in your test environment, and only `LOCK` in production. They try features out in
+test. If they find a problem, they lock the value in production, and only somebody with `UNLOCK` can release it:
+
+image::fh-locked-for-testers-light.png[A locked value, as seen by somebody who can lock but not unlock, 1500]
 
 ==== Application Strategies permissions
 
