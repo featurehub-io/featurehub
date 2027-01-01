@@ -899,6 +899,9 @@ void main() {
       final percentage = find.descendant(
           of: find.byType(PercentageOverrideWidget),
           matching: find.byType(TextField));
+      // one that has been passed on, and then another
+      await tester.enterText(percentage, '50');
+      await tester.pump(const Duration(seconds: 1));
       await tester.enterText(percentage, '25');
       await tester.pump();
       await tester.tap(find.byTooltip(l10n.clickToLock));

@@ -83,6 +83,7 @@ class _PercentageOverrideWidgetState extends State<PercentageOverrideWidget> {
                 widget.onTyping?.call(this, false);
                 widget.strategyInstance.percentageOverride =
                     percentageFromText(_strategyPercentage.text);
+                _shown = percentageText(widget.strategyInstance.percentageOverride);
                 if (widget.onPercentageOverrideChanged != null &&
                     widget.strategyInstance.percentageOverride !=
                         widget.originalPercentageOverride) {
