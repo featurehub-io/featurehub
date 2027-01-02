@@ -10,7 +10,7 @@ You can add environments from the Environments menu (within Application Settings
 When an application is created there is always an initial environment
 called `Production` created, with the portfolio's `production` policy (see <<Environment policies>>). A policy doesn't change the way feature values are served.
 
-When you create or edit an environment, pick its policy, or none. Each one is listed with what it means, and you can edit a policy there too. To create a policy, go to the Environment policies page (see <<Environment policies>>).
+When you create or edit an environment, pick its policy, or none. Each one is listed with what it means. To create or edit a policy, go to the Environment policies page (see <<Environment policies>>).
 
 Every FeatureHub environment has a unique ID, this ID plus a Service Account ID form an API Key, which you reference in your application via the
 SDK when you query for the value of the features.

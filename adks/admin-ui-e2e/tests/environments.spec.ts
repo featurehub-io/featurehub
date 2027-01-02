@@ -106,28 +106,6 @@ test('an environment is renamed, and keeps its policy', async ({ page }) => {
   expect(await mr.environmentPolicyName(seeded.application.id, 'lanna')).toBe('production');
 });
 
-test("an environment is renamed, and others moved, after its policy stops being a production one", async ({ page }) => {
-  const seeded = await seedEnvironments('isaan');
-  await openEnvironments(page, seeded);
-
-  // saving this changes each environment that has the policy as well, so the page needs them again
-  await row(page, 'production').click();
-  await press(page, 'environment-policy-edit-production');
-  await press(page, 'environment-policy-legacy-production');
-  await press(page, 'environment-policy-save');
-  await expect(page.getByTestId('environment-policy-choice-production')).toBeVisible();
-  await expect.poll(() => mr.environmentPolicy(seeded.portfolio.id, 'production')).toMatchObject({ legacyProduction: false });
-
-  await typeInto(page, page.getByRole('textbox', { name: 'Environment name' }), 'lanna');
-  await press(page, 'environment-save');
-  await expect(row(page, 'lanna')).toBeVisible();
-  await expect.poll(async () => (await environmentNames(seeded)).sort()).toEqual(['isaan', 'lanna']);
-  expect(await mr.environmentPolicyName(seeded.application.id, 'lanna')).toBe('production');
-
-  await page.getByRole('button', { name: 'Move isaan up' }).click();
-  await expect.poll(() => environmentNames(seeded)).toEqual(['isaan', 'lanna']);
-});
-
 test("an environment's policy is taken off, and deleting it no longer has the strong warning", async ({ page }) => {
   const seeded = await seedEnvironments();
   await openEnvironments(page, seeded);

@@ -3653,8 +3653,6 @@
   "@envPolicySave": {"description": "Button"},
   "envPolicyCreate": "Create policy",
   "@envPolicyCreate": {"description": "Button"},
-  "envPolicyBack": "Back to policies",
-  "@envPolicyBack": {"description": "Button that closes the policy editor within an environment's panel"},
   "envPolicyCreated": "Policy {name} created",
   "@envPolicyCreated": {"description": "Notice", "placeholders": {"name": {"type": "String"}}},
   "envPolicyUpdated": "Policy {name} updated",

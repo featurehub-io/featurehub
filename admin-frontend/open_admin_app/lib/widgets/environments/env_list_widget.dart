@@ -8,7 +8,7 @@ import 'package:open_admin_app/widgets/apps/manage_app_bloc.dart';
 import 'package:open_admin_app/widgets/common/fh_external_link_widget.dart';
 import 'package:open_admin_app/widgets/common/fh_test_id.dart';
 import 'package:open_admin_app/widgets/environment-policies/environment_policies_bloc.dart';
-import 'package:open_admin_app/widgets/environment-policies/environment_policy_editor.dart';
+import 'package:open_admin_app/widgets/environment-policies/environment_policy_editor.dart' show PolicyError;
 import 'package:open_admin_app/widgets/environment-policies/environment_policy_widgets.dart';
 import 'package:open_admin_app/widgets/environment-policies/side_panel.dart';
 import 'package:openapi_dart_common/openapi.dart';
@@ -48,20 +48,14 @@ class _EnvListState extends State<EnvListWidget> {
   bool _admin = false;
 
   final _panel = GlobalKey();
-  GlobalKey<EnvironmentPolicyEditorState> _policyEditor = GlobalKey();
   final _name = TextEditingController();
 
   /// the environment in the panel as it was last read, null when it is a new one
   Environment? _env;
   bool _open = false;
 
-  /// the policy chosen in the panel, null for none
+  /// the policy chosen in the panel, null for none. Policies are only created and edited on the Environment policies page.
   String? _policyId;
-
-  /// the policy open in the panel's policy editor, null when that is closed. New policies are only made on the
-  /// Environment policies page.
-  EnvironmentPolicy? _policy;
-  bool get _editingPolicy => _policy != null;
 
   bool _confirming = false;
   bool _busy = false;
@@ -94,17 +88,13 @@ class _EnvListState extends State<EnvListWidget> {
   }
 
   bool get _dirty =>
-      _open &&
-      ((_editingPolicy && _policyEditor.currentState?.dirty == true) ||
-          _name.text != (_env?.name ?? '') ||
-          _policyId != _env?.policy?.id);
+      _open && (_name.text != (_env?.name ?? '') || _policyId != _env?.policy?.id);
 
   void _reset() {
     _open = false;
     _env = null;
     _policyId = null;
     _name.clear();
-    _policy = null;
     _confirming = false;
     _error = null;
   }
@@ -115,11 +105,9 @@ class _EnvListState extends State<EnvListWidget> {
     if (!_open || _env?.id != env?.id) {
       setState(() {
         if (_dirty) {
-          _error = _editingPolicy
-              ? l10n.envPolicyFinishFirst
-              : _name.text.trim().isEmpty
-                  ? l10n.envSaveFirstUnnamed
-                  : l10n.envSaveFirst(_name.text.trim());
+          _error = _name.text.trim().isEmpty
+              ? l10n.envSaveFirstUnnamed
+              : l10n.envSaveFirst(_name.text.trim());
           return;
         }
         _reset();
@@ -439,7 +427,7 @@ class _EnvListState extends State<EnvListWidget> {
             decoration: InputDecoration(labelText: l10n.environmentName, hintText: l10n.envNameHint),
             onChanged: (_) => setState(() => _error = null),
             onSubmitted: (_) {
-              if (!_editingPolicy && _dirty) _save(environments, l10n);
+              if (_dirty) _save(environments, l10n);
             },
           ),
         ),
@@ -447,8 +435,6 @@ class _EnvListState extends State<EnvListWidget> {
           PoliciesFailed(onRetry: () => _policies!.refresh())
         else if (!policies.hasData)
           const LinearProgressIndicator()
-        else if (_editingPolicy)
-          _editPolicy(l10n)
         else
           _pickPolicy(policies.data!, l10n),
         if (_error != null) PolicyError(_error!),
@@ -461,87 +447,46 @@ class _EnvListState extends State<EnvListWidget> {
             onKeep: () => setState(() => _confirming = false),
             child: Text(strong ? l10n.envDeleteStrong : l10n.envDeleteOrdinary),
           ),
-        if (!_editingPolicy) ...[
-          const Divider(height: 1.0),
-          SelectionContainer.disabled(
-            child: Row(
-              children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: FHSpace.small,
-                    runSpacing: FHSpace.small,
-                    children: [
-                      FHTestId(
-                        'environment-save',
-                        child: FilledButton(
-                          onPressed: _busy || !_dirty || !policies.hasData ? null : () => _save(environments, l10n),
-                          child: Text(env == null ? l10n.envCreateButton : l10n.envSaveButton),
-                        ),
+        const Divider(height: 1.0),
+        SelectionContainer.disabled(
+          child: Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: FHSpace.small,
+                  runSpacing: FHSpace.small,
+                  children: [
+                    FHTestId(
+                      'environment-save',
+                      child: FilledButton(
+                        onPressed: _busy || !_dirty || !policies.hasData ? null : () => _save(environments, l10n),
+                        child: Text(env == null ? l10n.envCreateButton : l10n.envSaveButton),
                       ),
-                      TextButton(onPressed: _busy ? null : () => setState(_reset), child: Text(l10n.cancel)),
-                    ],
+                    ),
+                    TextButton(onPressed: _busy ? null : () => setState(_reset), child: Text(l10n.cancel)),
+                  ],
+                ),
+              ),
+              if (env != null)
+                FHTestId(
+                  'environment-delete',
+                  child: TextButton(
+                    style: TextButton.styleFrom(foregroundColor: scheme.error),
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                              _confirming = true;
+                              _error = null;
+                            }),
+                    child: Text(l10n.delete),
                   ),
                 ),
-                if (env != null)
-                  FHTestId(
-                    'environment-delete',
-                    child: TextButton(
-                      style: TextButton.styleFrom(foregroundColor: scheme.error),
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                                _confirming = true;
-                                _error = null;
-                              }),
-                      child: Text(l10n.delete),
-                    ),
-                  ),
-              ],
-            ),
+            ],
           ),
-        ],
+        ),
       ],
     );
   }
-
-  Widget _editPolicy(AppLocalizations l10n) => Container(
-        padding: const EdgeInsets.all(FHSpace.medium),
-        decoration: BoxDecoration(
-            border: Border.all(color: Theme.of(context).colorScheme.outline), borderRadius: FHRadius.medium),
-        child: EnvironmentPolicyEditor(
-          key: _policyEditor,
-          bloc: _policies!,
-          policy: _policy,
-          saveLabel: l10n.envPolicySave,
-          cancelLabel: l10n.envPolicyBack,
-          onCancel: () => setState(() {
-            _policy = null;
-            _error = null;
-          }),
-          onSaved: (_) => _policySaved(),
-        ),
-      );
-
-  Future<void> _policySaved() async {
-    setState(() {
-      _policy = null;
-      _error = null;
-      _busy = true;
-    });
-    // changing whether a policy is a production one changes the environments that have it, and so their versions
-    try {
-      await bloc.refreshEnvironments();
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  void _openPolicy(EnvironmentPolicy policy) => setState(() {
-        _policyEditor = GlobalKey();
-        _policy = policy;
-        _confirming = false;
-        _error = null;
-      });
 
   Widget _pickPolicy(List<EnvironmentPolicy> policies, AppLocalizations l10n) {
     final theme = Theme.of(context);
@@ -565,30 +510,14 @@ class _EnvListState extends State<EnvListWidget> {
                 borderRadius: FHRadius.small,
               ),
               clipBehavior: Clip.antiAlias,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: FHTestId(
-                      'environment-policy-choice-${policy?.name ?? ''}',
-                      child: RadioListTile<String?>(
-                        value: policy?.id,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 8.0),
-                        title: Align(alignment: Alignment.centerLeft, child: PolicyChip.of(context, policy)),
-                        subtitle: Padding(padding: const EdgeInsets.only(top: 6.0), child: PolicyFacts(policy)),
-                      ),
-                    ),
-                  ),
-                  if (policy != null)
-                    SelectionContainer.disabled(
-                      child: FHTestId(
-                        'environment-policy-edit-${policy.name}',
-                        child: TextButton(
-                          onPressed: () => _openPolicy(policy),
-                          child: Text(l10n.edit, semanticsLabel: l10n.envPolicyEditNamed(policy.name)),
-                        ),
-                      ),
-                    ),
-                ],
+              child: FHTestId(
+                'environment-policy-choice-${policy?.name ?? ''}',
+                child: RadioListTile<String?>(
+                  value: policy?.id,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8.0),
+                  title: Align(alignment: Alignment.centerLeft, child: PolicyChip.of(context, policy)),
+                  subtitle: Padding(padding: const EdgeInsets.only(top: 6.0), child: PolicyFacts(policy)),
+                ),
               ),
             ),
         ],

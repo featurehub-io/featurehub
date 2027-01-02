@@ -8479,12 +8479,6 @@ abstract class AppLocalizations {
   /// **'Create policy'**
   String get envPolicyCreate;
 
-  /// Button that closes the policy editor within an environment's panel
-  ///
-  /// In en, this message translates to:
-  /// **'Back to policies'**
-  String get envPolicyBack;
-
   /// Notice
   ///
   /// In en, this message translates to:

@@ -1468,7 +1468,6 @@
   "envPolicyFactNoAi": "AI 智能体不能修改",
   "envPolicySave": "保存策略",
   "envPolicyCreate": "创建策略",
-  "envPolicyBack": "返回策略列表",
   "envPolicyCreated": "策略 {name} 已创建",
   "envPolicyUpdated": "策略 {name} 已更新",
   "envPolicyDeleted": "策略 {name} 已删除",

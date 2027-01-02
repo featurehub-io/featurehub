@@ -103,9 +103,6 @@ class _PolicyApi implements EnvironmentPolicyServiceApi {
   final deleted = <String>[];
   final includeEnvironments = <bool?>[];
 
-  /// told of each policy that is updated
-  void Function(EnvironmentPolicy was, UpdateEnvironmentPolicy update)? onUpdated;
-
   /// when set, reads and updates wait for it
   Completer<void>? hold;
 
@@ -145,7 +142,6 @@ class _PolicyApi implements EnvironmentPolicyServiceApi {
     final old = policies.firstWhere((p) => p.id == policyId);
     final now = old.copyWith(
         name: update.name, legacyProduction: update.legacyProduction, version: old.version + 1);
-    onUpdated?.call(old, update);
     policies = [for (final p in policies) p.id == policyId ? now : p];
     return now;
   }
@@ -937,14 +933,15 @@ void main() {
       expect(_typed(tester, 'environment-name'), 'lingling kwong');
     });
 
-    testWidgets('policies can be picked and edited from an environment, but not created', (tester) async {
+    testWidgets('policies can be picked for an environment, but not created or edited', (tester) async {
       await pumpPage(tester);
       for (final open in ['environment-open-lingling', 'environment-create']) {
         await _tap(tester, _id(open));
         expect(_id('environment-policy-choice-isaan'), findsOneWidget, reason: open);
-        expect(_id('environment-policy-edit-isaan'), findsOneWidget, reason: open);
+        expect(_id('environment-policy-edit-isaan'), findsNothing, reason: open);
         expect(_id('environment-policy-create'), findsNothing, reason: open);
         expect(find.text('New policy'), findsNothing, reason: open);
+        expect(find.text('Edit'), findsNothing, reason: open);
       }
     });
 
@@ -1097,13 +1094,6 @@ void main() {
         _env('lingling', policy: _isaan(), after: 'isaan'),
         _env('ormkorn', policy: _production(), after: 'lingling'),
       ]);
-      // turning legacy production on or off saves each environment that has the policy
-      api.onUpdated = (was, update) {
-        if (update.legacyProduction == was.legacyProduction) return;
-        for (final env in server.environments.where((e) => e.policy?.id == was.id)) {
-          server.change(env.name);
-        }
-      };
       client.applicationServiceApi.server = server;
       client.environmentServiceApi
         ..server = server
@@ -1116,34 +1106,19 @@ void main() {
 
     String? chosen(WidgetTester tester) => tester.widget<RadioGroup<String?>>(find.byType(RadioGroup<String?>)).groupValue;
 
-    Future<void> turnOffLegacyProduction(WidgetTester tester) async {
-      await _tap(tester, _id('environment-open-ormkorn'));
-      await _tap(tester, _id('environment-policy-edit-production'));
-      await _tap(tester, _id('environment-policy-legacy-production'));
-      await _tap(tester, _id('environment-policy-save'));
-      expect(api.updated.single.legacyProduction, isFalse);
-    }
-
-    testWidgets("an environment is saved after its policy's legacy production is changed beside it", (tester) async {
-      await pumpPage(tester);
-      await turnOffLegacyProduction(tester);
-      await _type(tester, 'environment-name', 'orm');
-      await _tap(tester, _id('environment-save'));
-
-      expect(client.environmentServiceApi.sent.single.version, 3);
-      expect(server['orm'].policy?.id, 'policy-production');
-    });
-
-    testWidgets('a name typed while the environments are read again after a policy is saved is kept, and so is the focus',
+    testWidgets('a name typed while the environments are read again is kept, and so is the focus',
         (tester) async {
       await pumpPage(tester);
+      await _tap(tester, _id('environment-open-ormkorn'));
       final reading = client.applicationServiceApi.reading = Completer<void>();
-      await turnOffLegacyProduction(tester);
+      server.change('ormkorn');
+      final refreshed = bloc.refreshEnvironments();
       final field = find.descendant(of: _id('environment-name'), matching: find.byType(EditableText));
       await tester.tap(field);
       await _type(tester, 'environment-name', 'orm');
 
       reading.complete();
+      await refreshed;
       await _settle(tester);
       expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
       expect(_typed(tester, 'environment-name'), 'orm');
@@ -1153,13 +1128,6 @@ void main() {
 
       expect(client.environmentServiceApi.sent.single.version, 3);
       expect(server['orm kornaphat'].policy?.id, 'policy-production');
-    });
-
-    testWidgets("environments are moved after a policy's legacy production is changed beside them", (tester) async {
-      await pumpPage(tester);
-      await turnOffLegacyProduction(tester);
-      await _tap(tester, find.byTooltip('Move ormkorn up'));
-      expect(server['ormkorn'].priorEnvironmentId, 'env-isaan');
     });
 
     testWidgets('a rename refused as someone changed the environment says so, and the next try keeps their policy',
