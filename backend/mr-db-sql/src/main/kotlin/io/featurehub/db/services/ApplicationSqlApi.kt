@@ -688,7 +688,7 @@ class ApplicationSqlApi @JvmOverloads @Inject constructor(
     return personHoldsOneOfApplicationRolesInPortfolio(portfolioId, personId, creatorRoles)
   }
 
-  // they are a reader if they have any application level role at all
+  // they are a reader if they have any role at all, in an application or an environment
   override fun personIsFeatureReaderInPortfolio(portfolioId: UUID, personId: UUID): Boolean {
     return personHoldsOneOfApplicationRolesInPortfolio(portfolioId, personId, emptySet())
   }
@@ -713,7 +713,7 @@ class ApplicationSqlApi @JvmOverloads @Inject constructor(
         }
     }
 
-    return query.findCount() > 0;
+    return query.roles.like(ANY_ROLE).exists()
   }
 
   override fun personIsFeatureCreator(appId: UUID, personId: UUID): Boolean {
@@ -778,26 +778,26 @@ class ApplicationSqlApi @JvmOverloads @Inject constructor(
     val featureReaders: MutableSet<UUID> = HashSet()
     QDbAcl()
       .or().environment.parentApplication.id.eq(appId).application.id.eq(appId)
-      .endOr().group.whenArchived.isNull().group.groupMembers.person.fetch()
+      .endOr().roles.like(ANY_ROLE).group.whenArchived.isNull().group.groupMembers.person.fetch()
       .findList()
       .forEach { acl ->
-        if (acl.application != null || acl.roles.trim { it <= ' ' }.isNotEmpty()) {
-          acl.group
-            .groupMembers
-            .forEach { p: DbGroupMember -> featureReaders.add(p.person.id) }
-        }
+        acl.group
+          .groupMembers
+          .forEach { p: DbGroupMember -> featureReaders.add(p.person.id) }
       }
 
     // we don't need to add superusers because they are automatically added to each portfolio group
     return featureReaders
   }
 
+  /** this person's permissions in the application and its environments, leaving out any with no roles in them */
   fun environmentPermissions(applicationId: UUID, personId: UUID): QDbAcl {
     return QDbAcl()
       .or()
         .environment.parentApplication.id.eq(applicationId)
         .application.id.eq(applicationId)
       .endOr()
+      .roles.like(ANY_ROLE)
       .group.whenArchived.isNull()
       .group.groupMembers.person.id.eq(personId)
   }
@@ -807,17 +807,7 @@ class ApplicationSqlApi @JvmOverloads @Inject constructor(
     if (convertUtils.personIsSuperAdmin(person)) {
       return true
     }
-    if (person != null) {
-      for (acl in environmentPermissions(appId, personId).findList()) {
-        if (acl.application != null) {
-          return true
-        }
-        if (acl.roles.trim { it <= ' ' }.isNotEmpty()) {
-          return true
-        }
-      }
-    }
-    return false
+    return person != null && environmentPermissions(appId, personId).exists()
   }
 
   companion object {

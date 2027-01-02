@@ -1,6 +1,7 @@
 package io.featurehub.db.services
 
 import io.ebean.test.LoggedSql
+import io.featurehub.db.api.FillOpts
 import io.featurehub.db.api.Opts
 import io.featurehub.db.model.DbApplicationRolloutStrategy
 import io.featurehub.db.model.DbFeatureGroup
@@ -246,6 +247,34 @@ class SearchSqlApiSpec extends BaseSpec {
     expect:
       featureKeys(kornaphat).isEmpty()
       appNames(kornaphat) == ['Char Siu'] as Set
+  }
+
+  def "an application permission with no roles in it finds neither the application, its features nor its strategies"() {
+    given: "chago can edit tofu's strategies"
+      def chago = convertUtils.toPerson(new DbPerson.Builder().email("chago-${tag}@kwongpastry.com").name("Chago").build()
+        .with { database.save(it); it })
+      def group = groupSqlApi.createGroup(bakery.id, new CreateGroup().name("tofu strategists ${tag}"), superPerson)
+      groupSqlApi.addPersonsToGroup(group.id, [chago.id.id], superuser, Opts.empty())
+      def setRoles = { List<ApplicationRoleType> roles ->
+        groupSqlApi.updateGroup(group.id, new UpdateGroup().version(groupSqlApi.getGroup(group.id, Opts.empty(), superPerson).version)
+          .applicationRoles([new ApplicationGroupRole().applicationId(tofu.id).groupId(group.id).roles(roles)]),
+          tofu.id, true, false, superuser, Opts.empty())
+      }
+      setRoles([ApplicationRoleType.APP_STRATEGY_EDIT])
+    expect:
+      featureKeys(chago) == ['tofu_tart'] as Set
+      appNames(chago) == ['Tofu'] as Set
+      others(chago).applicationStrategies == ['tofu'] as Set
+    when: "the group keeps its permission on the application, with every role taken out of it"
+      setRoles([])
+      def keys = featureKeys(chago), names = appNames(chago), strategies = others(chago).applicationStrategies
+    then:
+      groupSqlApi.getGroup(group.id, Opts.opts(FillOpts.Acls), superPerson).applicationRoles*.roles == [[]]
+      verifyAll {
+        keys.isEmpty()
+        names.isEmpty()
+        strategies.isEmpty()
+      }
   }
 
   def "a portfolio member with no permissions, and someone in no group, find nothing"() {

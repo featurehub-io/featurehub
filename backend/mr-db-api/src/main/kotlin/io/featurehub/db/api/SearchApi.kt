@@ -39,8 +39,8 @@ interface SearchApi {
 
   /**
    * Applications whose name contains [text] (ignoring case) that the person could list or open: every application for
-   * a superuser, every application in a portfolio they administer, otherwise those where a group they are in holds
-   * any application or environment permission.
+   * a superuser, every application in a portfolio they administer, otherwise those where a group they are in has a
+   * role in the application, or a permission in one of its environments.
    */
   fun findApplications(personId: UUID, text: String, portfolioId: UUID?, max: Int): Found<SearchApplication>
 

@@ -561,6 +561,62 @@ class ApplicationSpec extends BaseSpec {
       counted() == [0]
   }
 
+  def "an application permission with no roles in it doesn't let someone read the application's features"() {
+    given: "ling is in a group that can edit an application's strategies"
+      def tofu = withApplications("unread tofu", 1)
+      def app = applicationIds(tofu)[0]
+      def strategists = groupSqlApi.createGroup(tofu.id, new CreateGroup().name("strategists"), superPerson)
+      def setRoles = { List<ApplicationRoleType> roles ->
+        def group = groupSqlApi.getGroup(strategists.id, Opts.empty(), superPerson)
+        groupSqlApi.updateGroup(group.id, new UpdateGroup().version(group.version).applicationRoles([
+          new ApplicationGroupRole().groupId(group.id).applicationId(app).roles(roles)]), null, true, true, superuser, Opts.empty())
+      }
+      setRoles([ApplicationRoleType.APP_STRATEGY_EDIT])
+      def ling = personIn("ling-unread", strategists)
+    expect:
+      appApi.personIsFeatureReader(app, ling)
+      appApi.personIsFeatureReaderInPortfolio(tofu.id, ling)
+      appApi.findFeatureReaders(app).contains(ling)
+    when: "the group keeps its permission on the application, with every role taken out of it"
+      setRoles([])
+      def kept = groupSqlApi.getGroup(strategists.id, Opts.opts(FillOpts.Acls), superPerson).applicationRoles*.roles
+      def reader = appApi.personIsFeatureReader(app, ling)
+      def readerInPortfolio = appApi.personIsFeatureReaderInPortfolio(tofu.id, ling)
+      def readers = appApi.findFeatureReaders(app)
+    then:
+      kept == [[]]
+      verifyAll {
+        !reader
+        !readerInPortfolio
+        !readers.contains(ling)
+      }
+  }
+
+  def "an environment permission with no roles in it (#roles) doesn't make someone a reader in the portfolio"() {
+    given: "orm is in a group with a role in one environment"
+      def pastry = withApplications("unread pastry ${roles == null}", 1)
+      def app = applicationIds(pastry)[0]
+      def readers = groupSqlApi.createGroup(pastry.id, new CreateGroup().name("readers"), superPerson)
+      groupSqlApi.updateGroup(readers.id, new UpdateGroup().version(readers.version).environmentRoles([
+        new EnvironmentGroupRole().environmentId(environmentId(app)).roles([RoleType.READ])]), null, true, true, superuser, Opts.empty())
+      def orm = personIn("orm-unread-${roles == null}", readers)
+    expect:
+      appApi.personIsFeatureReaderInPortfolio(pastry.id, orm)
+      appApi.personIsFeatureReader(app, orm)
+    when: "there is no role left in it (Oracle keeps an empty one as null)"
+      database.sqlUpdate("update fh_acl set roles = :roles where group_id = :group")
+        .setParameter("roles", roles).setParameter("group", readers.id).execute()
+      def readerInPortfolio = appApi.personIsFeatureReaderInPortfolio(pastry.id, orm)
+    then:
+      !readerInPortfolio
+    and: "nor a reader of the application, or someone with permissions in it"
+      !appApi.personIsFeatureReader(app, orm)
+      !appApi.findFeatureReaders(app).contains(orm)
+      appApi.findApplicationPermissions(app, orm).environments.isEmpty()
+    where:
+      roles << ["", null]
+  }
+
   def "counting takes as many queries for one portfolio as for many"() {
     given:
       def admins = (1..4).collect { adminsOf(withApplications("queried $it", 2)) }
