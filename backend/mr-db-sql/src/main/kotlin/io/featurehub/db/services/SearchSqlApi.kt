@@ -81,9 +81,12 @@ class SearchSqlApi @Inject constructor(private val convertUtils: Conversions) : 
         val app = acl.application
         val env = acl.environment
         if (app != null) {
-          // an application role (such as creating features) lets them open the application and read its features
-          readable.add(app.id)
-          listable.add(app.id)
+          // an application role (such as creating features) lets them open the application and read its features, but
+          // the permission can be there with no roles in it
+          if (!acl.roles.isNullOrBlank()) {
+            readable.add(app.id)
+            listable.add(app.id)
+          }
         } else if (env != null) {
           val appId = env.parentApplication.id
           // any environment permission lists the application; only a role in it lets them read its features
