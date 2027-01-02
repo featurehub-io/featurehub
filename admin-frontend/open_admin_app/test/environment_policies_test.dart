@@ -937,17 +937,15 @@ void main() {
       expect(_typed(tester, 'environment-name'), 'lingling kwong');
     });
 
-    testWidgets('a policy made from an environment is picked for it', (tester) async {
+    testWidgets('policies can be picked and edited from an environment, but not created', (tester) async {
       await pumpPage(tester);
-      await _tap(tester, _id('environment-open-lingling'));
-      await _tap(tester, _id('environment-policy-create'));
-      expect(_id('environment-save'), findsNothing);
-      await _type(tester, 'environment-policy-name', 'char-siu');
-      await _tap(tester, _id('environment-policy-save'));
-
-      expect(chosen(tester), 'policy-char-siu');
-      await _tap(tester, _id('environment-save'));
-      expect(bloc.updated, ['same name: policy-char-siu']);
+      for (final open in ['environment-open-lingling', 'environment-create']) {
+        await _tap(tester, _id(open));
+        expect(_id('environment-policy-choice-isaan'), findsOneWidget, reason: open);
+        expect(_id('environment-policy-edit-isaan'), findsOneWidget, reason: open);
+        expect(_id('environment-policy-create'), findsNothing, reason: open);
+        expect(find.text('New policy'), findsNothing, reason: open);
+      }
     });
 
     testWidgets('a policy deleted meanwhile is dropped when the save is refused, and it says so', (tester) async {

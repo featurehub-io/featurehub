@@ -5319,9 +5319,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get envPolicyCreate => 'Create policy';
 
   @override
-  String get envPolicyCreateAndUse => 'Create and use policy';
-
-  @override
   String get envPolicyBack => 'Back to policies';
 
   @override

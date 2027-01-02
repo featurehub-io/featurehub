@@ -106,20 +106,6 @@ test('an environment is renamed, and keeps its policy', async ({ page }) => {
   expect(await mr.environmentPolicyName(seeded.application.id, 'lanna')).toBe('production');
 });
 
-test('a policy is made from the environment it is for, without leaving the page', async ({ page }) => {
-  const seeded = await seedEnvironments('isaan');
-  await openEnvironments(page, seeded);
-
-  await row(page, 'isaan').click();
-  await press(page, 'environment-policy-create');
-  await typeInto(page, page.getByRole('textbox', { name: 'Policy name' }), 'customer demo');
-  await press(page, 'environment-policy-save');
-  await expect(page.getByTestId('environment-policy-choice-customer demo')).toBeChecked();
-  await press(page, 'environment-save');
-
-  await expect.poll(() => mr.environmentPolicyName(seeded.application.id, 'isaan')).toBe('customer demo');
-});
-
 test("an environment is renamed, and others moved, after its policy stops being a production one", async ({ page }) => {
   const seeded = await seedEnvironments('isaan');
   await openEnvironments(page, seeded);

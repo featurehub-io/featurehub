@@ -8479,12 +8479,6 @@ abstract class AppLocalizations {
   /// **'Create policy'**
   String get envPolicyCreate;
 
-  /// Button: creates the policy and chooses it for the environment being edited
-  ///
-  /// In en, this message translates to:
-  /// **'Create and use policy'**
-  String get envPolicyCreateAndUse;
-
   /// Button that closes the policy editor within an environment's panel
   ///
   /// In en, this message translates to:

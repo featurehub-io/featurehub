@@ -5021,9 +5021,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get envPolicyCreate => '创建策略';
 
   @override
-  String get envPolicyCreateAndUse => '创建并使用策略';
-
-  @override
   String get envPolicyBack => '返回策略列表';
 
   @override

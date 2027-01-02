@@ -58,9 +58,10 @@ class _EnvListState extends State<EnvListWidget> {
   /// the policy chosen in the panel, null for none
   String? _policyId;
 
-  /// whether the policy editor is open in the panel, and the policy it has, null for a new one
-  bool _editingPolicy = false;
+  /// the policy open in the panel's policy editor, null when that is closed. New policies are only made on the
+  /// Environment policies page.
   EnvironmentPolicy? _policy;
+  bool get _editingPolicy => _policy != null;
 
   bool _confirming = false;
   bool _busy = false;
@@ -103,7 +104,6 @@ class _EnvListState extends State<EnvListWidget> {
     _env = null;
     _policyId = null;
     _name.clear();
-    _editingPolicy = false;
     _policy = null;
     _confirming = false;
     _error = null;
@@ -512,25 +512,22 @@ class _EnvListState extends State<EnvListWidget> {
           key: _policyEditor,
           bloc: _policies!,
           policy: _policy,
-          saveLabel: _policy == null ? l10n.envPolicyCreateAndUse : l10n.envPolicySave,
+          saveLabel: l10n.envPolicySave,
           cancelLabel: l10n.envPolicyBack,
           onCancel: () => setState(() {
-            _editingPolicy = false;
+            _policy = null;
             _error = null;
           }),
-          onSaved: _policySaved,
+          onSaved: (_) => _policySaved(),
         ),
       );
 
-  Future<void> _policySaved(EnvironmentPolicy saved) async {
-    final changed = _policy != null;
+  Future<void> _policySaved() async {
     setState(() {
-      if (!changed) _policyId = saved.id;
-      _editingPolicy = false;
+      _policy = null;
       _error = null;
-      _busy = changed;
+      _busy = true;
     });
-    if (!changed) return;
     // changing whether a policy is a production one changes the environments that have it, and so their versions
     try {
       await bloc.refreshEnvironments();
@@ -539,9 +536,8 @@ class _EnvListState extends State<EnvListWidget> {
     }
   }
 
-  void _openPolicy(EnvironmentPolicy? policy) => setState(() {
+  void _openPolicy(EnvironmentPolicy policy) => setState(() {
         _policyEditor = GlobalKey();
-        _editingPolicy = true;
         _policy = policy;
         _confirming = false;
         _error = null;
@@ -595,16 +591,6 @@ class _EnvListState extends State<EnvListWidget> {
                 ],
               ),
             ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: SelectionContainer.disabled(
-              child: FHTestId(
-                'environment-policy-create',
-                child: TextButton.icon(
-                    icon: const Icon(Icons.add), label: Text(l10n.envPolicyNew), onPressed: () => _openPolicy(null)),
-              ),
-            ),
-          ),
         ],
       ),
     );

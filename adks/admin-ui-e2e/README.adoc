@@ -154,8 +154,7 @@ Name ids for what the control is in FeatureHub's terms, not where it sits, so th
   `scim-mapping-filter`, `scim-mapping-{portfolio name, or superusers}-{group name}`, `scim-mapping-save`
 * on the Environments page: `environment-create`, `environment-open-{name}` (a row, which opens the panel), and in the
   panel `environment-name`, `environment-policy-choice-{policy name}` (none for "No policy"),
-  `environment-policy-edit-{policy name}`, `environment-policy-create`, `environment-save`, `environment-delete`, then
-  `confirm-delete`
+  `environment-policy-edit-{policy name}`, `environment-save`, `environment-delete`, then `confirm-delete`
 * on the Environment policies page: `environment-policy-create`, `environment-policy-edit-{policy name}`,
   `environment-policy-assign-{application name}-{environment name}` (in the "No policy" card), and in the panel they
   open `environment-policy-name`, `environment-policy-description`, `environment-policy-colour-{COLOUR}`,
