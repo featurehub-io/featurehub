@@ -554,6 +554,27 @@ class FeatureSpec extends Base2Spec {
       findAllFeatureAndFeatureValuesForEnvironmentsByApplication(app2Id, person) == null
   }
 
+  def "an application permission with no roles in it doesn't show the application's features"() {
+    given: "ling, in a group that can only edit the application's strategies"
+      def ling = new DbPerson.Builder().email(ranName() + "-ling@featurehub.io").name("Ling").build()
+      db.save(ling)
+      def person = convertUtils.toPerson(ling)
+      def group = groupSqlApi.createGroup(portfolio1.id, new CreateGroup().name("roleless-" + ranName()), superPerson)
+      groupSqlApi.addPersonsToGroup(group.id, [person.id.id], superuser, Opts.empty())
+      def setRoles = { List<ApplicationRoleType> roles ->
+        groupSqlApi.updateGroup(group.id, new UpdateGroup().version(groupSqlApi.getGroup(group.id, Opts.empty(), superPerson).version)
+          .applicationRoles([new io.featurehub.mr.model.ApplicationGroupRole().applicationId(app2Id).roles(roles)]),
+          null, true, true, superuser, Opts.empty())
+      }
+      setRoles([ApplicationRoleType.APP_STRATEGY_EDIT])
+    expect:
+      findAllFeatureAndFeatureValuesForEnvironmentsByApplication(app2Id, person) != null
+    when: "every role is taken out of it"
+      setRoles([])
+    then:
+      findAllFeatureAndFeatureValuesForEnvironmentsByApplication(app2Id, person) == null
+  }
+
   def "i have access to the environment but there are no features, so i should see that"() {
     given: "i create 1 environment"
       def env1 = environmentSqlApi.create(new CreateEnvironment().description("x").name("production"), app2Id, superPerson)

@@ -72,8 +72,14 @@ import java.util.*
 import java.util.stream.Collectors
 
 /**
- * Only the applications that a group this person is in has permissions on, or on an environment of. Superusers and the
- * portfolio's administrators see the others as well.
+ * A role column that has something in it. A group can keep its permission on an application with every role taken out
+ * of it, which gives nobody anything. (Oracle stores an empty string as null, so this can't compare with one.)
+ */
+const val ANY_ROLE = "_%"
+
+/**
+ * Only the applications that a group this person is in has a role in, or permissions on an environment of. Superusers
+ * and the portfolio's administrators see the others as well.
  */
 fun QDbApplication.givenTo(personId: UUID): QDbApplication =
   or()
@@ -84,6 +90,7 @@ fun QDbApplication.givenTo(personId: UUID): QDbApplication =
     .and()
       .groupRolesAcl.group.whenArchived.isNull
       .groupRolesAcl.group.groupMembers.person.id.eq(personId)
+      .groupRolesAcl.roles.like(ANY_ROLE)
     .endAnd()
   .endOr()
 
