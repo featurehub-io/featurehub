@@ -8239,6 +8239,12 @@ abstract class AppLocalizations {
   /// **'Policy'**
   String get envPolicyPicker;
 
+  /// Link under the policies an environment can be given, to the Environment policies page
+  ///
+  /// In en, this message translates to:
+  /// **'Manage policies'**
+  String get envPolicyManage;
+
   /// Beside the name of the policy that can't be deleted
   ///
   /// In en, this message translates to:

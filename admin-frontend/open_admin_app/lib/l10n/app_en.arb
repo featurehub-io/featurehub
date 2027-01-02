@@ -3573,6 +3573,8 @@
   "@envPolicyNameTaken": {"description": "Error under the policy editor", "placeholders": {"name": {"type": "String"}}},
   "envPolicyPicker": "Policy",
   "@envPolicyPicker": {"description": "Heading above the policies an environment can be given"},
+  "envPolicyManage": "Manage policies",
+  "@envPolicyManage": {"description": "Link under the policies an environment can be given, to the Environment policies page"},
   "envPolicyOriginal": "Original production policy",
   "@envPolicyOriginal": {"description": "Beside the name of the policy that can't be deleted"},
   "envPolicyApplication": "Application",

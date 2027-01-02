@@ -4894,6 +4894,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get envPolicyPicker => '策略';
 
   @override
+  String get envPolicyManage => '管理策略';
+
+  @override
   String get envPolicyOriginal => '最初的生产策略';
 
   @override

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
 import 'package:open_admin_app/api/client_api.dart';
+import 'package:open_admin_app/api/router.dart';
 import 'package:open_admin_app/common/stream_valley.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/routes/environment_policies_route.dart';
@@ -247,6 +248,19 @@ class _EnvironmentApi implements EnvironmentServiceApi {
     }
     return super.noSuchMethod(invocation);
   }
+}
+
+class _Router implements FHRouter {
+  final opened = <String>[];
+
+  @override
+  Future<bool> navigateTo(String route, {Map<String, List<String>>? params}) async {
+    opened.add(route);
+    return true;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Client implements ManagementRepositoryClientBloc {
@@ -862,6 +876,10 @@ void main() {
       expect(_id('environment-create'), findsNothing);
       expect(find.byTooltip('Move lingling up'), findsNothing);
       expect(find.byIcon(Icons.drag_indicator), findsNothing);
+      // nor a way to the policies page, even after a click on an environment
+      await tester.tap(find.text('lingling'), warnIfMissed: false);
+      await _settle(tester);
+      expect(_id('environment-policies-manage'), findsNothing);
       // only portfolio admins may read which environments have each
       expect(api.includeEnvironments, isEmpty);
     });
@@ -943,6 +961,22 @@ void main() {
         expect(find.text('New policy'), findsNothing, reason: open);
         expect(find.text('Edit'), findsNothing, reason: open);
       }
+    });
+
+    testWidgets('Manage policies opens the Environment policies page, but not while there are changes to lose',
+        (tester) async {
+      final router = _Router();
+      ManagementRepositoryClientBloc.router = router;
+      await pumpPage(tester);
+      await _tap(tester, _id('environment-open-lingling'));
+      await _type(tester, 'environment-name', 'lingling kwong');
+      await _tap(tester, _id('environment-policies-manage'));
+      expect(router.opened, isEmpty);
+      expect(find.text('Save or cancel your changes to lingling kwong first.'), findsOneWidget);
+
+      await _type(tester, 'environment-name', 'lingling');
+      await _tap(tester, _id('environment-policies-manage'));
+      expect(router.opened, ['/environment-policies']);
     });
 
     testWidgets('a policy deleted meanwhile is dropped when the save is refused, and it says so', (tester) async {

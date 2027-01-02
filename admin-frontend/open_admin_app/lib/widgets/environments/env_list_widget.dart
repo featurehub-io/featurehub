@@ -2,6 +2,7 @@ import 'package:bloc_provider/bloc_provider.dart';
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mrapi/api.dart';
+import 'package:open_admin_app/api/client_api.dart';
 import 'package:open_admin_app/generated/l10n/app_localizations.dart';
 import 'package:open_admin_app/theme/fh_sizes.dart';
 import 'package:open_admin_app/widgets/apps/manage_app_bloc.dart';
@@ -99,15 +100,25 @@ class _EnvListState extends State<EnvListWidget> {
     _error = null;
   }
 
+  String _saveFirst(AppLocalizations l10n) =>
+      _name.text.trim().isEmpty ? l10n.envSaveFirstUnnamed : l10n.envSaveFirst(_name.text.trim());
+
+  /// Opens the Environment policies page, unless what is open has changes that would be lost.
+  void _managePolicies(AppLocalizations l10n) {
+    if (_dirty) {
+      setState(() => _error = _saveFirst(l10n));
+      return;
+    }
+    ManagementRepositoryClientBloc.router.navigateTo('/environment-policies');
+  }
+
   /// Opens [env], or a new environment when it is null, unless what is open has changes that would be lost.
   void _go(Environment? env) {
     final l10n = AppLocalizations.of(context)!;
     if (!_open || _env?.id != env?.id) {
       setState(() {
         if (_dirty) {
-          _error = _name.text.trim().isEmpty
-              ? l10n.envSaveFirstUnnamed
-              : l10n.envSaveFirst(_name.text.trim());
+          _error = _saveFirst(l10n);
           return;
         }
         _reset();
@@ -488,6 +499,7 @@ class _EnvListState extends State<EnvListWidget> {
     );
   }
 
+  /// Only for portfolio admins and superusers, as the panel is: only they may open the page "Manage policies" links to.
   Widget _pickPolicy(List<EnvironmentPolicy> policies, AppLocalizations l10n) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -520,6 +532,16 @@ class _EnvListState extends State<EnvListWidget> {
                 ),
               ),
             ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SelectionContainer.disabled(
+              child: FHTestId(
+                'environment-policies-manage',
+                child: TextButton(
+                    onPressed: _busy ? null : () => _managePolicies(l10n), child: Text(l10n.envPolicyManage)),
+              ),
+            ),
+          ),
         ],
       ),
     );

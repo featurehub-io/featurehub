@@ -1428,6 +1428,7 @@
   "envPolicyNameRequired": "请输入策略名称。",
   "envPolicyNameTaken": "此项目组合已有名为“{name}”的策略。",
   "envPolicyPicker": "策略",
+  "envPolicyManage": "管理策略",
   "envPolicyOriginal": "最初的生产策略",
   "envPolicyApplication": "应用",
   "envPolicyUnused": "尚未用于任何环境。",
