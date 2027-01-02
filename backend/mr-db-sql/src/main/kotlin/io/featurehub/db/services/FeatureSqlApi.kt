@@ -667,6 +667,7 @@ class FeatureSqlApi @Inject constructor(
       .application.eq(app)
       .group.whenArchived.isNull
       .group.groupMembers.person.eq(person)
+      .roles.like(ANY_ROLE)
       .exists()
 
   private fun deduplicateEnvironmentFeatureValues(

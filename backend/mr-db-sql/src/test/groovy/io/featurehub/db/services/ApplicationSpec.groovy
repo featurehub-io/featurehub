@@ -532,6 +532,35 @@ class ApplicationSpec extends BaseSpec {
       found(orm)*.id == [apps[0]]
   }
 
+  def "an application permission with no roles in it doesn't let someone find the application"() {
+    given: "ling is in a group that can edit an application's strategies"
+      def tofu = withApplications("roleless tofu", 1)
+      def app = applicationIds(tofu)[0]
+      def strategists = groupSqlApi.createGroup(tofu.id, new CreateGroup().name("strategists"), superPerson)
+      def setRoles = { List<ApplicationRoleType> roles ->
+        def group = groupSqlApi.getGroup(strategists.id, Opts.empty(), superPerson)
+        groupSqlApi.updateGroup(group.id, new UpdateGroup().version(group.version).applicationRoles([
+          new ApplicationGroupRole().groupId(group.id).applicationId(app).roles(roles)]), null, true, true, superuser, Opts.empty())
+      }
+      setRoles([ApplicationRoleType.APP_STRATEGY_EDIT])
+      def ling = personIn("ling-roleless", strategists)
+      def found = {
+        appApi.findApplications(tofu.id, null, SortOrder.ASC, Opts.empty(), convertUtils.toPerson(convertUtils.byPerson(ling)), false)*.id
+      }
+      def counted = {
+        portfolioApi.findPortfolios("roleless tofu", SortOrder.ASC, Opts.opts(FillOpts.PortfolioCounts), ling)*.applicationCount
+      }
+    expect:
+      found() == [app]
+      counted() == [1]
+    when: "the group keeps its permission on the application, with every role taken out of it"
+      setRoles([])
+    then:
+      groupSqlApi.getGroup(strategists.id, Opts.opts(FillOpts.Acls), superPerson).applicationRoles*.roles == [[]]
+      found() == []
+      counted() == [0]
+  }
+
   def "counting takes as many queries for one portfolio as for many"() {
     given:
       def admins = (1..4).collect { adminsOf(withApplications("queried $it", 2)) }
