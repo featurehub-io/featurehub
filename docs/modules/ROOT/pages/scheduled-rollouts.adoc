@@ -85,7 +85,7 @@ later. Any feature it was set to lock again is locked then. Whoever runs your Fe
 xref:configuration.adoc#_scheduled_rollouts[change these times, or turn archiving off].
 
 You can also archive one yourself once it has finished or been cancelled. Turn on *Show archived* to see them, and choose
-*Unarchive* to use one again, which makes you its owner.
+*Unarchive* to use one again, which makes you its owner. The time until it is archived starts again from when you unarchive it.
 
 == Stepping back
 
